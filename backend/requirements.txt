@@ -12,14 +12,11 @@ pydantic==2.13.4
 pydantic-settings==2.15.0
 email-validator==2.3.0
 
-# --- database ---
-# SQLAlchemy 2.0 async ORM over asyncpg. greenlet is required by SQLAlchemy's
-# async bridge — it is a real runtime dependency, not a transitive accident.
-sqlalchemy[asyncio]==2.0.52
-asyncpg==0.31.0
-greenlet==3.5.5
-# Schema changes go through a migration, always (CLAUDE.md §3.10).
-alembic==1.19.1
+# --- database (PostgreSQL async) ---
+sqlalchemy[asyncio]>=2.0.30
+asyncpg>=0.29.0
+alembic>=1.13.0
+greenlet>=3.0.0
 
 # --- cache / rate limiting ---
 redis==8.1.0
