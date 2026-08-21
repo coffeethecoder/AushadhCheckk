@@ -27,6 +27,13 @@ export default function App() {
             <AuthProvider>
               <BrowserRouter>
                 <div className="flex min-h-dvh flex-col bg-slate-50">
+                  {import.meta.env.DEV && import.meta.env.VITE_USE_MOCKS === 'true' && (
+                    // Unmissable: none of this data is real. Never screenshot a
+                    // mock result and present it as a measured one.
+                    <p className="bg-brand-950 px-4 py-1.5 text-center text-xs font-medium text-white">
+                      Mock API — all data on screen is fabricated for UI development.
+                    </p>
+                  )}
                   <Header />
                   <main className="flex-1">
                     <AppRoutes />

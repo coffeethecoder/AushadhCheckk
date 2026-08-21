@@ -20,12 +20,21 @@ const AUTHENTICATED_ITEMS: NavItem[] = [
   { to: '/alerts', labelKey: 'nav.alerts' },
 ];
 
+// Client-side convenience only. The server enforces the role on every one of
+// these endpoints regardless of what the nav shows (CLAUDE.md §3.2).
+const PHARMACIST_ITEMS: NavItem[] = [{ to: '/pharmacy', labelKey: 'nav.pharmacy' }];
+const ADMIN_ITEMS: NavItem[] = [{ to: '/admin', labelKey: 'nav.admin' }];
+
 export function Nav({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useTranslation();
-  const { status } = useAuth();
+  const { status, user } = useAuth();
 
-  const items =
-    status === 'authenticated' ? [...PUBLIC_ITEMS, ...AUTHENTICATED_ITEMS] : PUBLIC_ITEMS;
+  const items = [
+    ...PUBLIC_ITEMS,
+    ...(status === 'authenticated' ? AUTHENTICATED_ITEMS : []),
+    ...(user?.role === 'pharmacist' ? PHARMACIST_ITEMS : []),
+    ...(user?.role === 'admin' ? ADMIN_ITEMS : []),
+  ];
 
   return (
     <nav aria-label="Main" className="flex flex-col gap-1 md:flex-row md:items-center md:gap-1">

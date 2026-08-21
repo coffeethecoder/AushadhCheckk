@@ -45,6 +45,110 @@ export interface RegistryStats {
   registryUpdatedAt: string;
 }
 
+/* ---------------------------------------------------------------------------
+   P7 State B — risk context.
+   Shapes follow docs/Round2_Response.md "Backend work this requires".
+   That document specifies snake_case JSON; these are camelCase because the rest
+   of the frontend is. The backend must serialise with a camelCase alias
+   generator, OR we add a converter in client.ts. OPEN CONTRACT DECISION —
+   settle it before the first real /scan/verify response.
+   --------------------------------------------------------------------------- */
+
+/** One prior alert against a manufacturer or drug. */
+export interface ProfileAlert {
+  batchId: string;
+  date: string;
+  drug: string;
+  reason: string;
+}
+
+/** Zone 2. Counts and dates only — never a score or grade (Invariant I2a). */
+export interface ManufacturerProfile {
+  canonicalName: string;
+  alertCount: number;
+  periodMonths: number;
+  drugsAffected: number;
+  /** Newest first. */
+  alerts: ProfileAlert[];
+  coveredFrom: string;
+  coveredTo: string;
+}
+
+/** Zone 3. */
+export interface DrugProfile {
+  canonicalName: string;
+  alertCount: number;
+  manufacturerCount: number;
+  mostCommonReason: string | null;
+  /** reason -> count */
+  reasonDistribution: Record<string, number>;
+  since: string;
+}
+
+/** Zone 1's quantified check line, and Zone 5's monitored count. */
+export interface Coverage {
+  totalBatchRecords: number;
+  totalAlertsIngested: number;
+  lastIngestDate: string;
+  earliestAlertDate: string;
+  monitoredBatchCount: number;
+}
+
+/**
+ * Zone 4. Invariant I5: an observation with a confidence, never a
+ * counterfeit/genuine determination. `outcome` deliberately avoids pass/fail
+ * wording that would imply an authenticity verdict.
+ */
+export interface PackagingCheck {
+  id: string;
+  label: string;
+  outcome: 'consistent' | 'outside_tolerance' | 'not_assessed';
+  confidence: number | null;
+  note: string | null;
+}
+
+export interface PackagingAnalysis {
+  checks: PackagingCheck[];
+  /** Measured accuracy, quoted inline for credibility. 0–1. */
+  modelAccuracy: number | null;
+  testSetSize: number | null;
+}
+
+/**
+ * Response of POST /scan/verify and GET /scan/{id}.
+ *
+ * Invariant I1: `verdict` is a deterministic registry lookup. Nothing in
+ * `packaging` may influence it — the fields are siblings, never inputs.
+ */
+export interface VerificationResult {
+  id: string;
+  verdict: Verdict;
+  batchNumber: string;
+  drugName: string | null;
+  manufacturer: string | null;
+  verifiedAt: string;
+  /** Backs the "verified in 1.4s" line that evidences the <2s claim. */
+  latencyMs: number;
+  registryUpdatedAt: string;
+
+  /** State A only. */
+  matchedRecord: BatchRecord | null;
+  /** State A only — plain-language gloss of the NSQ reason, in the user's language. */
+  plainLanguageReason: string | null;
+
+  /** State B only (zones 2–4). Null in states A and C. */
+  manufacturerProfile: ManufacturerProfile | null;
+  drugProfile: DrugProfile | null;
+  coverage: Coverage | null;
+  packaging: PackagingAnalysis | null;
+
+  /** Zone 5. Automatic for signed-in users; a CTA for guests. */
+  monitoring: {
+    enrolled: boolean;
+    monitoredBatchCount: number;
+  };
+}
+
 /** Error shape thrown by the API client. Never contains a stack trace. */
 export class ApiError extends Error {
   readonly status: number;

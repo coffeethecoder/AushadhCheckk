@@ -1,0 +1,357 @@
+/**
+ * Mock dataset for UI development, served by MSW (src/mocks/handlers.ts).
+ *
+ * DEV ONLY — the whole mocks/ directory is imported behind an
+ * `import.meta.env.DEV && VITE_USE_MOCKS` guard and is absent from production
+ * builds.
+ *
+ * The State B figures mirror the worked example in docs/Round2_Response.md so
+ * the rendered page can be compared against the spec directly.
+ *
+ * DO NOT screenshot this for the deck. Round 2 asked for measured numbers;
+ * presenting mock output as a result is the exact overclaim the evidence slide
+ * exists to avoid.
+ */
+import type {
+  BatchRecord,
+  Coverage,
+  DrugProfile,
+  ManufacturerProfile,
+  RegistryStats,
+  Role,
+  User,
+  VerificationResult,
+} from '../api/types';
+import type { UserAlert, ScanHistoryItem } from '../api/alerts';
+import type { ScanSummary } from '../api/scan';
+
+const REGISTRY_UPDATED = '2026-08-12T00:00:00Z';
+
+export const COVERAGE: Coverage = {
+  totalBatchRecords: 14320,
+  totalAlertsIngested: 38,
+  lastIngestDate: REGISTRY_UPDATED,
+  earliestAlertDate: '2023-01-01T00:00:00Z',
+  monitoredBatchCount: 2847,
+};
+
+export const REGISTRY_STATS: RegistryStats = {
+  batchRecords: COVERAGE.totalBatchRecords,
+  alerts: COVERAGE.totalAlertsIngested,
+  scansPerformed: 9142,
+  batchesMonitored: COVERAGE.monitoredBatchCount,
+  registryUpdatedAt: REGISTRY_UPDATED,
+};
+
+function source(page: number) {
+  return {
+    pdfUrl: 'https://cdsco.gov.in/opencms/opencms/en/Drug-Alert/',
+    pageNumber: page,
+    checksum: 'sha256:0000000000000000000000000000000000000000000000000000000000000000',
+  };
+}
+
+/** Recently published alerts — the public feed on P1. */
+export const RECENT_ALERTS: BatchRecord[] = [
+  {
+    id: 'b-1',
+    drugName: 'Amoxicillin 500mg',
+    batchNumber: 'AMX5678',
+    manufacturer: 'Medcure Pharma Ltd',
+    labelClaim: 'Amoxicillin Trihydrate IP eq. to Amoxicillin 500mg',
+    nsqReason: 'Failed dissolution test',
+    testingLab: 'Central Drugs Laboratory, Kolkata',
+    alertPublishedAt: '2026-08-04T00:00:00Z',
+    source: source(4),
+  },
+  {
+    id: 'b-2',
+    drugName: 'Pantoprazole 40mg',
+    batchNumber: 'PNT2210',
+    manufacturer: 'Sun Pharmaceutical Industries Ltd',
+    labelClaim: 'Pantoprazole Sodium Sesquihydrate IP eq. to Pantoprazole 40mg',
+    nsqReason: 'Assay out of specification',
+    testingLab: 'Central Drugs Testing Laboratory, Mumbai',
+    alertPublishedAt: '2026-07-22T00:00:00Z',
+    source: source(2),
+  },
+  {
+    id: 'b-3',
+    drugName: 'Metformin 500mg',
+    batchNumber: 'MET9931',
+    manufacturer: 'Zenith Pharma Pvt Ltd',
+    labelClaim: 'Metformin Hydrochloride IP 500mg',
+    nsqReason: 'Description / appearance',
+    testingLab: 'Regional Drugs Testing Laboratory, Chandigarh',
+    alertPublishedAt: '2026-07-09T00:00:00Z',
+    source: source(7),
+  },
+  {
+    id: 'b-4',
+    drugName: 'Cetirizine 10mg',
+    batchNumber: 'CTZ3344',
+    manufacturer: 'Aarogya Labs Ltd',
+    labelClaim: 'Cetirizine Hydrochloride IP 10mg',
+    nsqReason: 'Uniformity of content',
+    testingLab: 'Central Drugs Laboratory, Kolkata',
+    alertPublishedAt: '2026-06-28T00:00:00Z',
+    source: source(3),
+  },
+  {
+    id: 'b-5',
+    drugName: 'Ibuprofen 400mg',
+    batchNumber: 'IBU8876',
+    manufacturer: 'Medcure Pharma Ltd',
+    labelClaim: 'Ibuprofen IP 400mg',
+    nsqReason: 'Failed disintegration test',
+    testingLab: 'Central Drugs Testing Laboratory, Chennai',
+    alertPublishedAt: '2026-06-11T00:00:00Z',
+    source: source(5),
+  },
+];
+
+const SUN_PROFILE: ManufacturerProfile = {
+  canonicalName: 'Sun Pharmaceutical Industries Ltd',
+  alertCount: 4,
+  periodMonths: 24,
+  drugsAffected: 3,
+  coveredFrom: '2024-08-01T00:00:00Z',
+  coveredTo: REGISTRY_UPDATED,
+  alerts: [
+    {
+      batchId: 'b-1',
+      date: '2026-03-01T00:00:00Z',
+      drug: 'Amoxicillin 500mg',
+      reason: 'failed dissolution',
+    },
+    {
+      batchId: 'b-2',
+      date: '2025-11-01T00:00:00Z',
+      drug: 'Pantoprazole 40mg',
+      reason: 'assay out of specification',
+    },
+    {
+      batchId: 'b-3',
+      date: '2025-08-01T00:00:00Z',
+      drug: 'Amoxicillin 250mg',
+      reason: 'failed dissolution',
+    },
+    {
+      batchId: 'b-4',
+      date: '2025-02-01T00:00:00Z',
+      drug: 'Metformin 500mg',
+      reason: 'description / appearance',
+    },
+  ],
+};
+
+/** Zero alerts is itself a signal — this exercises that branch of Zone 2. */
+const CLEAN_PROFILE: ManufacturerProfile = {
+  canonicalName: 'Himalaya Wellness Company',
+  alertCount: 0,
+  periodMonths: 24,
+  drugsAffected: 0,
+  coveredFrom: '2024-08-01T00:00:00Z',
+  coveredTo: REGISTRY_UPDATED,
+  alerts: [],
+};
+
+const PARACETAMOL_PROFILE: DrugProfile = {
+  canonicalName: 'Paracetamol 500mg IP',
+  alertCount: 11,
+  manufacturerCount: 6,
+  mostCommonReason: 'failed dissolution test',
+  reasonDistribution: {
+    'failed dissolution test': 7,
+    'assay out of specification': 3,
+    'description / appearance': 1,
+  },
+  since: '2023-01-01T00:00:00Z',
+};
+
+const VITAMIN_PROFILE: DrugProfile = {
+  canonicalName: 'Vitamin D3 60000 IU',
+  alertCount: 0,
+  manufacturerCount: 0,
+  mostCommonReason: null,
+  reasonDistribution: {},
+  since: '2023-01-01T00:00:00Z',
+};
+
+const PACKAGING_MIXED = {
+  modelAccuracy: 0.912,
+  testSetSize: 340,
+  checks: [
+    {
+      id: 'logo',
+      label: 'Manufacturer logo geometry consistent with reference',
+      outcome: 'consistent' as const,
+      confidence: 0.94,
+      note: null,
+    },
+    {
+      id: 'format',
+      label: 'Batch and expiry format matches expected pattern',
+      outcome: 'consistent' as const,
+      confidence: 0.99,
+      note: null,
+    },
+    {
+      id: 'spelling',
+      label: 'Label text spelling validated against drug database',
+      outcome: 'consistent' as const,
+      confidence: 0.97,
+      note: null,
+    },
+    {
+      id: 'alignment',
+      label: 'Print alignment outside typical tolerance',
+      outcome: 'outside_tolerance' as const,
+      confidence: 0.71,
+      note: 'Text baseline offset by 1.8° from reference layout.',
+    },
+  ],
+};
+
+/**
+ * Scans keyed by id. Reachable directly at /scan/result/<id>:
+ *   scan-recalled    State A
+ *   scan-no-alert    State B, manufacturer with history
+ *   scan-no-alert-2  State B, manufacturer with zero alerts + no packaging run
+ *   scan-unmatched   State C
+ */
+export const SCANS: Record<string, VerificationResult> = {
+  'scan-recalled': {
+    id: 'scan-recalled',
+    verdict: 'recalled',
+    batchNumber: 'AMX5678',
+    drugName: 'Amoxicillin 500mg',
+    manufacturer: 'Medcure Pharma Ltd',
+    verifiedAt: '2026-08-11T09:30:00Z',
+    latencyMs: 1180,
+    registryUpdatedAt: REGISTRY_UPDATED,
+    matchedRecord: RECENT_ALERTS[0] ?? null,
+    plainLanguageReason:
+      'The tablet did not release its active ingredient at the expected rate in laboratory testing, so it may not work as intended.',
+    manufacturerProfile: null,
+    drugProfile: null,
+    coverage: COVERAGE,
+    packaging: null,
+    monitoring: { enrolled: true, monitoredBatchCount: COVERAGE.monitoredBatchCount },
+  },
+  'scan-no-alert': {
+    id: 'scan-no-alert',
+    verdict: 'no_alert_on_record',
+    batchNumber: 'ABC1234',
+    drugName: 'Paracetamol 500mg IP',
+    manufacturer: 'Sun Pharmaceutical Industries Ltd',
+    verifiedAt: '2026-08-12T10:05:00Z',
+    latencyMs: 1400,
+    registryUpdatedAt: REGISTRY_UPDATED,
+    matchedRecord: null,
+    plainLanguageReason: null,
+    manufacturerProfile: SUN_PROFILE,
+    drugProfile: PARACETAMOL_PROFILE,
+    coverage: COVERAGE,
+    packaging: PACKAGING_MIXED,
+    monitoring: { enrolled: false, monitoredBatchCount: COVERAGE.monitoredBatchCount },
+  },
+  'scan-no-alert-2': {
+    id: 'scan-no-alert-2',
+    verdict: 'no_alert_on_record',
+    batchNumber: 'VD3-7781',
+    drugName: 'Vitamin D3 60000 IU',
+    manufacturer: 'Himalaya Wellness Company',
+    verifiedAt: '2026-08-10T16:40:00Z',
+    latencyMs: 980,
+    registryUpdatedAt: REGISTRY_UPDATED,
+    matchedRecord: null,
+    plainLanguageReason: null,
+    manufacturerProfile: CLEAN_PROFILE,
+    drugProfile: VITAMIN_PROFILE,
+    coverage: COVERAGE,
+    // Manual entry: no photo, so no packaging checks ran.
+    packaging: null,
+    monitoring: { enrolled: true, monitoredBatchCount: COVERAGE.monitoredBatchCount },
+  },
+  'scan-unmatched': {
+    id: 'scan-unmatched',
+    verdict: 'not_in_registry',
+    batchNumber: 'XQ-99',
+    drugName: null,
+    manufacturer: null,
+    verifiedAt: '2026-08-09T12:15:00Z',
+    latencyMs: 860,
+    registryUpdatedAt: REGISTRY_UPDATED,
+    matchedRecord: null,
+    plainLanguageReason: null,
+    manufacturerProfile: null,
+    drugProfile: null,
+    coverage: COVERAGE,
+    packaging: null,
+    monitoring: { enrolled: false, monitoredBatchCount: COVERAGE.monitoredBatchCount },
+  },
+};
+
+export const SCAN_HISTORY: ScanHistoryItem[] = Object.values(SCANS)
+  .map((scan) => ({
+    id: scan.id,
+    verdict: scan.verdict,
+    batchNumber: scan.batchNumber,
+    drugName: scan.drugName,
+    manufacturer: scan.manufacturer,
+    verifiedAt: scan.verifiedAt,
+  }))
+  .sort((a, b) => b.verifiedAt.localeCompare(a.verifiedAt));
+
+export const SCAN_SUMMARY: ScanSummary = {
+  totalScans: 24,
+  withPublishedAlert: 2,
+  noAlertOnRecord: 19,
+  notMatched: 3,
+  monitoredBatches: 21,
+};
+
+/** Backward channel: batches the user scanned that were flagged afterwards. */
+export const USER_ALERTS: UserAlert[] = [
+  {
+    id: 'a-1',
+    scanId: 'scan-recalled',
+    batchId: 'b-1',
+    drugName: 'Amoxicillin 500mg',
+    batchNumber: 'AMX5678',
+    manufacturer: 'Medcure Pharma Ltd',
+    nsqReason: 'Failed dissolution test',
+    alertPublishedAt: '2026-08-04T00:00:00Z',
+    notifiedAt: '2026-08-04T09:30:00Z',
+    read: false,
+  },
+  {
+    id: 'a-2',
+    scanId: 'scan-no-alert-2',
+    batchId: 'b-5',
+    drugName: 'Ibuprofen 400mg',
+    batchNumber: 'IBU8876',
+    manufacturer: 'Medcure Pharma Ltd',
+    nsqReason: 'Failed disintegration test',
+    alertPublishedAt: '2026-06-11T00:00:00Z',
+    notifiedAt: '2026-06-11T16:05:00Z',
+    read: true,
+  },
+];
+
+const NAMES: Record<Role, string> = {
+  patient: 'Rohan Verma',
+  pharmacist: 'PharmaCare Chemists',
+  admin: 'Admin User',
+};
+
+export function mockUser(role: Role): User {
+  return {
+    id: `mock-${role}`,
+    name: NAMES[role],
+    email: `${role}@example.invalid`,
+    role,
+    language: 'en',
+  };
+}

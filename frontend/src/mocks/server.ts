@@ -1,0 +1,269 @@
+/**
+ * Dev-only mock API.
+ *
+ * Intercepts `fetch` for requests aimed at VITE_API_BASE_URL and answers them
+ * from src/mocks/data.ts. Everything else passes through untouched.
+ *
+ * Why not MSW: MSW routes through a Service Worker, and Service Worker
+ * registration is blocked in some embedded/preview browsers. This is a few
+ * dozen lines, needs no worker script, and works everywhere. Requests still go
+ * through the real API client and produce real Response objects, so loading,
+ * error and offline states behave normally.
+ *
+ * DEV ONLY — imported behind an `import.meta.env.DEV && VITE_USE_MOCKS` guard in
+ * main.tsx, so this module is absent from production builds.
+ *
+ * Mock auth actually works: sign in with any password; the role comes from the
+ * email (`pharmacist@…`, `admin@…`, otherwise patient). The session is a plain
+ * readable cookie so it survives a reload — nothing like the real thing, which
+ * is httpOnly, Secure, SameSite=Strict and server-side revocable (§3.1).
+ */
+import type { Role } from '../api/types';
+import {
+  COVERAGE,
+  RECENT_ALERTS,
+  REGISTRY_STATS,
+  SCANS,
+  SCAN_HISTORY,
+  SCAN_SUMMARY,
+  USER_ALERTS,
+  mockUser,
+} from './data';
+
+const BASE = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000').replace(/\/$/, '');
+
+/** Realistic-ish latency so skeletons and pending states are actually visible. */
+const NETWORK_MS = 400;
+
+const SESSION_COOKIE = 'mock_session';
+
+function readSessionRole(): Role | null {
+  const match = document.cookie.match(/(?:^|;\s*)mock_session=(patient|pharmacist|admin)/);
+  const found = match?.[1];
+  return found === 'patient' || found === 'pharmacist' || found === 'admin' ? found : null;
+}
+
+function writeSession(role: Role | null): void {
+  document.cookie =
+    role === null
+      ? `${SESSION_COOKIE}=; path=/; max-age=0`
+      : `${SESSION_COOKIE}=${role}; path=/; max-age=86400`;
+}
+
+function roleFromEmail(email: string): Role {
+  const value = email.toLowerCase();
+  if (value.startsWith('pharmacist')) return 'pharmacist';
+  if (value.startsWith('admin')) return 'admin';
+  return 'patient';
+}
+
+interface Ctx {
+  params: string[];
+  query: URLSearchParams;
+  body: Record<string, unknown>;
+}
+
+type Handler = (ctx: Ctx) => { status?: number; body?: unknown };
+
+interface Route {
+  method: string;
+  pattern: RegExp;
+  handler: Handler;
+}
+
+const unauthenticated = { status: 401, body: { detail: 'Not authenticated' } };
+
+/**
+ * Batch number decides the verdict, so every state is reachable by typing:
+ *   AMX5678   -> State A (published alert)
+ *   XQ-99     -> State C (not matched)
+ *   VD3-7781  -> State B, manufacturer with zero alerts
+ *   anything else -> State B, manufacturer with history
+ */
+function resultForBatch(batchNumber: string) {
+  const normalised = batchNumber.trim().toUpperCase();
+  if (normalised === 'AMX5678') return SCANS['scan-recalled'];
+  if (normalised === 'XQ-99') return SCANS['scan-unmatched'];
+  if (normalised === 'VD3-7781') return SCANS['scan-no-alert-2'];
+  const base = SCANS['scan-no-alert'];
+  return base ? { ...base, batchNumber: normalised || base.batchNumber } : base;
+}
+
+const routes: Route[] = [
+  // ---- auth ---------------------------------------------------------------
+  {
+    method: 'GET',
+    pattern: /^\/auth\/me$/,
+    handler: () => {
+      const role = readSessionRole();
+      // A 401 here is the normal guest case, not an error.
+      return role ? { body: mockUser(role) } : unauthenticated;
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/auth\/login$/,
+    handler: ({ body }) => {
+      const email = typeof body.email === 'string' ? body.email : '';
+      const password = typeof body.password === 'string' ? body.password : '';
+      if (!email || !password) {
+        // Generic message — never reveal whether the account exists (§3.1).
+        return { status: 401, body: { detail: 'Invalid email or password' } };
+      }
+      const role = roleFromEmail(email);
+      writeSession(role);
+      return { body: mockUser(role) };
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/auth\/register$/,
+    handler: ({ body }) => {
+      // The real server never accepts `role` from client input (§3.2). The mock
+      // only honours patient/pharmacist, never admin — deliberately, so the UI
+      // cannot come to depend on self-service admin.
+      const role: Role = body.role === 'pharmacist' ? 'pharmacist' : 'patient';
+      writeSession(role);
+      return { status: 201, body: mockUser(role) };
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/auth\/logout$/,
+    handler: () => {
+      writeSession(null);
+      return { status: 204 };
+    },
+  },
+
+  // ---- registry (public) --------------------------------------------------
+  { method: 'GET', pattern: /^\/batches\/stats$/, handler: () => ({ body: REGISTRY_STATS }) },
+  {
+    method: 'GET',
+    pattern: /^\/batches\/recent$/,
+    handler: ({ query }) => ({
+      body: RECENT_ALERTS.slice(0, Number(query.get('limit') ?? 5)),
+    }),
+  },
+  { method: 'GET', pattern: /^\/registry\/coverage$/, handler: () => ({ body: COVERAGE }) },
+  {
+    method: 'GET',
+    pattern: /^\/batches\/([^/]+)$/,
+    handler: ({ params }) => {
+      const record = RECENT_ALERTS.find((item) => item.id === params[0]);
+      return record ? { body: record } : { status: 404, body: { detail: 'Not found' } };
+    },
+  },
+
+  // ---- scan --------------------------------------------------------------
+  {
+    method: 'GET',
+    pattern: /^\/scan\/summary$/,
+    handler: () => (readSessionRole() ? { body: SCAN_SUMMARY } : unauthenticated),
+  },
+  {
+    method: 'GET',
+    pattern: /^\/scan\/history$/,
+    handler: ({ query }) =>
+      readSessionRole()
+        ? { body: SCAN_HISTORY.slice(0, Number(query.get('limit') ?? 20)) }
+        : unauthenticated,
+  },
+  {
+    method: 'POST',
+    pattern: /^\/scan\/(?:verify|manual)$/,
+    handler: ({ body }) => ({
+      body: resultForBatch(typeof body.batchNumber === 'string' ? body.batchNumber : ''),
+    }),
+  },
+  {
+    method: 'POST',
+    pattern: /^\/scan\/([^/]+)\/monitor$/,
+    handler: () => ({ body: { enrolled: true } }),
+  },
+  {
+    method: 'GET',
+    pattern: /^\/scan\/([^/]+)$/,
+    handler: ({ params }) => {
+      const scan = SCANS[params[0] ?? ''];
+      return scan ? { body: scan } : { status: 404, body: { detail: 'Not found' } };
+    },
+  },
+
+  // ---- alerts (backward channel) -----------------------------------------
+  {
+    method: 'GET',
+    pattern: /^\/alerts\/unread-count$/,
+    handler: () =>
+      readSessionRole()
+        ? { body: { count: USER_ALERTS.filter((alert) => !alert.read).length } }
+        : { body: { count: 0 } },
+  },
+  {
+    method: 'GET',
+    pattern: /^\/alerts$/,
+    handler: () =>
+      readSessionRole()
+        ? { body: [...USER_ALERTS].sort((a, b) => Number(a.read) - Number(b.read)) }
+        : unauthenticated,
+  },
+];
+
+function jsonResponse(status: number, body: unknown): Response {
+  if (status === 204 || body === undefined) {
+    return new Response(null, { status });
+  }
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+/** Replace global fetch with the mock router. Idempotent. */
+export function installMockApi(): void {
+  const originalFetch = window.fetch.bind(window);
+
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const rawUrl =
+      typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+
+    // Anything not aimed at our API goes straight through — Vite HMR, assets,
+    // fonts, everything.
+    if (!rawUrl.startsWith(BASE)) return originalFetch(input, init);
+
+    const parsed = new URL(rawUrl);
+    const path = parsed.pathname.replace(/\/$/, '') || '/';
+    const method = (
+      init?.method ?? (typeof input === 'object' && 'method' in input ? input.method : 'GET')
+    ).toUpperCase();
+
+    const route = routes.find((candidate) => {
+      return candidate.method === method && candidate.pattern.test(path);
+    });
+
+    if (!route) {
+      return jsonResponse(404, { detail: `No mock handler for ${method} ${path}` });
+    }
+
+    let body: Record<string, unknown> = {};
+    const rawBody = init?.body;
+    if (typeof rawBody === 'string') {
+      try {
+        body = JSON.parse(rawBody) as Record<string, unknown>;
+      } catch {
+        body = {};
+      }
+    }
+
+    const match = route.pattern.exec(path);
+    const params = match ? match.slice(1) : [];
+
+    // Verification is the slow path in reality; give it a longer delay so the
+    // P5 progress states are worth looking at.
+    const isVerify = /^\/scan\/(verify|manual)$/.test(path);
+    await new Promise((resolve) => setTimeout(resolve, isVerify ? 900 : NETWORK_MS));
+
+    const result = route.handler({ params, query: parsed.searchParams, body });
+    return jsonResponse(result.status ?? 200, result.body);
+  };
+}

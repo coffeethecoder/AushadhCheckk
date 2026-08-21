@@ -1,7 +1,7 @@
 import { Route, Routes } from 'react-router-dom';
 import { RoleGuard } from './RoleGuard';
+import { Home } from './Home';
 
-import Landing from '../pages/Landing';
 import Login from '../pages/Login';
 import Register from '../pages/Register';
 import ForgotPassword from '../pages/ForgotPassword';
@@ -42,7 +42,9 @@ export function AppRoutes() {
   return (
     <Routes>
       {/* Public */}
-      <Route path="/" element={<Landing />} />
+      {/* Role-aware: guests get the landing page, patients the dashboard,
+          pharmacists and admins are sent to their own dashboards. */}
+      <Route path="/" element={<Home />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />

@@ -155,10 +155,18 @@ export default function Landing() {
       {/* Hero */}
       <section className="bg-brand-900">
         <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
-          <h1 className="max-w-3xl text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-            {t('landing.headline')}
+          {/* Identity first: the name, then plainly what it does. A visitor should
+              know both within a couple of seconds. */}
+          <h1 className="max-w-3xl">
+            <span className="block text-4xl font-semibold tracking-tight text-white sm:text-5xl">
+              {t('app.name')}
+            </span>
+            <span className="mt-3 block text-lg font-normal text-brand-100 sm:text-xl">
+              {t('landing.what')}
+            </span>
           </h1>
-          <p className="mt-4 max-w-2xl text-base text-brand-100">{t('landing.subhead')}</p>
+
+          <p className="mt-6 max-w-2xl text-base text-brand-100">{t('landing.subhead')}</p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <Link to="/scan">

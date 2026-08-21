@@ -14,7 +14,10 @@
     "settings": "Settings",
     "signIn": "Sign in",
     "signOut": "Sign out",
-    "register": "Create account"
+    "register": "Create account",
+    "dashboard": "Dashboard",
+    "pharmacy": "Pharmacy",
+    "admin": "Admin"
   },
   "common": {
     "loading": "Loading…",
@@ -32,8 +35,8 @@
     "notCertification": "This is not a certification of safety."
   },
   "landing": {
-    "headline": "Is your medicine batch under a CDSCO alert?",
     "subhead": "CDSCO publishes drug quality alerts as monthly PDFs. We turn them into something you can actually search — scan a strip, or type the batch number.",
+    "what": "Check a medicine batch against India's published drug-quality alerts.",
     "ctaScan": "Scan a medicine",
     "ctaRegistry": "Search the registry",
     "guestNote": "No account needed to check a batch.",
@@ -81,5 +84,109 @@
     "cdsco": "CDSCO",
     "methodology": "Methodology",
     "team": "Built by Codyssey"
+  },
+  "result": {
+    "common": {
+      "verifiedIn": "Verified in {{seconds}}s",
+      "registryUpdated": "Registry updated {{date}}",
+      "batch": "Batch",
+      "manufacturer": "Manufacturer",
+      "drug": "Medicine",
+      "viewSource": "View source CDSCO document, page {{page}}",
+      "scanAnother": "Scan another"
+    },
+    "stateA": {
+      "title": "This batch has a published CDSCO alert",
+      "lead": "A sample of this batch failed a government quality test.",
+      "reasonLabel": "Finding",
+      "plainLabel": "What that means",
+      "labLabel": "Testing laboratory",
+      "publishedLabel": "Alert published",
+      "guidanceTitle": "What to do",
+      "guidanceStop": "Do not dispense or consume this batch.",
+      "guidanceAsk": "Speak to your pharmacist or doctor.",
+      "guidanceReturn": "Return it to the point of purchase.",
+      "report": "Report to authority"
+    },
+    "stateB": {
+      "title": "No published alert found for this batch",
+      "notCertification": "This is not a certification of safety.",
+      "body": "It means no CDSCO Not-of-Standard-Quality alert matching this batch has been published as of {{date}}.",
+      "checked": "Checked batch {{batch}} against {{records}} batch records from {{alerts}} CDSCO NSQ alerts"
+    },
+    "stateC": {
+      "title": "We could not match this batch",
+      "body": "The batch number could not be matched against the registry, or could not be read reliably.",
+      "reasonsTitle": "Possible reasons",
+      "reason1": "The batch number was misread from the photo.",
+      "reason2": "This batch is not covered by CDSCO NSQ data.",
+      "reason3": "The batch number format was not recognised.",
+      "retry": "Retake the photo",
+      "manual": "Enter the batch number",
+      "search": "Search the registry"
+    },
+    "manufacturer": {
+      "title": "Manufacturer alert history",
+      "summary": "{{count}} NSQ alerts in the last {{months}} months, across {{drugs}} drugs",
+      "summaryOne": "1 NSQ alert in the last {{months}} months",
+      "none": "No NSQ alerts on record for this manufacturer in the covered period.",
+      "covered": "Covered period: {{from}} to {{to}}",
+      "viewAll": "View all alerts from this manufacturer",
+      "unavailable": "We could not identify the manufacturer from this label, so no history is shown."
+    },
+    "drug": {
+      "title": "Alert history for this medicine",
+      "summary": "{{count}} batch alerts from {{manufacturers}} manufacturers since {{since}}",
+      "mostCommon": "Most common finding: {{reason}} ({{count}} of {{total}})",
+      "none": "No NSQ alerts on record for this medicine in the covered period.",
+      "unavailable": "We could not identify the medicine from this label, so no history is shown."
+    },
+    "packaging": {
+      "title": "Packaging checks",
+      "summary": "{{passed}} of {{total}} consistent",
+      "disclaimer": "These are automated observations, not a determination of authenticity.",
+      "accuracy": "Model accuracy on our test set: {{accuracy}}% (n={{n}}).",
+      "outcomeConsistent": "Consistent",
+      "outcomeOutside": "Outside typical tolerance",
+      "outcomeNotAssessed": "Not assessed",
+      "confidence": "confidence {{value}}%",
+      "unavailable": "No packaging checks ran for this scan. They require a photo of the strip."
+    },
+    "monitoring": {
+      "title": "We'll watch this batch for you",
+      "body": "CDSCO publishes new alerts monthly. If batch {{batch}} is ever flagged, you'll be notified — even months from now.",
+      "cta": "Notify me about this batch",
+      "enrolled": "This batch is now being monitored. You'll be alerted if it's ever flagged.",
+      "count": "{{count}} batches currently monitored"
+    },
+    "limits": {
+      "title": "Limits of this check",
+      "intro": "We cover published CDSCO NSQ alerts. We cannot detect:",
+      "item1": "Batches not yet tested by a government lab",
+      "item2": "Quality issues never reported to CDSCO",
+      "item3": "Storage or handling damage after manufacture",
+      "item4": "Alerts published by state authorities not in our sources",
+      "advice": "If you have concerns about this medicine, speak to your pharmacist or doctor."
+    }
+  },
+  "dashboard": {
+    "greeting": "Welcome back, {{name}}",
+    "scanCta": "Scan a medicine",
+    "alertBannerOne": "1 batch you checked now has a published CDSCO alert.",
+    "alertBannerMany": "{{count}} batches you checked now have published CDSCO alerts.",
+    "viewAlerts": "View alerts",
+    "stats": {
+      "checked": "batches checked",
+      "withAlert": "with a published alert",
+      "monitored": "batches monitored"
+    },
+    "recent": {
+      "title": "Recent checks",
+      "empty": "You haven't checked a batch yet.",
+      "emptyCta": "Check your first medicine",
+      "viewAll": "View all"
+    },
+    "monitoringNote": "Every batch you check is re-checked when CDSCO publishes new alerts. You'll be told if one is ever flagged — even months from now.",
+    "quickLinks": "Quick links"
   }
 }
