@@ -10,7 +10,7 @@ AushadhCheck is a **delivery and lookup layer** over CDSCO's Not-of-Standard-Qua
 
 We also close a link that does not exist today: a patient who already holds recalled stock is never told. Every scan registers that batch against the user, and every subsequent CDSCO ingest re-checks prior scans and notifies affected users. That is the **backward channel**, and it is the core differentiator.
 
-**Stack:** React + Tailwind (frontend) · FastAPI (backend) · separate Python ML service (PaddleOCR, YOLOv8, OpenCV, sentence-transformers, RapidFuzz) · MongoDB · PyMuPDF + Pandas (ingestion) · Docker on AWS EC2 · GitHub Actions CI/CD.
+**Stack:** React + Tailwind (frontend) · FastAPI (backend) · separate Python ML service (PaddleOCR, YOLOv8, OpenCV, sentence-transformers, RapidFuzz) · PostgreSQL · PyMuPDF + Pandas (ingestion) · Docker on AWS EC2 · GitHub Actions CI/CD.
 
 **Repo layout:** `/frontend` `/backend` `/ml-service` `/ingestion` `/infra` `/docs`
 
@@ -66,7 +66,7 @@ Treat this as a health-adjacent system handling personal data under India's **DP
 ### 3.2 Authorization
 
 - **Every** protected endpoint enforces role server-side via a FastAPI dependency. Hiding a button in React is not authorization.
-- **IDOR is the most likely vulnerability in this codebase.** Every resource fetch by ID (`/scan/{id}`, `/inventory/{id}`, `/alerts/{id}`) must verify the resource belongs to the requesting user. Query as `find_one({"_id": id, "user_id": current_user.id})` — never fetch then compare, and never trust an ID from the client to be one the user owns.
+- **IDOR is the most likely vulnerability in this codebase.** Every resource fetch by ID (`/scan/{id}`, `/inventory/{id}`, `/alerts/{id}`) must verify the resource belongs to the requesting user. Put the ownership filter in the **same** query — `WHERE id = :id AND user_id = :user_id` (or `.where(Scan.id == id, Scan.user_id == current_user.id)`). Never fetch then compare, and never trust an ID from the client to be one the user owns. A `UNIQUE`/foreign-key constraint is not an access control.
 - Roles: `patient`, `pharmacist`, `admin`. Admin endpoints require an explicit admin guard; there is no implicit privilege inheritance.
 - Never accept a `role` field from client input on registration or profile update. Role changes happen only through an admin action with an audit record.
 
@@ -74,8 +74,10 @@ Treat this as a health-adjacent system handling personal data under India's **DP
 
 - Every request body, query param, and path param is a typed Pydantic model. No raw `dict` request bodies.
 - Validate on the server always. Client-side validation is a UX feature, not a control.
-- **MongoDB operator injection:** never pass user-supplied values into a query without type coercion. A JSON body sending `{"batch_number": {"$ne": null}}` will match everything if you interpolate it blindly. Force scalars: `str(value)`, and reject any string field whose value arrives as a dict or list.
-- Never build queries with `$where`, and never pass user input into `eval`-style JS execution in Mongo.
+- **SQL injection:** every value reaching the database goes in as a **bound parameter**. Never build SQL with f-strings, `%`, `.format()`, or string concatenation — not even for values you believe are safe, and not even in a one-off admin script. With SQLAlchemy that means `select()` constructs or `text()` with `bindparams()`, never an interpolated string passed to `text()`.
+- **Identifiers cannot be parameterised.** A sort column, sort direction, or table name that comes from the client must be checked against a hard-coded allowlist and mapped to a column object — never passed through as a string. This is the most likely way SQL injection actually lands in this codebase, because `ORDER BY` looks harmless.
+- Coerce `LIMIT`/`OFFSET` to bounded integers server-side. An unbounded limit is a denial of service even without injection.
+- Use database-level constraints as a second line: `NOT NULL`, `CHECK`, enum types for `role` and the three verdict states, and foreign keys with explicit `ON DELETE` behaviour. Validation in Pydantic and a constraint in Postgres are both cheap; skipping the second one is how bad rows arrive.
 - Batch numbers, drug names, and manufacturer names: allowlist the character set and cap the length before they touch the database.
 
 ### 3.4 File Upload — Image Scans
@@ -133,7 +135,7 @@ The upload endpoint is our largest external attack surface. Assume every uploade
 ### 3.9 Data Protection & Privacy
 
 - **Collect the minimum.** We do not need date of birth, address (except pharmacy business address), or precise location. Do not add fields "in case they're useful later."
-- Scan history is sensitive health-adjacent data. Enable encryption at rest on MongoDB; restrict network access to the application security group only. Never expose the database port publicly.
+- Scan history is sensitive health-adjacent data. Enable encryption at rest on the Postgres instance (RDS storage encryption, or an encrypted volume if self-hosted); require TLS on the connection (`sslmode=require`); restrict network access to the application security group only. Never expose 5432 publicly.
 - **Never log:** passwords, tokens, full JWTs, raw uploaded images, or full scan payloads. Log identifiers and outcomes, not content.
 - Redact PII from error reports before they reach any third-party tracker.
 - Implement account deletion and data export (P20) — these are DPDP obligations, not nice-to-haves.
@@ -143,6 +145,7 @@ The upload endpoint is our largest external attack surface. Assume every uploade
 ### 3.10 Dependencies & Supply Chain
 
 - Lockfiles committed (`package-lock.json`, `requirements.txt` pinned or `poetry.lock`).
+- **Schema changes go through an Alembic migration.** No hand-edited production schema, and no `create_all()` outside tests — a schema you cannot reproduce from source is a schema you cannot restore. Every migration has a working downgrade.
 - Dependabot enabled; `pip-audit` and `npm audit` run in CI, failing the build on high-severity findings.
 - Pin base Docker images by digest, not by floating tag. Prefer slim/distroless bases.
 - Containers run as a **non-root user**.
@@ -165,7 +168,8 @@ The upload endpoint is our largest external attack surface. Assume every uploade
 **Python**
 - FastAPI with async endpoints where I/O-bound. Type hints everywhere.
 - Pydantic v2 models for all request/response schemas, in `schemas/`.
-- Layered: `routers/` (HTTP) → `services/` (business logic) → `repositories/` (data access). No Mongo queries in route handlers.
+- Layered: `routers/` (HTTP) → `services/` (business logic) → `repositories/` (data access). No SQL and no ORM queries in route handlers.
+- SQLAlchemy 2.0 async style (`select()`, `AsyncSession`) over the legacy Query API. Sessions are request-scoped via a FastAPI dependency and never shared across requests.
 - Ruff + Black. Google-style docstrings on public functions.
 - Custom exception classes mapped to HTTP responses by a global handler. Never leak a raw traceback.
 
@@ -208,7 +212,8 @@ When working in this repository:
 - [ ] Every resource-by-ID query filters by owner
 - [ ] Role guards enforced server-side
 - [ ] File inputs validated by magic bytes, re-encoded, EXIF stripped
-- [ ] No user input interpolated into a Mongo query without scalar coercion
+- [ ] No user input interpolated into SQL — bound parameters only, identifiers allowlisted
+- [ ] Schema change ships with an Alembic migration that upgrades **and** downgrades
 - [ ] No PII, tokens, or image data in logs
 - [ ] Frontend handles loading / empty / error / offline
 - [ ] Copy exists in every supported language

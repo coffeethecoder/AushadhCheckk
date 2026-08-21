@@ -2,7 +2,7 @@
 #   - no source bind mounts, no --reload
 #   - no database or Redis port published to the host at all
 #   - nginx terminates TLS and is the only service with public ports
-#   - MongoDB is expected to be Atlas; the mongo service is opt-in via a profile
+#   - Postgres is expected to be managed (RDS); the postgres service is opt-in
 #
 # Usage:  docker compose -f docker-compose.prod.yml up -d --build
 #
@@ -99,18 +99,22 @@ services:
     expose:
       - '6379'
 
-  # Self-hosted MongoDB is opt-in. Atlas is preferred for demo reliability
-  # (work breakdown §1). Enable with: --profile self-hosted-db
-  mongo:
-    image: mongo:8.0@sha256:02a0cc7939f5ed38f30f9bc714ef5f682d49baf9350c54acf302ce833087fe8a
+  # Self-hosted Postgres is opt-in. Managed Postgres (RDS) is preferred for
+  # demo reliability. Enable with: --profile self-hosted-db
+  postgres:
+    image: postgres:17-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
     restart: always
     profiles: ['self-hosted-db']
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
     expose:
-      - '27017'
+      - '5432'
     volumes:
-      - mongo-data:/data/db
+      - postgres-data:/var/lib/postgresql/data
 
 volumes:
-  mongo-data:
+  postgres-data:
   ml-models:
   ingest-raw:

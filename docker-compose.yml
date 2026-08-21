@@ -6,20 +6,24 @@
 name: aushadhcheck
 
 services:
-  mongo:
-    image: mongo:8.0@sha256:02a0cc7939f5ed38f30f9bc714ef5f682d49baf9350c54acf302ce833087fe8a
+  postgres:
+    image: postgres:17-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
     restart: unless-stopped
-    # Bound to localhost only. Never publish a database port to 0.0.0.0 (CLAUDE.md §3.9).
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aushadhcheck}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-aushadhcheck}
+    # Bound to localhost only. Never publish a database port to 0.0.0.0 (§3.9).
     ports:
-      - '127.0.0.1:27017:27017'
+      - '127.0.0.1:5432:5432'
     volumes:
-      - mongo-data:/data/db
+      - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping').ok"]
+      test: ['CMD-SHELL', 'pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB']
       interval: 10s
       timeout: 5s
       retries: 10
-      start_period: 20s
+      start_period: 15s
 
   redis:
     image: redis:8-alpine@sha256:becdda6c7f4b3fb42e42fd7f120bbf5c54c4caaaf16f26da24e4563d2c1f0576
@@ -39,13 +43,12 @@ services:
     restart: unless-stopped
     env_file: [.env]
     environment:
-      MONGODB_URI: mongodb://mongo:27017
       REDIS_URL: redis://redis:6379/0
       ML_SERVICE_URL: http://ml-service:8001
     ports:
       - '8000:8000'
     depends_on:
-      mongo: { condition: service_healthy }
+      postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
     volumes:
       # Dev-only live reload. Remove for prod.
@@ -76,10 +79,8 @@ services:
     build:
       context: ./ingestion
     env_file: [.env]
-    environment:
-      MONGODB_URI: mongodb://mongo:27017
     depends_on:
-      mongo: { condition: service_healthy }
+      postgres: { condition: service_healthy }
     volumes:
       - ingest-raw:/app/raw
       - ./ingestion/app:/srv/app:ro
@@ -107,7 +108,7 @@ services:
       - backend
 
 volumes:
-  mongo-data:
+  postgres-data:
   ml-models:
   ingest-raw:
   uploads:

@@ -17,19 +17,24 @@ Files involved: `docker-compose.yml`, `docker-compose.prod.yml`, the four `Docke
 | ingestion  | builds clean                                                       |
 | frontend   | builds clean                                                       |
 | ml-service | dependencies resolve on amd64 + arm64; full build not yet completed |
-| mongo      | **will not start** on Docker Desktop — see below                   |
+| postgres   | starts fine — the Mongo kernel problem is gone                      |
 
 ## Three traps already hit — read before reviving this
 
-### 1. MongoDB will not start on Docker Desktop
+### 1. RESOLVED — the database container works again
 
-Docker Desktop's VM runs Linux kernel 7.x. MongoDB refuses to start on kernel ≥ 6.19
-([SERVER-121912](https://jira.mongodb.org/browse/SERVER-121912)) and crash-loops with a
-fatal log line.
+This section used to record that MongoDB refuses to start on Docker Desktop's kernel 7.x
+([SERVER-121912](https://jira.mongodb.org/browse/SERVER-121912)). The project moved to
+**PostgreSQL** on 2026-08-21 and that blocker is gone — `postgres:17-alpine` starts
+normally.
 
-**Use MongoDB Atlas instead.** §1 already prefers Atlas over self-hosted for demo
-reliability, so this pushes us where we were headed. EC2 runs an older kernel, so the
-containerised path is only broken on local Docker Desktop.
+This means containerised local development is viable again if you want it:
+
+```bash
+docker compose up -d postgres redis
+```
+
+Running just those two and keeping the app services native is a good middle ground.
 
 ### 2. `paddlepaddle` has no arm64 wheel on recent versions
 
@@ -60,12 +65,10 @@ That roughly halves the ml-service image.
 
 ## Reviving it
 
-1. Point `MONGODB_URI` at Atlas and drop the `mongo` service, or wait for a MongoDB
-   release that supports kernel 7.x.
-2. Switch torch to the CPU-only index.
-3. Re-add the `docker` and `docker-ml` build jobs to `.github/workflows/ci.yml` — the
+1. Switch torch to the CPU-only index.
+2. Re-add the `docker` and `docker-ml` build jobs to `.github/workflows/ci.yml` — the
    note at the bottom of that file marks where they were.
-4. Fill in the real hostname in `infra/nginx/nginx.conf` and issue the certificate.
+3. Fill in the real hostname in `infra/nginx/nginx.conf` and issue the certificate.
    `getUserMedia` needs HTTPS, so this is required before any camera demo.
 
 ```bash

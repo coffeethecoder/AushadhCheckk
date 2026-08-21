@@ -1,2 +1,2 @@
-# Placeholder — HTTP layer only — no mongo queries here (registry)
+# Placeholder — HTTP layer only — no SQL or ORM queries here (registry)
 # TODO: implement. See docs/AushadhCheck_Work_Breakdown.md

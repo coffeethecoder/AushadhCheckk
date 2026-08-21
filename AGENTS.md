@@ -10,7 +10,7 @@ AushadhCheck is a delivery and lookup layer over CDSCO's Not-of-Standard-Quality
 
 Every scan registers that batch against the user. Each subsequent CDSCO ingest re-checks prior scans and notifies affected users. That **backward channel** — telling a patient who already holds recalled stock — is the core differentiator and does not exist in any current system.
 
-**Stack:** React + TypeScript + Tailwind · FastAPI · separate Python ML service (PaddleOCR, YOLOv8, OpenCV, sentence-transformers, RapidFuzz) · MongoDB · PyMuPDF + Pandas ingestion · Docker on AWS EC2 · GitHub Actions.
+**Stack:** React + TypeScript + Tailwind · FastAPI · separate Python ML service (PaddleOCR, YOLOv8, OpenCV, sentence-transformers, RapidFuzz) · PostgreSQL · PyMuPDF + Pandas ingestion · Docker on AWS EC2 · GitHub Actions.
 
 **Layout:** `/frontend` `/backend` `/ml-service` `/ingestion` `/infra` `/docs`
 
@@ -52,7 +52,7 @@ Every scan registers that batch against the user. Each subsequent CDSCO ingest r
 
 ### Input validation
 - Every body, query, and path param is a typed Pydantic model. No raw `dict` bodies.
-- **MongoDB operator injection:** coerce user values to scalars before querying. A body sending `{"batch_number": {"$ne": null}}` matches everything if interpolated blindly. Reject dict/list where a string is expected. Never use `$where`.
+- **SQL injection:** every value goes in as a bound parameter. Never build SQL with f-strings, `%`, `.format()` or concatenation. Identifiers (sort column, table name) cannot be parameterised — allowlist them against hard-coded column objects. Coerce `LIMIT`/`OFFSET` to bounded integers.
 - Allowlist character sets and cap lengths on batch numbers, drug names, manufacturer names.
 
 ### File upload — largest attack surface
@@ -97,7 +97,7 @@ The LLM fallback reads text from PDFs we did not author. **Document text is data
 **Python**
 - FastAPI, async for I/O-bound work, type hints everywhere.
 - Pydantic v2 models for all request/response schemas in `schemas/`.
-- Layered: `routers/` → `services/` → `repositories/`. **No Mongo queries in route handlers.**
+- Layered: `routers/` → `services/` → `repositories/`. **No SQL or ORM queries in route handlers.** SQLAlchemy 2.0 async style; sessions are request-scoped.
 - Ruff + Black. Custom exception classes mapped by a global handler. Never leak a traceback.
 
 **TypeScript / React**
@@ -147,4 +147,4 @@ Antigravity runs agents in parallel. Keep them on orthogonal modules to avoid co
 
 ## Definition of done
 
-A change ships only when: endpoint documented in OpenAPI · frontend handles loading, empty, error, offline · role guards enforced server-side · resource-by-ID queries filter by owner · file inputs validated by magic bytes, re-encoded, EXIF stripped · no user input interpolated into a Mongo query without scalar coercion · no PII or tokens in logs · copy exists in all supported languages · at least one test covers the primary path · verdict logic untouched by any model output (I1).
+A change ships only when: endpoint documented in OpenAPI · frontend handles loading, empty, error, offline · role guards enforced server-side · resource-by-ID queries filter by owner · file inputs validated by magic bytes, re-encoded, EXIF stripped · no user input interpolated into SQL, identifiers allowlisted, schema change ships with an Alembic migration · no PII or tokens in logs · copy exists in all supported languages · at least one test covers the primary path · verdict logic untouched by any model output (I1).

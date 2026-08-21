@@ -18,7 +18,9 @@ pydantic==2.13.4
 pydantic-settings==2.15.0
 
 # --- database ---
-pymongo==4.17.0
+sqlalchemy[asyncio]==2.0.52
+asyncpg==0.31.0
+greenlet==3.5.5
 
 # --- manufacturer/drug normalisation ---
 rapidfuzz==3.14.5

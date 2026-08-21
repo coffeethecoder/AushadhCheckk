@@ -13,9 +13,13 @@ pydantic-settings==2.15.0
 email-validator==2.3.0
 
 # --- database ---
-# PyMongo's native async driver (AsyncMongoClient). NOT motor — motor was
-# deprecated 2026-05-14 and is in critical-fix-only mode. See README.
-pymongo==4.17.0
+# SQLAlchemy 2.0 async ORM over asyncpg. greenlet is required by SQLAlchemy's
+# async bridge — it is a real runtime dependency, not a transitive accident.
+sqlalchemy[asyncio]==2.0.52
+asyncpg==0.31.0
+greenlet==3.5.5
+# Schema changes go through a migration, always (CLAUDE.md §3.10).
+alembic==1.19.1
 
 # --- cache / rate limiting ---
 redis==8.1.0

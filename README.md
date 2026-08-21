@@ -54,15 +54,21 @@ frontend, and creates a virtualenv per Python service. Safe to re-run.
 Prerequisites it will tell you about if missing:
 
 ```bash
-brew install node python@3.12 libmagic
+brew install node python@3.12 libmagic postgresql@17
 ```
 
 Python **3.12** specifically — `pandas` needs ≥3.11, `numpy` needs ≥3.12, and the pinned
 wheel set is verified against cp312.
 
-Then set `MONGODB_URI` in `.env` to a [MongoDB Atlas](https://www.mongodb.com/atlas)
-connection string. The free tier is enough, and §1 prefers Atlas over self-hosted for
-demo reliability.
+Then start Postgres and set `DATABASE_URL` in `.env`. Easiest is the container — unlike
+MongoDB, Postgres runs fine on Docker Desktop:
+
+```bash
+docker compose up -d postgres redis
+```
+
+Or run Postgres natively with `brew services start postgresql@17` and point `DATABASE_URL`
+at it.
 
 ### Running it
 
@@ -143,7 +149,6 @@ Recorded here so nobody has to rediscover them.
 
 | Decision                                                                | Why                                                                                                                                                                             |
 | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **PyMongo's `AsyncMongoClient`, not Motor**                             | The tree says `db.py # motor client`. Motor was deprecated 2026-05-14 and is in critical-fix-only mode until 2027. Starting a new project on it contradicts CLAUDE.md §3.10.     |
 | **Tailwind v4, tokens in `src/styles/index.css`**                       | v4 is CSS-first. `tailwind.config.js` is kept as a signpost only; the `verdict-*` colours required by I2 live in the `@theme` block.                                             |
 | **TypeScript pinned to 5.9.3, not the latest 7.x**                      | `typescript-eslint` peers `typescript >=4.8.4 <6.1.0`. TS 7 would break linting.                                                                                                |
 | **`requirements-dev.txt` per Python service**                           | Keeps pytest/ruff/black out of the runtime images.                                                                                                                              |
@@ -151,7 +156,8 @@ Recorded here so nobody has to rediscover them.
 | **Added `.pre-commit-config.yaml`**                                     | §1 requires pre-commit hooks but does not name the file.                                                                                                                         |
 | **P22 and P4 split into one folder per route**                          | `pages/` now has 27 folders matching 27 routes, rather than 22 matching P-numbers.                                                                                               |
 | **`paddlepaddle` pinned to 3.2.2, `numpy` to 2.3.5**                    | 3.3.1 ships no arm64 wheel; `paddlex` caps numpy below 2.4. See [docs/DOCKER.md](docs/DOCKER.md).                                                                                |
-| **Docker parked; CI builds no images**                                  | MongoDB will not start on Docker Desktop's kernel 7.x. Native + Atlas is simpler, and §1 prefers Atlas anyway.                                                                   |
+| **PostgreSQL, not MongoDB**                                             | Team decision, 2026-08-21. Gives real full-text search for P11 and proper joins for the P7 State B aggregations. `CLAUDE.md` is updated; the work breakdown's §3 "Collections" is not yet.  |
+| **CI builds no Docker images**                                           | Removed while the project runs natively. The Dockerfiles still work — see [docs/DOCKER.md](docs/DOCKER.md).                                                                       |
 | **Added `setup.sh`**                                                    | One-command onboarding, replacing the `docker compose up` path.                                                                                                                  |
 
 ---

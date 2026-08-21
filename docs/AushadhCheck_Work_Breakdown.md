@@ -11,7 +11,7 @@
 AushadhCheck is a **delivery and lookup layer** over CDSCO's NSQ recall data. It has four independent moving parts that meet at a single API:
 
 ```
-CDSCO PDFs ──▶ Ingestion Pipeline ──▶ Batch Registry (MongoDB)
+CDSCO PDFs ──▶ Ingestion Pipeline ──▶ Batch Registry (PostgreSQL)
                                             │
 Medicine strip ──▶ Capture ──▶ OCR ──▶ Verification Engine ──▶ Result
                                             │
@@ -26,7 +26,7 @@ Medicine strip ──▶ Capture ──▶ OCR ──▶ Verification Engine ─
 |---|---|---|
 | L0 | Infrastructure & DevOps | Docker, EC2, CI/CD, HTTPS, env config |
 | L1 | Ingestion Pipeline | CDSCO PDF fetch, parse, validate, load |
-| L2 | Data & Registry | MongoDB schemas, indexes, migrations |
+| L2 | Data & Registry | PostgreSQL schema, indexes, Alembic migrations |
 | L3 | CV & ML Services | OCR, preprocessing, YOLO, embeddings, fuzzy match |
 | L4 | Backend API | Auth, scan, verify, inventory, admin endpoints |
 | L5 | Alerts & Notification | Backward channel, re-check job, delivery |
@@ -46,7 +46,7 @@ aushadhcheck/
 ├── AGENTS.md                      # agent rules (Antigravity)
 ├── CLAUDE.md                      # agent rules (Claude Code)
 ├── README.md
-├── docker-compose.yml             # local dev: all services + mongo + redis
+├── docker-compose.yml             # local dev: all services + postgres + redis
 ├── docker-compose.prod.yml
 ├── .env.example                   # every var documented, no real values
 ├── .gitignore                     # .env, __pycache__, node_modules, models/
@@ -104,8 +104,8 @@ aushadhcheck/
 │   └── app/
 │       ├── main.py                # FastAPI app, middleware, CORS, headers
 │       ├── config.py              # pydantic-settings, env only
-│       ├── db.py                  # motor client, idempotent index creation
-│       ├── routers/               # HTTP layer only — no mongo queries here
+│       ├── db.py                  # async engine + session factory
+│       ├── routers/               # HTTP layer only — no SQL/ORM queries here
 │       │   ├── auth.py  scan.py  registry.py  alerts.py
 │       │   ├── inventory.py  explain.py  admin.py  health.py
 │       ├── services/              # business logic
@@ -114,7 +114,7 @@ aushadhcheck/
 │       │   ├── profile_service.py        # manufacturer/drug aggregations
 │       │   ├── alert_service.py          # backward channel
 │       │   ├── inventory_service.py  explain_service.py
-│       ├── repositories/          # all mongo access
+│       ├── repositories/          # all database access
 │       │   ├── user_repo.py  batch_repo.py  scan_repo.py
 │       │   ├── alert_repo.py  review_repo.py  inventory_repo.py
 │       ├── schemas/               # pydantic request/response models
@@ -179,14 +179,14 @@ aushadhcheck/
 - `Dockerfile` for FastAPI backend
 - `Dockerfile` for ML service (heavier image — PaddleOCR, YOLO, torch)
 - `Dockerfile` for ingestion worker
-- `docker-compose.yml` for local dev: all services + MongoDB + Redis
+- `docker-compose.yml` for local dev: all services + PostgreSQL + Redis
 - `docker-compose.prod.yml` for EC2
 
 **Deployment**
 - AWS EC2 instance provisioning, security groups (80/443 open, 22 restricted)
 - Nginx reverse proxy config, routing `/api` → backend, `/` → frontend
 - **HTTPS via Let's Encrypt / Certbot — mandatory.** `getUserMedia` will not initialise without it; the camera silently fails on the demo laptop otherwise.
-- MongoDB Atlas connection (preferred over self-hosted for demo reliability) or containerised Mongo with a volume
+- Managed PostgreSQL (RDS, preferred over self-hosted for demo reliability) or containerised Postgres with a volume
 - Persistent volume for model weights so they aren't re-downloaded on every deploy
 
 **CI/CD**
@@ -265,6 +265,13 @@ This is what makes the project real. Everything downstream is worthless if the r
 ---
 
 ## 3. L2 — Data & Registry
+
+> **STALE — 2026-08-21.** This section describes MongoDB collections. The project moved to
+> **PostgreSQL**; see `CLAUDE.md` §3.3 and §3.9 for the updated security rules and the
+> README's deviations table for the decision. The shapes below are still the right *fields*
+> and the right *relationships* — treat them as the data model, and translate to tables,
+> foreign keys, enum types and indexes when L2 is built. Redesigning this into a relational
+> schema is real design work and has not been done yet.
 
 ### Collections
 
@@ -849,7 +856,7 @@ Six zones, top to bottom:
 ## 10. Build Order
 
 **Phase 1 — Foundation**
-L0 repo + Docker + Mongo · L2 schemas · L1 deterministic parser on a handful of PDFs · L4 auth · L6 shell, routing, login/register
+L0 repo + Docker + Postgres · L2 schema · L1 deterministic parser on a handful of PDFs · L4 auth · L6 shell, routing, login/register
 
 **Phase 2 — Core Loop**
 L1 full ingest + validation + review queue · L3 preprocessing + OCR + field extraction · L4 scan and verify endpoints · L6 P5, P6, P7 (scan → confirm → result). *At the end of this phase you have a demoable product.*

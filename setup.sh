@@ -91,7 +91,7 @@ p.write_text(
 EOF
     ok "generated a JWT_SECRET"
   fi
-  warn "set MONGODB_URI in .env to your MongoDB Atlas connection string"
+  warn "set DATABASE_URL and POSTGRES_PASSWORD in .env"
 fi
 
 # -----------------------------------------------------------------------------

@@ -1,2 +1,2 @@
-# Placeholder — all mongo access for alert — every by-id query filters by owner
+# Placeholder — all database access for alert — every by-id query filters by owner
 # TODO: implement. See docs/AushadhCheck_Work_Breakdown.md
