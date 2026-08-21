@@ -41,7 +41,7 @@ The three that bite hardest:
 ---
 
 ## Quick start
-
+cp .env.example .env
 No Docker needed. One command:
 
 ```bash
