@@ -1,0 +1,49 @@
+# ---- secrets ----
+.env
+.env.*
+!.env.example
+
+# ---- Node / frontend ----
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+npm-debug.log*
+yarn-error.log*
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+.coverage.*
+
+# ---- ML model weights (mounted volume, never committed) ----
+ml-service/models/*
+!ml-service/models/.gitkeep
+
+# ---- immutable downloaded CDSCO PDFs (never committed) ----
+ingestion/raw/*
+!ingestion/raw/.gitkeep
+
+# ---- infra / certs ----
+infra/certbot/conf/
+infra/certbot/www/
+*.pem
+*.key
+*.crt
+
+# ---- OS / editor ----
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
