@@ -1,2 +1,27 @@
-# Placeholder — pinned Python dependencies
-# TODO: implement. See docs/AushadhCheck_Work_Breakdown.md
+# AushadhCheck ingestion worker — pinned runtime dependencies (CLAUDE.md §3.10)
+# Target: Python 3.12
+# Runs isolated from the API process with memory, CPU and wall-clock limits.
+
+# --- PDF parsing (untrusted government documents — keep patched, §3.5) ---
+pymupdf==1.28.2
+
+# --- tabular normalisation ---
+pandas==3.0.5
+python-dateutil==2.9.0.post0
+
+# --- fetching (allowlisted hosts only, public-IP check — SSRF guard) ---
+httpx==0.28.1
+tenacity==9.1.4
+
+# --- validation (every row, Invariant I3) ---
+pydantic==2.13.4
+pydantic-settings==2.15.0
+
+# --- database ---
+pymongo==4.17.0
+
+# --- manufacturer/drug normalisation ---
+rapidfuzz==3.14.5
+
+# --- logging ---
+structlog==26.1.0

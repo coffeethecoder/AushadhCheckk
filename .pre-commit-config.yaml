@@ -1,0 +1,44 @@
+# Pre-commit hooks (work breakdown §1). Optional but recommended:
+#   pip install pre-commit && pre-commit install
+#
+# Hook environments install lazily — the Python hooks only build the first time
+# you stage a .py file, so frontend-only work never pays for them.
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: ['--maxkb=2048']
+      - id: check-merge-conflict
+      - id: check-yaml
+      - id: check-json
+        # tsconfig.json is JSONC — comments are valid there and tsc accepts them.
+        exclude: ^frontend/tsconfig\.json$
+      - id: check-toml
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      # Blocks committing a private key. GitHub secret scanning + push protection
+      # is the other half of this (CLAUDE.md §3.8).
+      - id: detect-private-key
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.16.4
+    hooks:
+      - id: ruff
+        args: ['--fix']
+
+  - repo: https://github.com/psf/black
+    rev: 26.5.1
+    hooks:
+      - id: black
+
+  - repo: local
+    hooks:
+      # Refuse a commit that adds a .env file. Belt and braces over .gitignore.
+      - id: no-env-files
+        name: block .env commits
+        entry: bash -c 'echo "Refusing to commit a .env file — CLAUDE.md §3.8"; exit 1'
+        language: system
+        files: (^|/)\.env$
+        pass_filenames: false

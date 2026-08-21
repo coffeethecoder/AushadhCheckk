@@ -1,1 +1,11 @@
-{}
+{
+  "name": "AushadhCheck",
+  "short_name": "AushadhCheck",
+  "description": "Check a medicine batch against published CDSCO drug-recall alerts.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0b2545",
+  "orientation": "portrait",
+  "icons": []
+}

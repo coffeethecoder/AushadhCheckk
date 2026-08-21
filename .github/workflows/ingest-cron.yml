@@ -1,2 +1,28 @@
-# Placeholder — scheduled CDSCO ingest run
-# TODO: implement. See docs/AushadhCheck_Work_Breakdown.md
+# Scaffold stub — valid workflow, no real pipeline yet.
+#
+# Intended shape (L1, see docs/AushadhCheck_Work_Breakdown.md §1 and §2):
+#   scheduled run of the isolated ingestion container against the CDSCO allowlist,
+#   then the backward-channel re-check over prior scans (L5).
+#   Runs with memory, CPU, and wall-clock limits — never inside the API process (CLAUDE.md §3.5).
+#
+# Blocked on: working ingestion pipeline.
+#
+# NOTE: leave the schedule commented out until ingestion is real. A cron trigger on a
+# stub is a scheduled no-op at best, and an unattended run against a live government
+# source at worst. Never live-ingest during a demo (CLAUDE.md §7).
+
+name: Ingest Cron
+
+on:
+  workflow_dispatch:
+  # TODO: enable once the ingestion pipeline is implemented and tested.
+  # schedule:
+  #   - cron: "0 2 * * *"
+
+jobs:
+  scaffold:
+    name: Scaffold placeholder
+    runs-on: ubuntu-latest
+    steps:
+      - name: Not implemented
+        run: echo "Ingestion cron not implemented yet — repository is scaffold-only."

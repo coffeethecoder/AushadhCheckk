@@ -1,2 +1,54 @@
-# Placeholder — pinned Python dependencies
-# TODO: implement. See docs/AushadhCheck_Work_Breakdown.md
+# AushadhCheck ML service — pinned runtime dependencies (CLAUDE.md §3.10)
+# Target: Python 3.12 · verified on linux/amd64 AND linux/arm64
+# Heavy image. Model weights are NOT installed here — they mount from ML_MODEL_DIR.
+#
+# READ BEFORE BUMPING ANYTHING IN THIS FILE.
+# This dependency set is tightly constrained. Three traps, all hit once already:
+#   1. paddlepaddle 3.3.1 has no linux/aarch64 wheel — it breaks the build on
+#      every Apple Silicon Mac. 3.2.2 covers amd64, arm64 and macOS arm64.
+#   2. paddlex (pulled by paddleocr) requires numpy<2.4. Pinning a newer numpy
+#      makes pip backtrack until it tries an ancient matplotlib sdist, which
+#      fails to build on Python 3.12 with a confusing SafeConfigParser error.
+#   3. matplotlib is pinned explicitly for the same reason — to stop pip
+#      backtracking into sdists when anything else conflicts.
+# Change a version here, then re-resolve on BOTH architectures before pushing.
+
+# --- web framework ---
+fastapi==0.141.1
+uvicorn[standard]==0.52.4
+python-multipart==0.0.32
+pydantic==2.13.4
+pydantic-settings==2.15.0
+
+# --- numerics ---
+# Capped below 2.4 by paddlex. Do not raise without checking paddlex first.
+numpy==2.3.5
+pillow==12.3.0
+
+# --- plotting (transitive, pinned to prevent sdist backtracking) ---
+matplotlib==3.11.1
+
+# --- OpenCV ---
+# KNOWN WART, for the L3 owner to resolve:
+# paddlex hard-pins `opencv-contrib-python==4.10.0.84` and ultralytics requires
+# `opencv-python>=4.7.0`. Both provide the same `cv2` module, so whichever
+# installs last wins. We pin contrib explicitly to make that visible rather than
+# accidental. It is the non-headless build, so the image needs libgl1 (see
+# Dockerfile). Worth revisiting with `--no-deps` on ultralytics, or by moving to
+# the headless contrib build, once the OCR path is actually working.
+opencv-contrib-python==4.10.0.84
+
+# --- OCR ---
+paddleocr==3.7.0
+paddlepaddle==3.2.2
+
+# --- packaging anomaly detection (indicators only — Invariant I5) ---
+ultralytics==8.4.125
+torch==2.13.0
+
+# --- entity reconciliation (matching only — never the verdict, Invariant I1) ---
+sentence-transformers==6.0.0
+rapidfuzz==3.14.5
+
+# --- logging ---
+structlog==26.1.0

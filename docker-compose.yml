@@ -1,2 +1,113 @@
-# Placeholder — local dev: frontend, backend, ml-service, ingestion, mongo, redis
-# TODO: implement. See docs/AushadhCheck_Work_Breakdown.md
+# Local development stack. One command: `docker compose up --build`
+#
+# Production uses docker-compose.prod.yml (TLS, no exposed DB ports, no bind mounts).
+# Every value comes from .env — copy .env.example first.
+
+name: aushadhcheck
+
+services:
+  mongo:
+    image: mongo:8.0@sha256:02a0cc7939f5ed38f30f9bc714ef5f682d49baf9350c54acf302ce833087fe8a
+    restart: unless-stopped
+    # Bound to localhost only. Never publish a database port to 0.0.0.0 (CLAUDE.md §3.9).
+    ports:
+      - '127.0.0.1:27017:27017'
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  redis:
+    image: redis:8-alpine@sha256:becdda6c7f4b3fb42e42fd7f120bbf5c54c4caaaf16f26da24e4563d2c1f0576
+    restart: unless-stopped
+    command: ['redis-server', '--save', '', '--appendonly', 'no']
+    ports:
+      - '127.0.0.1:6379:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    env_file: [.env]
+    environment:
+      MONGODB_URI: mongodb://mongo:27017
+      REDIS_URL: redis://redis:6379/0
+      ML_SERVICE_URL: http://ml-service:8001
+    ports:
+      - '8000:8000'
+    depends_on:
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    volumes:
+      # Dev-only live reload. Remove for prod.
+      - ./backend/app:/srv/app:ro
+      - uploads:/var/lib/aushadhcheck/uploads
+    command:
+      ['uvicorn', 'app.main:app', '--host', '0.0.0.0', '--port', '8000', '--reload']
+
+  ml-service:
+    build:
+      context: ./ml-service
+    restart: unless-stopped
+    env_file: [.env]
+    ports:
+      - '127.0.0.1:8001:8001'
+    volumes:
+      # Model weights persist across rebuilds so they are not re-downloaded.
+      - ml-models:/models
+      - ./ml-service/app:/srv/app:ro
+      - ./ml-service/data:/srv/data:ro
+    # The vision stack is memory-hungry; cap it so a bad image cannot take the host down.
+    deploy:
+      resources:
+        limits:
+          memory: 4g
+
+  ingestion:
+    build:
+      context: ./ingestion
+    env_file: [.env]
+    environment:
+      MONGODB_URI: mongodb://mongo:27017
+    depends_on:
+      mongo: { condition: service_healthy }
+    volumes:
+      - ingest-raw:/app/raw
+      - ./ingestion/app:/srv/app:ro
+      - ./ingestion/samples:/srv/samples:ro
+    # Not a long-running service. Run on demand:
+    #   docker compose run --rm ingestion
+    # Isolated with hard limits — it parses untrusted PDFs (CLAUDE.md §3.5).
+    profiles: ['tools']
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2g
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+        VITE_APP_ENV: development
+    restart: unless-stopped
+    ports:
+      - '5173:80'
+    depends_on:
+      - backend
+
+volumes:
+  mongo-data:
+  ml-models:
+  ingest-raw:
+  uploads:

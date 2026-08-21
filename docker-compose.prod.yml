@@ -1,2 +1,116 @@
-# Placeholder — EC2 production compose stack
-# TODO: implement. See docs/AushadhCheck_Work_Breakdown.md
+# Production stack (EC2). Differences from the dev compose file:
+#   - no source bind mounts, no --reload
+#   - no database or Redis port published to the host at all
+#   - nginx terminates TLS and is the only service with public ports
+#   - MongoDB is expected to be Atlas; the mongo service is opt-in via a profile
+#
+# Usage:  docker compose -f docker-compose.prod.yml up -d --build
+#
+# Secrets are injected at runtime from GitHub Actions secrets / AWS Secrets
+# Manager — never baked into an image and never committed (CLAUDE.md §3.8).
+
+name: aushadhcheck-prod
+
+services:
+  nginx:
+    image: nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
+    restart: always
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./infra/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./infra/certbot/conf:/etc/letsencrypt:ro
+      - ./infra/certbot/www:/var/www/certbot:ro
+    depends_on:
+      - backend
+      - frontend
+
+  certbot:
+    image: certbot/certbot:latest
+    # Renewal only. Issue the first certificate manually before the demo —
+    # getUserMedia will not initialise without valid HTTPS (CLAUDE.md §3.7, §7).
+    entrypoint: >
+      sh -c "trap exit TERM; while :; do certbot renew --webroot
+      -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done;"
+    volumes:
+      - ./infra/certbot/conf:/etc/letsencrypt
+      - ./infra/certbot/www:/var/www/certbot
+
+  backend:
+    build:
+      context: ./backend
+    restart: always
+    env_file: [.env]
+    # No published ports — reachable only through nginx on the compose network.
+    expose:
+      - '8000'
+    depends_on:
+      - redis
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+
+  ml-service:
+    build:
+      context: ./ml-service
+    restart: always
+    env_file: [.env]
+    expose:
+      - '8001'
+    volumes:
+      # Persistent volume so model weights survive a deploy.
+      - ml-models:/models
+    deploy:
+      resources:
+        limits:
+          memory: 4g
+
+  ingestion:
+    build:
+      context: ./ingestion
+    env_file: [.env]
+    volumes:
+      - ingest-raw:/app/raw
+    # Triggered by the scheduled workflow, not run continuously.
+    # NEVER live-ingest during a demo (CLAUDE.md §7).
+    profiles: ['tools']
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2g
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL}
+        VITE_APP_ENV: production
+    restart: always
+    expose:
+      - '80'
+
+  redis:
+    image: redis:8-alpine@sha256:becdda6c7f4b3fb42e42fd7f120bbf5c54c4caaaf16f26da24e4563d2c1f0576
+    restart: always
+    command: ['redis-server', '--save', '', '--appendonly', 'no']
+    expose:
+      - '6379'
+
+  # Self-hosted MongoDB is opt-in. Atlas is preferred for demo reliability
+  # (work breakdown §1). Enable with: --profile self-hosted-db
+  mongo:
+    image: mongo:8.0@sha256:02a0cc7939f5ed38f30f9bc714ef5f682d49baf9350c54acf302ce833087fe8a
+    restart: always
+    profiles: ['self-hosted-db']
+    expose:
+      - '27017'
+    volumes:
+      - mongo-data:/data/db
+
+volumes:
+  mongo-data:
+  ml-models:
+  ingest-raw:

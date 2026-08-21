@@ -1,0 +1,44 @@
+# Tool configuration only. Runtime dependencies are pinned in requirements.txt
+# (CLAUDE.md §3.10). This file configures Ruff, Black and pytest.
+
+[tool.black]
+line-length = 100
+target-version = ["py312"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = [".venv", "__pycache__"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # isort — import ordering
+    "N",        # pep8-naming
+    "UP",       # pyupgrade
+    "B",        # bugbear
+    "A",        # builtin shadowing
+    "C4",       # comprehensions
+    "SIM",      # simplify
+    "PTH",      # use pathlib
+    "ARG",      # unused arguments
+    "T20",      # no print() — use structlog (CLAUDE.md §3.11)
+    "S",        # bandit security rules
+    "RUF",
+]
+ignore = [
+    "E501",     # line length is Black's job
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests may use assert and hardcoded throwaway secrets.
+"**/tests/**" = ["S101", "S105", "S106", "ARG001"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.pytest.ini_options]
+testpaths = ["app/tests"]
+pythonpath = ["."]
+

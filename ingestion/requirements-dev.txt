@@ -1,0 +1,7 @@
+# Dev/CI-only dependencies. Not installed in the runtime image.
+-r requirements.txt
+
+pytest==9.1.1
+ruff==0.16.4
+black==26.5.1
+pip-audit==2.10.1
