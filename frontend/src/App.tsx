@@ -1,13 +1,43 @@
-// Minimal mount point so `dev`, `typecheck` and `build` work from day one.
-// Replace with the real shell: providers (Auth, Language, Offline) + router.
-// See docs/AushadhCheck_Work_Breakdown.md §7 and src/routes/router.tsx.
+import { BrowserRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AuthProvider } from './contexts/AuthContext';
+import { LanguageProvider } from './contexts/LanguageContext';
+import { OfflineProvider } from './contexts/OfflineContext';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
+import { Header } from './components/layout/Header';
+import { Footer } from './components/layout/Footer';
+import { AppRoutes } from './routes/router';
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 60_000,
+      retry: 1,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
+
 export default function App() {
   return (
-    <main className="grid min-h-dvh place-items-center bg-slate-50 p-8">
-      <div className="max-w-md text-center">
-        <h1 className="text-2xl font-semibold text-brand-900">AushadhCheck</h1>
-        <p className="mt-2 text-sm text-slate-600">Scaffold running. No pages implemented yet.</p>
-      </div>
-    </main>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <LanguageProvider>
+          <OfflineProvider>
+            <AuthProvider>
+              <BrowserRouter>
+                <div className="flex min-h-dvh flex-col bg-slate-50">
+                  <Header />
+                  <main className="flex-1">
+                    <AppRoutes />
+                  </main>
+                  <Footer />
+                </div>
+              </BrowserRouter>
+            </AuthProvider>
+          </OfflineProvider>
+        </LanguageProvider>
+      </QueryClientProvider>
+    </ErrorBoundary>
   );
 }

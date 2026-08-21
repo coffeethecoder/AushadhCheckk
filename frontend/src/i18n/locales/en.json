@@ -1,1 +1,85 @@
-{}
+{
+  "app": {
+    "name": "AushadhCheck",
+    "tagline": "Check a medicine batch against published CDSCO alerts."
+  },
+  "nav": {
+    "home": "Home",
+    "scan": "Scan medicine",
+    "registry": "Search registry",
+    "alerts": "Alerts",
+    "history": "Scan history",
+    "howItWorks": "How it works",
+    "about": "About & methodology",
+    "settings": "Settings",
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "register": "Create account"
+  },
+  "common": {
+    "loading": "Loading…",
+    "retry": "Try again",
+    "viewAll": "View all",
+    "offline": "You are offline. Manual batch entry still works.",
+    "errorTitle": "Something went wrong",
+    "errorBody": "The page could not be loaded. This is our problem, not yours.",
+    "unreachable": "Could not reach the server."
+  },
+  "verdict": {
+    "recalled": "Alert on record",
+    "no_alert_on_record": "No alert on record",
+    "not_in_registry": "Not matched in registry",
+    "notCertification": "This is not a certification of safety."
+  },
+  "landing": {
+    "headline": "Is your medicine batch under a CDSCO alert?",
+    "subhead": "CDSCO publishes drug quality alerts as monthly PDFs. We turn them into something you can actually search — scan a strip, or type the batch number.",
+    "ctaScan": "Scan a medicine",
+    "ctaRegistry": "Search the registry",
+    "guestNote": "No account needed to check a batch.",
+    "stats": {
+      "title": "What we have checked against",
+      "batchRecords": "batch records",
+      "alerts": "CDSCO alerts parsed",
+      "scans": "batches checked",
+      "updated": "Registry updated {{date}}"
+    },
+    "how": {
+      "title": "How it works",
+      "step1Title": "Read the batch number",
+      "step1Body": "Photograph the strip, or type the batch number yourself. You confirm what we read before anything is checked.",
+      "step2Title": "Look it up",
+      "step2Body": "We match the batch against every alert CDSCO has published. It is an exact lookup, not a guess.",
+      "step3Title": "Stay notified",
+      "step3Body": "CDSCO publishes new alerts monthly. If your batch is flagged later, you are told — even months from now."
+    },
+    "roles": {
+      "title": "Who is this for?",
+      "patientTitle": "I take medicines",
+      "patientBody": "Check a strip at home, and be told if that batch is flagged later.",
+      "pharmacistTitle": "I run a pharmacy",
+      "pharmacistBody": "Check stock in bulk, track flagged batches, and keep records for inspection.",
+      "patientCta": "Check a medicine",
+      "pharmacistCta": "Set up a pharmacy account"
+    },
+    "recent": {
+      "title": "Recently published alerts",
+      "empty": "No alerts loaded yet.",
+      "batch": "Batch",
+      "manufacturer": "Manufacturer"
+    },
+    "limits": {
+      "title": "What this cannot tell you",
+      "body": "A published alert means a sample of that batch failed a government quality test. No alert means we found none — not that the medicine is fine. CDSCO alerts cover a fraction of what is in circulation, and we cannot detect storage damage or unreported problems.",
+      "advice": "For anything about your treatment, speak to a pharmacist or doctor."
+    }
+  },
+  "footer": {
+    "sourceTitle": "Data source",
+    "sourceBody": "Alert data is derived from published CDSCO Not-of-Standard-Quality reports. Every record links to the original government document.",
+    "disclaimer": "AushadhCheck is an informational tool. It does not give medical advice and is not a substitute for regulatory or clinical judgement.",
+    "cdsco": "CDSCO",
+    "methodology": "Methodology",
+    "team": "Built by Codyssey"
+  }
+}

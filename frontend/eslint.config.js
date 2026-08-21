@@ -25,10 +25,27 @@ export default tseslint.config(
 
       // CLAUDE.md §3.1 / §4: tokens must never touch localStorage or sessionStorage.
       // IndexedDB is for the public offline registry cache only.
+      //
+      // Both rules are needed. no-restricted-globals catches a bare
+      // `localStorage`; no-restricted-properties catches `window.localStorage`,
+      // which would otherwise sail straight past the guard.
       'no-restricted-globals': [
         'error',
         { name: 'localStorage', message: 'Never store tokens or PII here — CLAUDE.md §3.1.' },
         { name: 'sessionStorage', message: 'Never store tokens or PII here — CLAUDE.md §3.1.' },
+      ],
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'window',
+          property: 'localStorage',
+          message: 'Never store tokens or PII here — CLAUDE.md §3.1.',
+        },
+        {
+          object: 'window',
+          property: 'sessionStorage',
+          message: 'Never store tokens or PII here — CLAUDE.md §3.1.',
+        },
       ],
     },
   },
