@@ -40,8 +40,9 @@ def normalize_manufacturer_name(raw_mfg: str) -> str:
     cleaned = re.sub(r"^(?:M/S\.?|MESSRS\.?|M/S\s+)\s*", "", cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r"^[,\.\s]+", "", cleaned)
 
-    # Collapse multiple whitespace
-    return re.sub(r"\s+", " ", cleaned).strip()
+    # Collapse multiple whitespace and cap at 255 chars
+    res = re.sub(r"\s+", " ", cleaned).strip()
+    return res[:255].strip()
 
 
 def normalize_drug_name(raw_drug: str) -> str:
@@ -57,7 +58,8 @@ def normalize_drug_name(raw_drug: str) -> str:
     if not raw_drug:
         return ""
     cleaned = raw_drug.strip().upper()
-    return re.sub(r"\s+", " ", cleaned)
+    res = re.sub(r"\s+", " ", cleaned)
+    return res[:255].strip()
 
 
 def parse_date_flexible(raw_date: str | None) -> date | None:

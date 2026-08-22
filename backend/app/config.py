@@ -57,7 +57,11 @@ class Settings(BaseSettings):
                 return url.replace("postgresql://", "postgresql+asyncpg://", 1)
             return url
 
-        auth = f"{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}" if self.POSTGRES_PASSWORD else self.POSTGRES_USER
+        auth = (
+            f"{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
+            if self.POSTGRES_PASSWORD
+            else self.POSTGRES_USER
+        )
         return f"postgresql+asyncpg://{auth}@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
 
     @computed_field
@@ -77,4 +81,3 @@ def get_settings() -> Settings:
 
 
 settings = get_settings()
-
