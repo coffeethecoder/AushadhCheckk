@@ -73,7 +73,9 @@ class CDSCOIngestionService:
         return hasher.hexdigest()
 
     @staticmethod
-    def extract_records_from_data(data: dict[str, Any], file_name: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    def extract_records_from_data(
+        data: dict[str, Any], file_name: str
+    ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         """Normalize dataset format into metadata dict and a list of uniform record dicts.
 
         Supports:
@@ -105,19 +107,23 @@ class CDSCOIngestionService:
 
             records: list[dict[str, Any]] = []
             for i in range(n):
-                records.append({
-                    "s_no": i + 1,
-                    "drug_name": drug_list[i],
-                    "batch_no": batch_list[i],
-                    "manufacturer": mfg_list[i],
-                    "mfg_date": mfg_date_list[i] if i < len(mfg_date_list) else None,
-                    "exp_date": exp_date_list[i] if i < len(exp_date_list) else None,
-                    "nsq_reason": nsq_list[i],
-                    "tested_by": reported_by_list[i] if i < len(reported_by_list) else None,
-                    "source_reference": rep_lab_list[i] if i < len(rep_lab_list) else None,
-                    "source_month": source_month_list[i] if i < len(source_month_list) else None,
-                    "alert_date": source_month_list[i] if i < len(source_month_list) else None,
-                })
+                records.append(
+                    {
+                        "s_no": i + 1,
+                        "drug_name": drug_list[i],
+                        "batch_no": batch_list[i],
+                        "manufacturer": mfg_list[i],
+                        "mfg_date": mfg_date_list[i] if i < len(mfg_date_list) else None,
+                        "exp_date": exp_date_list[i] if i < len(exp_date_list) else None,
+                        "nsq_reason": nsq_list[i],
+                        "tested_by": reported_by_list[i] if i < len(reported_by_list) else None,
+                        "source_reference": rep_lab_list[i] if i < len(rep_lab_list) else None,
+                        "source_month": source_month_list[i]
+                        if i < len(source_month_list)
+                        else None,
+                        "alert_date": source_month_list[i] if i < len(source_month_list) else None,
+                    }
+                )
 
             metadata = {
                 "authority": "CDSCO",

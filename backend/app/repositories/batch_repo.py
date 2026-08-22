@@ -42,10 +42,20 @@ class BatchRepository:
 
     async def find_by_batch_number(self, batch_number: str) -> list[Batch]:
         """Find all batches matching normalized batch_number across all medicines/manufacturers."""
+        from sqlalchemy.orm import selectinload
+
         norm_batch = normalize_batch_number(batch_number)
         if not norm_batch:
             return []
-        stmt = select(Batch).where(Batch.batch_number == norm_batch)
+        stmt = (
+            select(Batch)
+            .options(
+                selectinload(Batch.medicine),
+                selectinload(Batch.manufacturer),
+                selectinload(Batch.cdsco_alerts),
+            )
+            .where(Batch.batch_number == norm_batch)
+        )
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 

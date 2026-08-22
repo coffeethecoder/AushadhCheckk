@@ -38,7 +38,13 @@ class AlertRepository:
 
     async def find_alerts_for_batch(self, batch_id: uuid.UUID) -> list[CDSCOAlert]:
         """Retrieve all CDSCO alerts associated with a specific batch."""
-        stmt = select(CDSCOAlert).where(CDSCOAlert.batch_id == batch_id)
+        from sqlalchemy.orm import selectinload
+
+        stmt = (
+            select(CDSCOAlert)
+            .options(selectinload(CDSCOAlert.source))
+            .where(CDSCOAlert.batch_id == batch_id)
+        )
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
