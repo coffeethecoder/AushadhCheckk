@@ -256,5 +256,69 @@
       "failed": "That check could not be completed.",
       "retry": "Try again"
     }
+  },
+  "confirm": {
+    "title": "Check what we read",
+    "lead": "We read this from your photo. Correct anything that's wrong — nothing is checked until you confirm.",
+    "lowConfidence": "Low confidence — please check",
+    "confidenceLabel": "{{percent}}% confident",
+    "noRegions": "We couldn't locate this field on the image.",
+    "fields": {
+      "batchNumber": "Batch number",
+      "drugName": "Medicine name",
+      "manufacturer": "Manufacturer",
+      "mfgDate": "Manufacturing date",
+      "expDate": "Expiry date"
+    },
+    "required": "Batch number is required — everything else is optional.",
+    "batchRequired": "Enter the batch number before checking.",
+    "submit": "Verify this batch",
+    "retake": "Looks wrong? Retake photo",
+    "imageAlt": "The photo you captured",
+    "missing": {
+      "title": "Nothing to confirm",
+      "body": "This page shows what we read from a photo. Start a scan to get here.",
+      "cta": "Go to scan"
+    },
+    "error": "That check could not be completed."
+  },
+  "registry": {
+    "title": "Search the alert registry",
+    "lead": "Every Not-of-Standard-Quality alert CDSCO has published, in one searchable place. This is the interface the PDFs do not provide.",
+    "queryLabel": "Search by medicine, batch number or manufacturer",
+    "queryPlaceholder": "e.g. Amoxicillin, AMX5678, Sun Pharmaceutical",
+    "submit": "Search",
+    "filters": {
+      "title": "Filters",
+      "manufacturer": "Manufacturer",
+      "reason": "Finding",
+      "clear": "Clear filters"
+    },
+    "sort": {
+      "label": "Sort",
+      "newest": "Newest first",
+      "oldest": "Oldest first"
+    },
+    "resultsFor": "{{count}} records matching \\u201c{{query}}\\u201d",
+    "resultsAll": "{{count}} records in the registry",
+    "empty": {
+      "title": "No published alerts match this search",
+      "body": "That is not a statement about safety. It means CDSCO has published no Not-of-Standard-Quality alert matching these terms — most batches in circulation have never been tested.",
+      "cta": "Check a specific batch"
+    },
+    "columns": {
+      "drug": "Medicine",
+      "batch": "Batch",
+      "manufacturer": "Manufacturer",
+      "reason": "Finding",
+      "published": "Published",
+      "lab": "Testing lab"
+    },
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next",
+      "page": "Page {{page}} of {{pages}}"
+    },
+    "note": "Every record links to the CDSCO document it came from."
   }
 }

@@ -148,6 +148,41 @@ const routes: Route[] = [
   { method: 'GET', pattern: /^\/registry\/coverage$/, handler: () => ({ body: COVERAGE }) },
   {
     method: 'GET',
+    pattern: /^\/batches\/search$/,
+    handler: ({ query }) => {
+      const q = (query.get('q') ?? '').trim().toLowerCase();
+      const manufacturer = (query.get('manufacturer') ?? '').trim().toLowerCase();
+      const reason = (query.get('reason') ?? '').trim().toLowerCase();
+
+      let rows = RECENT_ALERTS.filter((row) => {
+        const haystack =
+          `${row.drugName} ${row.batchNumber} ${row.manufacturer} ${row.nsqReason}`.toLowerCase();
+        if (q && !haystack.includes(q)) return false;
+        if (manufacturer && !row.manufacturer.toLowerCase().includes(manufacturer)) return false;
+        if (reason && !row.nsqReason.toLowerCase().includes(reason)) return false;
+        return true;
+      });
+
+      // The real endpoint allowlists the sort column — it is never interpolated
+      // into SQL (CLAUDE.md §3.3).
+      const ascending = query.get('sort') === 'published_asc';
+      rows = [...rows].sort((a, b) =>
+        ascending
+          ? a.alertPublishedAt.localeCompare(b.alertPublishedAt)
+          : b.alertPublishedAt.localeCompare(a.alertPublishedAt),
+      );
+
+      const page = Math.max(1, Number(query.get('page') ?? 1));
+      const limit = Math.min(100, Math.max(1, Number(query.get('limit') ?? 20)));
+      const start = (page - 1) * limit;
+
+      return {
+        body: { results: rows.slice(start, start + limit), total: rows.length, page, limit },
+      };
+    },
+  },
+  {
+    method: 'GET',
     pattern: /^\/batches\/([^/]+)$/,
     handler: ({ params }) => {
       const record = RECENT_ALERTS.find((item) => item.id === params[0]);
@@ -195,6 +230,15 @@ const routes: Route[] = [
           manufacturer: 0.88,
           mfgDate: 0.94,
           expDate: 0.61,
+        },
+        // Normalised 0–1. Rough bands down a strip, enough to exercise the
+        // tap-a-field-highlight-the-region interaction.
+        regions: {
+          drugName: { x: 0.08, y: 0.12, width: 0.62, height: 0.13 },
+          manufacturer: { x: 0.08, y: 0.29, width: 0.55, height: 0.1 },
+          batchNumber: { x: 0.08, y: 0.52, width: 0.4, height: 0.11 },
+          mfgDate: { x: 0.08, y: 0.66, width: 0.36, height: 0.1 },
+          expDate: { x: 0.52, y: 0.66, width: 0.36, height: 0.1 },
         },
         imageUrl: null,
       },

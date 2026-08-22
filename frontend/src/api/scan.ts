@@ -3,6 +3,17 @@ import { request, upload } from './client';
 import type { ScanHistoryItem } from './alerts';
 import type { VerificationResult } from './types';
 
+/**
+ * Where a field was found on the image, normalised 0–1 relative to the image's
+ * own width and height so it survives any display scaling.
+ */
+export interface TextRegion {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /** Fields the ML pipeline read, for the user to confirm (P6). */
 export interface ExtractedFields {
   scanId: string;
@@ -13,6 +24,8 @@ export interface ExtractedFields {
   expDate: string | null;
   /** Per-field confidence, 0–1. Low-confidence fields are marked in the UI. */
   confidence: Record<string, number>;
+  /** Optional. Absent when the pipeline cannot localise a field. */
+  regions?: Record<string, TextRegion>;
   imageUrl: string | null;
 }
 

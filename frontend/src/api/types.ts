@@ -45,6 +45,14 @@ export interface RegistryStats {
   registryUpdatedAt: string;
 }
 
+/** Paginated registry search (P11). */
+export interface SearchResults {
+  results: BatchRecord[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
 /* ---------------------------------------------------------------------------
    P7 State B — risk context.
    Shapes follow docs/Round2_Response.md "Backend work this requires".

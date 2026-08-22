@@ -113,6 +113,20 @@ Landing page counters.
 ### `GET /batches/recent?limit=5`
 → `BatchRecord[]`, newest first.
 
+### `GET /batches/search`
+Full-text search over published alerts (P11). Public.
+
+Query: `q`, `manufacturer`, `reason`, `lab`, `from`, `to`, `sort`, `page`, `limit`.
+
+```jsonc
+{ "results": [ /* BatchRecord */ ], "total": 38, "page": 1, "limit": 20 }
+```
+
+`sort` is `published_desc` (default) or `published_asc`. **Allowlist it against
+hard-coded column objects** — a sort column from the client must never reach SQL
+as a string (CLAUDE.md §3.3). `limit` is clamped server-side; an unbounded limit
+is a denial of service on its own.
+
 ### `GET /batches/{id}`
 → `BatchRecord` · `404`.
 
@@ -152,9 +166,17 @@ confirmation. **Does not verify** (Invariant I4).
   "mfgDate": "2025-02-01",
   "expDate": "2027-01-31",
   "confidence": { "batchNumber": 0.72, "expDate": 0.61 },  // 0–1 per field
+  "regions": {                                             // optional
+    "batchNumber": { "x": 0.08, "y": 0.52, "width": 0.4, "height": 0.11 }
+  },
   "imageUrl": null
 }
 ```
+
+`regions` are normalised 0–1 against the image's own dimensions, so they survive
+any display scaling. P6 uses them to highlight where a value was read from when
+the user focuses that field. Omit the key, or individual fields, when the
+pipeline cannot localise them — the UI degrades to fields-only.
 
 P6 marks low-confidence fields and focuses them first, so `confidence` is not
 decorative — return it per field.
@@ -317,6 +339,37 @@ keep it cheap. Returns `{ "count": 0 }` for guests rather than 401.
 
 ### `PATCH /alerts/{id}/read` · `PATCH /alerts/{id}/dismiss`
 → `204`.
+
+---
+
+## Problem reports
+
+### `POST /reports`
+Support and data-quality inbox (P14). Works for guests — no auth required.
+
+```jsonc
+// request
+{ "kind": "registry_data_error",   // suspected_quality_issue | registry_data_error | app_problem
+  "description": "…",              // required, cap the length server-side
+  "batchNumber": "ABC1234",        // all context fields optional
+  "scanId": "…", "batchId": "…",
+  "contactEmail": "…" }            // optional
+
+// 201
+{ "id": "rep-1", "reference": "AC-2608-4417" }
+```
+
+`reference` is shown to the user, so make it short and quotable.
+
+**This is not the backward channel.** That name means the re-check-and-notify
+system in L5; reusing it for a feedback form confuses the differentiator.
+
+**This does not file anything with a regulator.** The UI links out to PvPI for
+that. Do not build anything that implies a CDSCO submission has been made.
+
+`description` is untrusted free text: cap the length, treat it as data
+everywhere, and never interpolate it into a query or an LLM prompt. Rate limit
+per IP — this is an unauthenticated write endpoint.
 
 ---
 
