@@ -32,8 +32,13 @@ export function Header() {
       <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:px-6">
         <Link
           to="/"
-          className="flex shrink-0 items-baseline gap-2 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900"
+          className="flex shrink-0 items-center gap-2 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900"
         >
+          <img
+            src="/ac-logo.png"
+            alt={t('app.name')}
+            className="h-7 w-auto object-contain"
+          />
           <span className="text-lg font-semibold tracking-tight text-brand-900">
             {t('app.name')}
           </span>
