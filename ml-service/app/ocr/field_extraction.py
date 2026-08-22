@@ -36,21 +36,12 @@ class MedicineOCREngine:
             project_root = Path(__file__).resolve().parents[2]
             data_dir = project_root / "data"
 
-            # RxNorm-derived: strong GENERIC/chemical-name coverage, but not a
-            # brand-name source (India-market OTC brands are largely absent
-            # from RxNorm). Used to validate composition, and as a secondary
-            # signal for brand candidates (fires rarely, but never hurts).
             cls._instance.drug_dict = []
             cls._instance.drug_dict_path = data_dir / "drug_dictionary.txt"
             if cls._instance.drug_dict_path.exists():
                 with open(cls._instance.drug_dict_path, "r", encoding="utf-8") as f:
                     cls._instance.drug_dict = [line.strip() for line in f if line.strip()]
 
-            # Separate, initially-empty, self-growing BRAND-name whitelist.
-            # RxNorm won't cover this, so instead of hand-maintaining a list,
-            # `register_confirmed_brand()` appends to it every time a human
-            # confirms/corrects a drug_name downstream — additive-only, so it
-            # can only ever improve future matches, never wrongly exclude one.
             cls._instance.brand_dict = []
             cls._instance.brand_dict_path = data_dir / "brand_dictionary.txt"
             if cls._instance.brand_dict_path.exists():
@@ -60,12 +51,6 @@ class MedicineOCREngine:
         return cls._instance
 
     def register_confirmed_brand(self, name: str) -> None:
-        """
-        Call this from your review/correction UI whenever a human confirms
-        or corrects the brand name for a pack. Grows brand_dict.txt on disk
-        so future runs recognize it immediately — the additive counterpart
-        to the old approach of growing an exclude-keyword list.
-        """
         if not name:
             return
         clean = name.strip().upper()
@@ -171,15 +156,6 @@ class MedicineOCREngine:
 
     @classmethod
     def _block_visual_features(cls, image: Optional[np.ndarray], box) -> Optional[tuple]:
-        """
-        Cheap, model-free proxies for text prominence, computed directly from
-        the OCR box crop (no separate detector needed):
-          - ink_ratio: foreground pixel density after Otsu threshold. For the
-            same font/height, bolder strokes fill more of the box.
-          - saturation: mean HSV saturation. Plain body text is near-greyscale
-            (black on white); brand names/logos are often printed in accent
-            colors, which shows up as elevated saturation.
-        """
         crop = cls._crop_from_box(image, box)
         if crop is None or crop.size == 0:
             return None
@@ -195,13 +171,7 @@ class MedicineOCREngine:
 
     @staticmethod
     def _assign_prominence_scores(image: Optional[np.ndarray], blocks: List[Dict[str, Any]]) -> None:
-        """
-        In-place: attaches a 'prominence' multiplier (>=1.0) to every block,
-        based on how bold/colored it is *relative to the rest of this image*.
-        Using per-image relative stats (not fixed thresholds) makes this robust
-        across different fonts, cameras, and lighting rather than needing a
-        trained model.
-        """
+
         for b in blocks:
             feats = MedicineOCREngine._block_visual_features(image, b.get("box"))
             b["ink_ratio"], b["saturation"] = feats if feats else (None, None)
@@ -224,7 +194,15 @@ class MedicineOCREngine:
             b["prominence"] = min(prom, 1.8)
 
     @staticmethod
-    def _group_into_lines(blocks: List[Dict[str, Any]], y_tolerance: int = 12) -> List[Dict[str, Any]]:
+    def _group_into_lines(blocks: List[Dict[str, Any]], y_tolerance: Optional[float] = None) -> List[Dict[str, Any]]:
+        if not blocks:
+            return []
+        if y_tolerance is None:
+            # Derive from the text's own size rather than a fixed pixel count, so
+            # grouping doesn't break on higher/lower resolution photos of a label.
+            heights = [b["height"] for b in blocks if b.get("height")]
+            median_h = statistics.median(heights) if heights else 12.0
+            y_tolerance = max(6.0, min(median_h * 0.6, 20.0))
         sorted_blocks = sorted(blocks, key=lambda b: b["y_center"])
         lines: List[List[Dict[str, Any]]] = []
         for b in sorted_blocks:
@@ -263,10 +241,30 @@ class MedicineOCREngine:
             return round(float(sum(matched_confs) / len(matched_confs)), 2)
         return 0.85
 
-    def _refine_name(self, candidate: Optional[str], raw_lines: List[str], conf: float) -> Optional[str]:
-        if not candidate:
+    @staticmethod
+    def _best_dict_match(candidate: str, choices: List[str], scorer, score_cutoff: float, margin: float = 8.0):
+        """Like process.extractOne, but refuses to commit when the top match doesn't
+        clearly beat the runner-up. A confident-looking score is meaningless if a
+        different dictionary entry scores almost as well -- that's exactly the
+        situation where a fuzzy snap silently substitutes the wrong name."""
+        if not candidate or not choices:
             return None
+        results = process.extract(candidate, choices, scorer=scorer, limit=2)
+        if not results:
+            return None
+        top = results[0]
+        if top[1] < score_cutoff:
+            return None
+        if len(results) > 1:
+            second = results[1]
+            if top[0].upper() != second[0].upper() and (top[1] - second[1]) < margin:
+                return None
+        return top
 
+    def _reconcile_with_raw_lines(self, candidate: str, raw_lines: List[str], conf: float) -> str:
+        """Recover the actual OCR line text behind a derived/cleaned candidate.
+        Field-agnostic: safe to use for drug names, manufacturer names, or anything
+        else built from a block/line rather than read verbatim."""
         if conf >= 0.85 and len(candidate.split()) <= 3 and not re.search(r"\d", candidate):
             for line in raw_lines:
                 cleaned = re.sub(r"^[^\w\s]+|[^\w\s]+$", "", line).strip()
@@ -287,16 +285,27 @@ class MedicineOCREngine:
                     best_raw_match = cleaned
 
         if best_raw_match and (best_raw_score >= 85 or conf < 0.85):
-            candidate = best_raw_match
+            return best_raw_match
+        return candidate
+
+    def _refine_name(self, candidate: Optional[str], raw_lines: List[str], conf: float) -> Optional[str]:
+        """Drug/generic-name specific refinement. Only this path snaps to
+        drug_dict -- that dictionary holds drug names, so applying it to any other
+        field (e.g. manufacturer) risks overwriting correct text with an unrelated
+        drug name that happens to fuzzy-match."""
+        if not candidate:
+            return None
+
+        candidate = self._reconcile_with_raw_lines(candidate, raw_lines, conf)
 
         if getattr(self, "drug_dict", None):
             min_score = 90 if conf >= 0.85 else 60
-            match_set = process.extractOne(candidate, self.drug_dict, scorer=fuzz.token_set_ratio)
-            if match_set and match_set[1] >= min_score:
+            match_set = self._best_dict_match(candidate, self.drug_dict, fuzz.token_set_ratio, min_score)
+            if match_set:
                 return match_set[0]
 
-            match_w = process.extractOne(candidate, self.drug_dict, scorer=fuzz.WRatio)
-            if match_w and match_w[1] >= min_score:
+            match_w = self._best_dict_match(candidate, self.drug_dict, fuzz.WRatio, min_score)
+            if match_w:
                 return match_w[0]
 
         return candidate
@@ -361,9 +370,10 @@ class MedicineOCREngine:
         reliable_blocks = [b for b in blocks if b["conf"] >= self.MIN_CONFIDENCE] or blocks
         lines = self._group_into_lines(reliable_blocks)
 
-        drug_name = self._extract_drug_name(raw_lines, reliable_blocks, image_height)
         composition = self._extract_composition(raw_lines, reliable_blocks)
         generic_name = self._format_composition(composition)
+        composition_names = [c["name"] for c in composition]
+        drug_name = self._extract_drug_name(raw_lines, reliable_blocks, image_height, composition_names)
         mfg_name = self._extract_mfg_name(lines, reliable_blocks, raw_lines)
         batch_number, mfg_date, exp_date = self._extract_batch_and_dates(lines)
 
@@ -401,14 +411,7 @@ class MedicineOCREngine:
             "confidence": confidence,
             "raw_text": raw_lines
         }
-
-    # Kept intentionally small: these are structural/unambiguous — a line that
-    # is a batch code, license number, price, or legal boilerplate can never
-    # legitimately be the drug name. Dosage-form words (TAB, TABS, SYRUP...)
-    # and "LABEL: value" style noise are NOT enumerated here — they're an
-    # open-ended, ever-growing set, so they're handled generically as soft
-    # score demotions in `_name_candidate_score` instead (see
-    # `_is_dosage_form_phrase` / `_looks_like_label_value`).
+    
     _EXCLUDE_KEYWORDS = re.compile(
         r"\b(?:SCHEDULE|WARNING|PRESCRIPTION|STORE|KEEP|CAUTION|INCLUSIVE|"
         r"TAXES|PRICE|RETAIL|RS|MRP|B\.?NO|BATCH|LOT|MFG|MFD|MFR|EXP|EXPIRY|LIC|NET|WT|QTY)\b",
@@ -419,11 +422,6 @@ class MedicineOCREngine:
         "INCLUSIVE", "TAXES", "PRICE", "RETAIL", "MRP", "BATCH",
         "LOT", "MFG", "MFD", "MFR", "EXPIRY", "LIC",
     ]
-
-    # Closed, bounded vocabulary (pharma has a few dozen dosage forms total,
-    # unlike the open-ended set of possible junk phrases). Used only as a
-    # soft demotion, never a hard exclude, so a line like "Olfast Tablets"
-    # can still fall back to being picked if nothing better exists.
     _DOSAGE_FORM_TERMS = {
         "TABLET", "TABLETS", "TAB", "TABS", "CAPSULE", "CAPSULES", "CAP", "CAPS",
         "SYRUP", "SUSPENSION", "INJECTION", "INJECTABLE", "DROPS", "DROP", "GEL",
@@ -434,10 +432,6 @@ class MedicineOCREngine:
         "RELEASE", "MODIFIED", "IMMEDIATE", "DELAYED", "ENTERIC", "COATED",
         "CONTAINS", "EACH",
     }
-
-    # Generic structural pattern for "LABEL: value" style lines (batch/mfg/
-    # exp/lic/price and any *new* label we haven't seen before) — catches the
-    # shape of the noise rather than needing every label spelled out.
     _LABEL_VALUE_RE = re.compile(r"^[A-Z]{2,8}[\.\:\-]\s*[\d₹A-Z]")
 
     @staticmethod
@@ -467,20 +461,6 @@ class MedicineOCREngine:
         return bool(cls._LABEL_VALUE_RE.match(text.strip().upper()))
 
     def _drug_dict_score(self, text: str) -> float:
-        """
-        Whitelist signal: does this candidate fuzzy-match a *known* drug name?
-        Checks two sources:
-          - brand_dict: your own confirmed brand names (grows over time via
-            register_confirmed_brand) — weighted highest since it's curated,
-            market-specific data.
-          - drug_dict: RxNorm generic/chemical names — good for generic-label
-            packs and for compositions, weaker signal for brand names since
-            RxNorm doesn't cover most non-US brands.
-        This is the generalizable replacement for growing the exclude-keyword
-        list — instead of enumerating every possible junk phrase, we
-        positively recognize real drug names and let everything else fall
-        away by comparison.
-        """
         if not text:
             return 0.0
         best = 0.0
@@ -518,18 +498,18 @@ class MedicineOCREngine:
                 s *= 0.6
 
         dict_score = c.get("dict_score", 0.0)
-        # Positive whitelist boost: a real known drug name should dominate
-        # over pure geometry (this is what lets "Olfast" beat a
-        # bigger/higher "Dissolving Tablets" line).
         s *= (1.0 + 2.5 * dict_score)
-
-        # Visual prominence: bold/colored text (relative to the rest of this
-        # image) is more likely to be the product name than body text.
         s *= c.get("prominence", 1.0)
 
-        # Soft demotion, not a hard drop — a dosage-form phrase can still win
-        # if nothing better is on the pack, but a known drug name always
-        # outranks it.
+        if c.get("is_composition_text"):
+            # This text was already confidently identified as the active
+            # ingredient/composition elsewhere. It's rarely also the brand name,
+            # so it shouldn't win purely because drug_dict contains generic
+            # names too. Downweight rather than drop it -- for single-ingredient
+            # products sold under their generic name, it may legitimately be
+            # the only good candidate.
+            s *= 0.5
+
         if dict_score < 0.5 and self._is_dosage_form_phrase(text):
             s *= 0.15
 
@@ -539,20 +519,10 @@ class MedicineOCREngine:
         return s
 
     def _extract_drug_name(
-        self, raw_lines: List[str], blocks: List[Dict[str, Any]], image_height: int
+        self, raw_lines: List[str], blocks: List[Dict[str, Any]], image_height: int,
+        composition_names: Optional[List[str]] = None,
     ) -> Optional[str]:
-        """
-        Brand/product name on the pack. This is a layout + whitelist problem,
-        not a chemistry problem, so scispaCy's CHEMICAL entities are NOT used
-        to short-circuit here (a brand like "Olfast" is correctly *not* a
-        chemical entity — see `_extract_composition` for the generic-name
-        side of this). Instead, every candidate line is scored on:
-          - geometry (size/position, as before)
-          - drug_dict whitelist match (does this look like a known drug name?)
-          - visual prominence (bold/colored relative to the rest of the pack)
-          - soft demotion for dosage-form phrases and label:value noise
-        """
-        merged = self._group_into_lines(blocks, y_tolerance=10)
+        merged = self._group_into_lines(blocks)
         candidates = []
         seen = set()
         for m in merged:
@@ -564,6 +534,9 @@ class MedicineOCREngine:
                 seen.add(cleaned_t.upper())
                 avg_conf = sum(b["conf"] for b in m["blocks"]) / len(m["blocks"]) if m["blocks"] else 1.0
                 prominence = max((b.get("prominence", 1.0) for b in m["blocks"]), default=1.0)
+                is_composition_text = bool(composition_names) and any(
+                    fuzz.ratio(cleaned_t.upper(), name.upper()) >= 90 for name in composition_names
+                )
                 candidates.append({
                     "cleaned_text": cleaned_t,
                     "height": m["max_height"],
@@ -573,6 +546,7 @@ class MedicineOCREngine:
                     "conf": avg_conf,
                     "dict_score": self._drug_dict_score(cleaned_t),
                     "prominence": prominence,
+                    "is_composition_text": is_composition_text,
                 })
 
         if not candidates:
@@ -587,19 +561,6 @@ class MedicineOCREngine:
     def _extract_composition(
         self, raw_lines: List[str], blocks: List[Dict[str, Any]]
     ) -> List[Dict[str, Any]]:
-        """
-        The actual chemical/generic ingredient(s), as opposed to the brand
-        name — e.g. "Olmesartan Medoxomil 20mg" rather than "Olfast". Pulls
-        EVERY scispaCy CHEMICAL entity (not just the first), so combination
-        drugs with multiple actives are captured, and pairs each with a
-        strength value if one appears right after it in the text.
-
-        If scispaCy finds nothing (model unavailable, or noisy OCR trips up
-        the NER), falls back to fuzzy-matching raw OCR lines directly against
-        drug_dict — a high score_cutoff keeps this conservative, but it's a
-        useful safety net since drug_dict's RxNorm generics are exactly the
-        kind of text this fallback needs to recognize.
-        """
         composition = []
         seen = set()
 
@@ -630,7 +591,7 @@ class MedicineOCREngine:
                 cleaned = re.sub(r"^[^\w\s]+|[^\w\s]+$", "", line).strip()
                 if len(cleaned) < 4 or self._is_excluded(cleaned) or self._looks_mashed(cleaned):
                     continue
-                match = process.extractOne(cleaned, self.drug_dict, scorer=fuzz.token_set_ratio, score_cutoff=85)
+                match = self._best_dict_match(cleaned, self.drug_dict, fuzz.token_set_ratio, score_cutoff=85)
                 if not match:
                     continue
                 key = match[0].upper()
@@ -666,48 +627,73 @@ class MedicineOCREngine:
         re.IGNORECASE
     )
 
+    # Reuses the same role words _clean_mfg_candidate already strips -- just keeps
+    # the distinction between "who actually made it" and "who marketed/distributed
+    # it" instead of discarding that signal.
+    _MFG_ROLE_RE = re.compile(r"\b(?:MANUFACTURED|MFG|MFD)\b", re.IGNORECASE)
+    _MKT_ROLE_RE = re.compile(r"\b(?:MARKETED|MKT)\b", re.IGNORECASE)
+
+    def _mfg_candidate_score(self, raw_text: str, conf: float) -> float:
+        """Rank manufacturer candidates instead of taking whichever appears first.
+        A label's topmost corp-keyword line is often the marketer or an address
+        block, not the actual manufacturer."""
+        if self._MFG_ROLE_RE.search(raw_text):
+            role_weight = 1.0
+        elif self._MKT_ROLE_RE.search(raw_text):
+            role_weight = 0.4
+        else:
+            role_weight = 0.7
+
+        score = conf * role_weight
+        digit_ratio = sum(ch.isdigit() for ch in raw_text) / len(raw_text) if raw_text else 0.0
+        if digit_ratio > 0.25:
+            score *= 0.5  # reads more like an address/license block than a company name
+        if raw_text.count(",") >= 3:
+            score *= 0.7  # long comma-separated string -- likely a full postal address
+        return score
+
     def _extract_mfg_name(self, lines: List[Dict[str, Any]], blocks: List[Dict[str, Any]], raw_lines: List[str]) -> Optional[str]:
-        extracted = None
-        extracted_conf = 1.0
+        candidates = []  # (cleaned_text, conf, raw_text)
 
         for line in lines:
             t = line["text"]
-            if self._MFG_EXCLUDE.search(t):
+            if self._MFG_EXCLUDE.search(t) or not self._CORP_KEYWORDS.search(t):
                 continue
-            if self._CORP_KEYWORDS.search(t):
-                cleaned = self._clean_mfg_candidate(t)
-                if cleaned:
-                    extracted = cleaned
-                    extracted_conf = sum(b["conf"] for b in line["blocks"]) / len(line["blocks"]) if line.get("blocks") else 1.0
-                    break
+            cleaned = self._clean_mfg_candidate(t)
+            if cleaned:
+                conf = sum(b["conf"] for b in line["blocks"]) / len(line["blocks"]) if line.get("blocks") else 1.0
+                candidates.append((cleaned, conf, t))
 
-        if not extracted:
-            for b in blocks:
-                t = b["text"]
-                if self._MFG_EXCLUDE.search(t):
-                    continue
-                if self._CORP_KEYWORDS.search(t):
-                    cleaned = self._clean_mfg_candidate(t)
-                    if cleaned:
-                        extracted = cleaned
-                        extracted_conf = b.get("conf", 1.0)
-                        break
+        for b in blocks:
+            t = b["text"]
+            if self._MFG_EXCLUDE.search(t) or not self._CORP_KEYWORDS.search(t):
+                continue
+            cleaned = self._clean_mfg_candidate(t)
+            if cleaned:
+                candidates.append((cleaned, b.get("conf", 1.0), t))
 
-        if not extracted and self.nlp_gen:
+        if self.nlp_gen:
             full_text = "\n".join(l["text"] for l in lines if not self._MFG_EXCLUDE.search(l["text"]))
             doc = self.nlp_gen(full_text)
-            orgs = [ent.text.strip() for ent in doc.ents if ent.label_ == "ORG"]
-            for org in orgs:
-                if not self._MFG_EXCLUDE.search(org) and self._CORP_KEYWORDS.search(org):
-                    cleaned = self._clean_mfg_candidate(org)
-                    if cleaned:
-                        extracted = cleaned
-                        extracted_conf = self._get_field_conf(cleaned, blocks)
-                        break
+            for ent in doc.ents:
+                if ent.label_ != "ORG":
+                    continue
+                org = ent.text.strip()
+                if self._MFG_EXCLUDE.search(org) or not self._CORP_KEYWORDS.search(org):
+                    continue
+                cleaned = self._clean_mfg_candidate(org)
+                if cleaned:
+                    candidates.append((cleaned, self._get_field_conf(cleaned, blocks), org))
 
-        if extracted:
-            return self._refine_name(extracted, raw_lines, conf=extracted_conf)
-        return None
+        if not candidates:
+            return None
+
+        best_cleaned, best_conf, _ = max(
+            candidates, key=lambda c: self._mfg_candidate_score(c[2], c[1])
+        )
+        # Deliberately _reconcile_with_raw_lines, NOT _refine_name -- the latter
+        # snaps to drug_dict, which would be wrong for a company name.
+        return self._reconcile_with_raw_lines(best_cleaned, raw_lines, conf=best_conf)
 
     @classmethod
     def _clean_mfg_candidate(cls, candidate: str) -> str:
