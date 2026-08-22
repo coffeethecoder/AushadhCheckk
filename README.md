@@ -2,10 +2,11 @@
 
 A delivery and lookup layer over CDSCO's Not-of-Standard-Quality (NSQ) drug alert data.
 
-CDSCO publishes recall alerts as monthly static PDFs built for regulators. Nobody at a
-retail counter can query them. AushadhCheck parses those PDFs into a queryable batch
-registry, lets a pharmacist or patient scan a medicine strip with a phone camera, and
-verifies the batch against published alerts in under two seconds.
+CDSCO publishes recall alerts through a portal built for regulators, not a queryable
+API for retail. AushadhCheck pulls that data (the `filteredNsqDrugTable` JSON endpoint,
+covering Jan-2019 to present) into a queryable batch registry, lets a pharmacist or
+patient scan a medicine strip with a phone camera, and verifies the batch against
+published alerts in under two seconds.
 
 It also closes a link that does not exist today: a patient who already holds recalled
 stock is never told. Every scan registers that batch against the user, and every
@@ -124,7 +125,8 @@ pip install pre-commit && pre-commit install
 frontend/     React + TypeScript + Tailwind v4 (Vite)
 backend/      FastAPI — routers/ -> services/ -> repositories/
 ml-service/   PaddleOCR, YOLOv8, embeddings. Assists extraction and matching only.
-ingestion/    CDSCO PDF fetch -> parse -> normalise -> validate -> load
+ingestion/    CDSCO JSON API fetch -> normalise -> validate -> load
+              (exploration/ = discovery scripts, legacy_pdf_parser/ = unused, see docs)
 infra/         nginx reverse proxy, certbot, operational scripts
 docs/         specification and L7 evidence
 ```
@@ -158,15 +160,19 @@ Recorded here so nobody has to rediscover them.
 | **`paddlepaddle` pinned to 3.2.2, `numpy` to 2.3.5**                    | 3.3.1 ships no arm64 wheel; `paddlex` caps numpy below 2.4. See [docs/DOCKER.md](docs/DOCKER.md).                                                                                |
 | **PostgreSQL, not MongoDB**                                             | Team decision, 2026-08-21. Gives real full-text search for P11 and proper joins for the P7 State B aggregations. `CLAUDE.md` is updated; the work breakdown's §3 "Collections" is not yet.  |
 | **CI builds no Docker images**                                           | Removed while the project runs natively. The Dockerfiles still work — see [docs/DOCKER.md](docs/DOCKER.md).                                                                       |
-| **Added `setup.sh`**                                                    | One-command onboarding, replacing the `docker compose up` path.                                                                                                                  |
+| **Added `setup.sh`**                                                    | One-command onboarding, replacing the `docker compose up` path.
+
+| **Direct CDSCO JSON API, not PDF parsing**                              | `cdscoonline.gov.in/CDSCO/filteredNsqDrugTable` returns JSON for Jan-2019–present via a session + GET. PDF table extraction is unimplemented; see `ingestion/legacy_pdf_parser/README.md`. |                                                                                                                  |
 
 ---
 
 ## Data source
 
-Alert data is derived from published [CDSCO](https://cdsco.gov.in) NSQ reports. Every
-registry record carries its source PDF URL, checksum, and page number, so any claim this
-app makes can be checked against the original government document.
+Alert data is derived from published [CDSCO](https://cdsco.gov.in) NSQ reports, fetched
+directly from the `filteredNsqDrugTable` JSON endpoint (Jan-2019 to present). Every
+registry record carries the source API query (month/source/tab parameters) and fetch
+timestamp, so any claim this app makes can be traced back to when and how it was
+retrieved.
 
 AushadhCheck is an informational tool. It does not give medical advice and is not a
 substitute for regulatory or clinical judgement.

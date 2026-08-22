@@ -2,7 +2,7 @@
 
 **Team:** Codyssey (SIH26_89) · **Domain:** HealthTech (CV & NLP) · **Category:** Software Edition
 
-**v2 — revised after Round 1 evaluation.** Five changes: P7 State B rebuilt as a six-zone risk-context page (§8); three registry aggregation endpoints added (§5); `/scan/verify` returns enriched State B data in one payload (§5); L7 evidence promoted from polish to blocking deliverable (§9); entity reconciliation and the State B rebuild pulled forward into Phase 3 (§10). Everything else stands.
+**v2 — revised after Round 1 evaluation.** Five changes: P7 State B rebuilt as a six-zone risk-context page (§8); three registry aggregation endpoints added (§5); `/scan/verify` returns enriched State B data in one payload (§5); L7 evidence promoted from polish to blocking deliverable (§9); entity reconciliation and the State B rebuild pulled forward into Phase 3 (§10). Ingestion source changed from PDF parsing to the CDSCO JSON API — see §2. Everything else stands.
 
 ---
 
@@ -211,6 +211,13 @@ aushadhcheck/
 
 This is what makes the project real. Everything downstream is worthless if the registry is empty or wrong.
 
+> **Updated 2026-08-22.** `cdscoonline.gov.in/CDSCO/filteredNsqDrugTable` returns
+> structured JSON for Jan-2019–present via a plain session + GET, covering the full
+> ingestion window without PDF table extraction. The PDF scraping/parsing tasks below
+> describe the original plan and are **not implemented** — see
+> `ingestion/legacy_pdf_parser/README.md`. Normalisation, validation, and the review
+> queue still apply to the JSON path unchanged.
+
 ### Tasks
 
 **Source acquisition**
@@ -289,7 +296,7 @@ _id, batch_number, batch_number_normalised,
 drug_name, drug_name_normalised, manufacturer, manufacturer_normalised,
 label_claim, mfg_date, exp_date,
 nsq_reason, tested_by_lab, alert_type: [nsq|recall|spurious],
-source_pdf_url, source_pdf_checksum, source_page,
+source_api_query, source_fetched_at,
 ingest_run_id, extraction_method: [deterministic|llm_fallback|manual],
 verified_by_admin: bool, published_date, created_at
 ```
@@ -307,6 +314,10 @@ matched_batch_id?, match_score,
 anomaly_flags: [], latency_ms, created_at, location?
 ```
 Indexes: `user_id`, `extracted.batch` normalised, `created_at`
+
+> Provenance is per-API-fetch, not per-PDF: `source_api_query` records the query hit
+> (e.g. `month=Jan-2024&source=All&tab=nsq`), `source_fetched_at` the timestamp. There
+> is no page number or document hash — the source is a live query, not a static file.
 
 **`alerts`** — backward channel
 ```
