@@ -52,3 +52,15 @@ rapidfuzz==3.14.5
 
 # --- logging ---
 structlog==26.1.0
+
+#field_extraction.py
+opencv-python
+#numpy
+spacy
+scispacy
+https://s3-us-west-2.amazonaws.com/ai2-s2-scispacy/releases/v0.5.4/en_ner_bc5cdr_md-0.5.4.tar.gz
+dateparser
+#rapidfuzz
+rapidocr-onnxruntime
+###python -m spacy download en_core_web_sm
+pathlib
