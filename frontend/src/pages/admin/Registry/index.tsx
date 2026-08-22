@@ -90,7 +90,9 @@ export default function Registry() {
     const rows = records.filter((r) => selected.has(r.id));
     const header = 'batch_number,drug_name,manufacturer,nsq_reason,published_date\n';
     const body = rows
-      .map((r) => [r.batchNumber, r.drugName, r.manufacturer, r.nsqReason, r.publishedDate].join(','))
+      .map((r) =>
+        [r.batchNumber, r.drugName, r.manufacturer, r.nsqReason, r.publishedDate].join(','),
+      )
       .join('\n');
     const blob = new Blob([header + body], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
@@ -166,7 +168,10 @@ export default function Registry() {
                     />
                   </td>
                   <td className="px-4 py-3">
-                    <Link to={`/batch/${r.id}`} className="text-info underline underline-offset-2 hover:no-underline">
+                    <Link
+                      to={`/batch/${r.id}`}
+                      className="text-info underline underline-offset-2 hover:no-underline"
+                    >
                       {r.batchNumber}
                     </Link>
                   </td>

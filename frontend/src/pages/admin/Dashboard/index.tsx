@@ -10,22 +10,22 @@
 // No charting or icon library dependency — sparkline and bars are
 // hand-rolled SVG/CSS so this compiles without extra installs.
 
-import { useState } from "react";
+import { useState } from 'react';
 
 /* --------------------------------------------------------------------- */
 /* Mock data                                                              */
 /* --------------------------------------------------------------------- */
 
 const registryGrowth = [
-  { month: "Mar", batches: 9200 },
-  { month: "Apr", batches: 10100 },
-  { month: "May", batches: 11050 },
-  { month: "Jun", batches: 12380 },
-  { month: "Jul", batches: 13460 },
-  { month: "Aug", batches: 14320 },
+  { month: 'Mar', batches: 9200 },
+  { month: 'Apr', batches: 10100 },
+  { month: 'May', batches: 11050 },
+  { month: 'Jun', batches: 12380 },
+  { month: 'Jul', batches: 13460 },
+  { month: 'Aug', batches: 14320 },
 ];
 
-type Verdict = "recalled" | "no-alert" | "not-in-registry";
+type Verdict = 'recalled' | 'no-alert' | 'not-in-registry';
 
 interface VerdictDatum {
   verdict: Verdict;
@@ -34,14 +34,14 @@ interface VerdictDatum {
 }
 
 const verdictDistribution: VerdictDatum[] = [
-  { verdict: "recalled", label: "Recalled", count: 96 },
-  { verdict: "no-alert", label: "No alert on record", count: 3204 },
-  { verdict: "not-in-registry", label: "Not in registry", count: 542 },
+  { verdict: 'recalled', label: 'Recalled', count: 96 },
+  { verdict: 'no-alert', label: 'No alert on record', count: 3204 },
+  { verdict: 'not-in-registry', label: 'Not in registry', count: 542 },
 ];
 
 const totalScans = verdictDistribution.reduce((sum, v) => sum + v.count, 0);
 
-type RunStatus = "completed" | "failed" | "partial";
+type RunStatus = 'completed' | 'failed' | 'partial';
 
 interface IngestRun {
   id: string;
@@ -59,9 +59,9 @@ interface IngestRun {
 
 const ingestRuns: IngestRun[] = [
   {
-    id: "142",
-    date: "12 Aug 2026, 04:00 IST",
-    status: "completed",
+    id: '142',
+    date: '12 Aug 2026, 04:00 IST',
+    status: 'completed',
     pdfsProcessed: 3,
     pdfsDiscovered: 3,
     extracted: 186,
@@ -69,12 +69,12 @@ const ingestRuns: IngestRun[] = [
     queued: 12,
     rejected: 3,
     llmFallback: true,
-    duration: "4m 12s",
+    duration: '4m 12s',
   },
   {
-    id: "141",
-    date: "14 Jul 2026, 04:00 IST",
-    status: "completed",
+    id: '141',
+    date: '14 Jul 2026, 04:00 IST',
+    status: 'completed',
     pdfsProcessed: 2,
     pdfsDiscovered: 2,
     extracted: 118,
@@ -82,12 +82,12 @@ const ingestRuns: IngestRun[] = [
     queued: 8,
     rejected: 0,
     llmFallback: false,
-    duration: "2m 40s",
+    duration: '2m 40s',
   },
   {
-    id: "140",
-    date: "11 Jun 2026, 04:00 IST",
-    status: "completed",
+    id: '140',
+    date: '11 Jun 2026, 04:00 IST',
+    status: 'completed',
     pdfsProcessed: 4,
     pdfsDiscovered: 4,
     extracted: 240,
@@ -95,12 +95,12 @@ const ingestRuns: IngestRun[] = [
     queued: 9,
     rejected: 3,
     llmFallback: true,
-    duration: "5m 02s",
+    duration: '5m 02s',
   },
   {
-    id: "139",
-    date: "09 May 2026, 04:00 IST",
-    status: "partial",
+    id: '139',
+    date: '09 May 2026, 04:00 IST',
+    status: 'partial',
     pdfsProcessed: 1,
     pdfsDiscovered: 3,
     extracted: 54,
@@ -108,12 +108,12 @@ const ingestRuns: IngestRun[] = [
     queued: 5,
     rejected: 0,
     llmFallback: false,
-    duration: "1m 51s",
+    duration: '1m 51s',
   },
   {
-    id: "138",
-    date: "08 Apr 2026, 04:00 IST",
-    status: "completed",
+    id: '138',
+    date: '08 Apr 2026, 04:00 IST',
+    status: 'completed',
     pdfsProcessed: 2,
     pdfsDiscovered: 2,
     extracted: 132,
@@ -121,7 +121,7 @@ const ingestRuns: IngestRun[] = [
     queued: 6,
     rejected: 1,
     llmFallback: false,
-    duration: "2m 58s",
+    duration: '2m 58s',
   },
 ];
 
@@ -141,27 +141,24 @@ const parseAccuracy = { precision: 96.4, recall: 94.1, testSetSize: 12 };
 /* Verdict token map — Invariant I2: three states, no green, ever.        */
 /* --------------------------------------------------------------------- */
 
-const verdictClasses: Record<
-  Verdict,
-  { text: string; bg: string; border: string; bar: string }
-> = {
+const verdictClasses: Record<Verdict, { text: string; bg: string; border: string; bar: string }> = {
   recalled: {
-    text: "text-verdict-recalled",
-    bg: "bg-verdict-recalled-bg",
-    border: "border-verdict-recalled-border",
-    bar: "bg-verdict-recalled",
+    text: 'text-verdict-recalled',
+    bg: 'bg-verdict-recalled-bg',
+    border: 'border-verdict-recalled-border',
+    bar: 'bg-verdict-recalled',
   },
-  "no-alert": {
-    text: "text-verdict-no-alert",
-    bg: "bg-verdict-no-alert-bg",
-    border: "border-verdict-no-alert-border",
-    bar: "bg-verdict-no-alert",
+  'no-alert': {
+    text: 'text-verdict-no-alert',
+    bg: 'bg-verdict-no-alert-bg',
+    border: 'border-verdict-no-alert-border',
+    bar: 'bg-verdict-no-alert',
   },
-  "not-in-registry": {
-    text: "text-verdict-not-in-registry",
-    bg: "bg-verdict-not-in-registry-bg",
-    border: "border-verdict-not-in-registry-border",
-    bar: "bg-verdict-not-in-registry",
+  'not-in-registry': {
+    text: 'text-verdict-not-in-registry',
+    bg: 'bg-verdict-not-in-registry-bg',
+    border: 'border-verdict-not-in-registry-border',
+    bar: 'bg-verdict-not-in-registry',
   },
 };
 
@@ -169,18 +166,18 @@ const statusClasses: Record<
   RunStatus,
   { label: string; text: string; bg: string; border: string }
 > = {
-  completed: { label: "Completed", text: "text-info", bg: "bg-blue-50", border: "border-blue-200" },
+  completed: { label: 'Completed', text: 'text-info', bg: 'bg-blue-50', border: 'border-blue-200' },
   failed: {
-    label: "Failed",
-    text: "text-verdict-recalled",
-    bg: "bg-verdict-recalled-bg",
-    border: "border-verdict-recalled-border",
+    label: 'Failed',
+    text: 'text-verdict-recalled',
+    bg: 'bg-verdict-recalled-bg',
+    border: 'border-verdict-recalled-border',
   },
   partial: {
-    label: "Partial",
-    text: "text-verdict-no-alert",
-    bg: "bg-verdict-no-alert-bg",
-    border: "border-verdict-no-alert-border",
+    label: 'Partial',
+    text: 'text-verdict-no-alert',
+    bg: 'bg-verdict-no-alert-bg',
+    border: 'border-verdict-no-alert-border',
   },
 };
 
@@ -189,9 +186,7 @@ const statusClasses: Record<
 /* --------------------------------------------------------------------- */
 
 function Eyebrow({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{children}</p>
-  );
+  return <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{children}</p>;
 }
 
 function StatusPill({ status }: { status: RunStatus }) {
@@ -209,9 +204,7 @@ function StatCard({ label, value, sub }: { label: string; value: string; sub?: s
   return (
     <div className="rounded-lg border border-brand-100 bg-white p-5">
       <Eyebrow>{label}</Eyebrow>
-      <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-brand-950">
-        {value}
-      </p>
+      <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-brand-950">{value}</p>
       {sub && <p className="mt-1 text-xs text-slate-500">{sub}</p>}
     </div>
   );
@@ -258,7 +251,7 @@ function GrowthSparkline({ data }: { data: { month: string; batches: number }[] 
       const p = pointAt(i, d.batches);
       return `${p.x},${p.y}`;
     })
-    .join(" ");
+    .join(' ');
 
   return (
     <div>
@@ -296,7 +289,7 @@ function VerdictBars({ data, total }: { data: VerdictDatum[]; total: number }) {
             <div className="mb-1 flex items-center justify-between text-sm">
               <span className={`font-medium ${c.text}`}>{d.label}</span>
               <span className="font-mono text-brand-900">
-                {d.count.toLocaleString("en-IN")} ({pct}%)
+                {d.count.toLocaleString('en-IN')} ({pct}%)
               </span>
             </div>
             <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
@@ -333,7 +326,7 @@ export default function Dashboard() {
     window.setTimeout(() => {
       setTriggering(false);
       setLastTriggered(
-        new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })
+        new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
       );
     }, 1800);
   }
@@ -355,7 +348,7 @@ export default function Dashboard() {
             disabled={triggering}
             className="rounded-md bg-brand-600 px-3.5 py-2 text-sm font-medium text-white transition-opacity disabled:opacity-70"
           >
-            {triggering ? "Triggering ingest…" : "Trigger ingest"}
+            {triggering ? 'Triggering ingest…' : 'Trigger ingest'}
           </button>
           {lastTriggered && !triggering && (
             <span className="text-xs text-slate-500">Run queued at {lastTriggered}</span>
@@ -365,14 +358,10 @@ export default function Dashboard() {
 
       {/* Stat row */}
       <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label="Registry size"
-          value="14,320"
-          sub="batch records · 38 alerts published"
-        />
+        <StatCard label="Registry size" value="14,320" sub="batch records · 38 alerts published" />
         <StatCard
           label="Scans this month"
-          value={totalScans.toLocaleString("en-IN")}
+          value={totalScans.toLocaleString('en-IN')}
           sub="96 recalled · 3,204 no alert · 542 not in registry"
         />
         <StatCard
@@ -423,16 +412,14 @@ export default function Dashboard() {
                   <dt className="text-slate-500">Committed</dt>
                   <dd className="text-right font-mono text-info">{latestRun.committed}</dd>
                   <dt className="text-slate-500">Queued for review</dt>
-                  <dd className="text-right font-mono text-verdict-no-alert">
-                    {latestRun.queued}
-                  </dd>
+                  <dd className="text-right font-mono text-verdict-no-alert">{latestRun.queued}</dd>
                   <dt className="text-slate-500">Rejected</dt>
                   <dd className="text-right font-mono text-verdict-recalled">
                     {latestRun.rejected}
                   </dd>
                   <dt className="text-slate-500">LLM fallback used</dt>
                   <dd className="text-right font-mono text-brand-950">
-                    {latestRun.llmFallback ? "Yes" : "No"}
+                    {latestRun.llmFallback ? 'Yes' : 'No'}
                   </dd>
                 </dl>
               </>
@@ -448,10 +435,12 @@ export default function Dashboard() {
               </span>
               <span
                 className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                  queueGrowing ? "bg-verdict-no-alert-bg text-verdict-no-alert" : "bg-blue-50 text-info"
+                  queueGrowing
+                    ? 'bg-verdict-no-alert-bg text-verdict-no-alert'
+                    : 'bg-blue-50 text-info'
                 }`}
               >
-                {queueGrowing ? `+${reviewQueue.deltaThisWeek} this week` : "steady"}
+                {queueGrowing ? `+${reviewQueue.deltaThisWeek} this week` : 'steady'}
               </span>
             </div>
             <p className="mb-4 mt-1.5 text-xs text-slate-500">
@@ -478,16 +467,23 @@ export default function Dashboard() {
             <table className="w-full min-w-180 text-sm">
               <thead>
                 <tr className="border-b border-brand-100 text-left">
-                  {["Run", "Date", "Status", "PDFs", "Committed", "Queued", "Rejected", "Duration"].map(
-                    (h) => (
-                      <th
-                        key={h}
-                        className="px-5 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500"
-                      >
-                        {h}
-                      </th>
-                    )
-                  )}
+                  {[
+                    'Run',
+                    'Date',
+                    'Status',
+                    'PDFs',
+                    'Committed',
+                    'Queued',
+                    'Rejected',
+                    'Duration',
+                  ].map((h) => (
+                    <th
+                      key={h}
+                      className="px-5 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500"
+                    >
+                      {h}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -505,7 +501,7 @@ export default function Dashboard() {
                     <td className="px-5 py-2.5 font-mono text-verdict-no-alert">{run.queued}</td>
                     <td
                       className={`px-5 py-2.5 font-mono ${
-                        run.rejected ? "text-verdict-recalled" : "text-brand-950"
+                        run.rejected ? 'text-verdict-recalled' : 'text-brand-950'
                       }`}
                     >
                       {run.rejected}
@@ -520,8 +516,8 @@ export default function Dashboard() {
       </div>
 
       <p className="mt-6 text-center text-xs text-slate-400">
-        Data reflects the batch registry as of the last completed ingest run. Nothing on this
-        page is a clinical or safety determination.
+        Data reflects the batch registry as of the last completed ingest run. Nothing on this page
+        is a clinical or safety determination.
       </p>
     </div>
   );

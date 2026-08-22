@@ -7,5 +7,17 @@
   "background_color": "#f8fafc",
   "theme_color": "#0b2545",
   "orientation": "portrait",
-  "icons": []
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "any"
+    },
+    {
+      "src": "/ac-logo.png",
+      "type": "image/png",
+      "sizes": "500x499"
+    }
+  ]
 }

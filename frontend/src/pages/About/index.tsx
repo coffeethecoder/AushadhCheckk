@@ -46,7 +46,11 @@ const methodologySteps = [
 const dataSources = [
   { icon: Database, titleKey: 'dataSources.nsq.title', descKey: 'dataSources.nsq.desc' },
   { icon: FileText, titleKey: 'dataSources.source.title', descKey: 'dataSources.source.desc' },
-  { icon: ScanBarcode, titleKey: 'dataSources.packaging.title', descKey: 'dataSources.packaging.desc' },
+  {
+    icon: ScanBarcode,
+    titleKey: 'dataSources.packaging.title',
+    descKey: 'dataSources.packaging.desc',
+  },
 ];
 
 const faqs = [

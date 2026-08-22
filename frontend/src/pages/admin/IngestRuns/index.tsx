@@ -9,7 +9,7 @@
 //     </div>
 //   );
 // }
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -22,7 +22,8 @@ import {
   FileWarning,
   ChevronDown,
   Sparkles,
-} from "lucide-react";
+} from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 
 /* ---------------------------------------------------------------
    Tokens — pulled from the AushadhCheck brand (navy hero, clean
@@ -33,50 +34,48 @@ import {
    should read like a ledger, not a dashboard.
 ------------------------------------------------------------------*/
 const c = {
-  navy: "#0f2942",
-  navyDeep: "#0a1f33",
-  navyLine: "#1d3a56",
-  ink: "#152233",
-  body: "#44515f",
-  muted: "#7b8794",
-  faint: "#a8b2bc",
-  border: "#e3e7ec",
-  borderSoft: "#eef1f4",
-  bg: "#f6f7f9",
-  panel: "#ffffff",
-  success: "#0f6b3f",
-  successBg: "#e4f5ec",
-  successBorder: "#bfe6d2",
-  warning: "#94590a",
-  warningBg: "#fdf1de",
-  warningBorder: "#f2d9ad",
-  danger: "#a3241f",
-  dangerBg: "#fbe9e8",
-  dangerBorder: "#f0c7c4",
-  accent: "#1d4ed8",
-  accentBg: "#eaf0fe",
+  navy: '#0f2942',
+  navyDeep: '#0a1f33',
+  navyLine: '#1d3a56',
+  ink: '#152233',
+  body: '#44515f',
+  muted: '#7b8794',
+  faint: '#a8b2bc',
+  border: '#e3e7ec',
+  borderSoft: '#eef1f4',
+  bg: '#f6f7f9',
+  panel: '#ffffff',
+  success: '#0f6b3f',
+  successBg: '#e4f5ec',
+  successBorder: '#bfe6d2',
+  warning: '#94590a',
+  warningBg: '#fdf1de',
+  warningBorder: '#f2d9ad',
+  danger: '#a3241f',
+  dangerBg: '#fbe9e8',
+  dangerBorder: '#f0c7c4',
+  accent: '#1d4ed8',
+  accentBg: '#eaf0fe',
 };
 
 const mono: React.CSSProperties = {
-  fontFamily:
-    "ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace",
+  fontFamily: "ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace",
 };
 const sans: React.CSSProperties = {
-  fontFamily:
-    "-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif",
+  fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif",
 };
 
 /* ---------------------------------------------------------------
    Types
 ------------------------------------------------------------------*/
-type RunStatus = "completed" | "completed_with_errors" | "failed" | "processing";
-type PdfStatus = "committed" | "partial" | "failed" | "re_running";
+type RunStatus = 'completed' | 'completed_with_errors' | 'failed' | 'processing';
+type PdfStatus = 'committed' | 'partial' | 'failed' | 're_running';
 
 interface ErrorLogEntry {
   time: string;
   scope: string;
   message: string;
-  severity: "warning" | "error";
+  severity: 'warning' | 'error';
 }
 
 interface PdfBreakdown {
@@ -112,23 +111,23 @@ interface IngestRun {
 ------------------------------------------------------------------*/
 const seedRuns: IngestRun[] = [
   {
-    id: "run_2026_08_12_01",
-    date: "12 Aug 2026",
-    time: "03:10 IST",
-    status: "completed_with_errors",
+    id: 'run_2026_08_12_01',
+    date: '12 Aug 2026',
+    time: '03:10 IST',
+    status: 'completed_with_errors',
     pdfsProcessed: 6,
     rowsCommitted: 412,
     rowsQueued: 18,
     rowsRejected: 7,
     durationMin: 14,
     llmFallback: true,
-    triggeredBy: "Scheduled — nightly",
+    triggeredBy: 'Scheduled — nightly',
     pdfs: [
       {
-        id: "pdf_1",
-        filename: "CDSCO_Alert_Aug_2026_Batch03.pdf",
-        sourceAlert: "Drug Alert No. 41/2026 — Karnataka SDCO",
-        status: "committed",
+        id: 'pdf_1',
+        filename: 'CDSCO_Alert_Aug_2026_Batch03.pdf',
+        sourceAlert: 'Drug Alert No. 41/2026 — Karnataka SDCO',
+        status: 'committed',
         rowsCommitted: 118,
         rowsQueued: 0,
         rowsRejected: 0,
@@ -137,10 +136,10 @@ const seedRuns: IngestRun[] = [
         errors: [],
       },
       {
-        id: "pdf_2",
-        filename: "CDSCO_Alert_Aug_2026_Batch04.pdf",
-        sourceAlert: "Drug Alert No. 42/2026 — Maharashtra FDA",
-        status: "partial",
+        id: 'pdf_2',
+        filename: 'CDSCO_Alert_Aug_2026_Batch04.pdf',
+        sourceAlert: 'Drug Alert No. 42/2026 — Maharashtra FDA',
+        status: 'partial',
         rowsCommitted: 74,
         rowsQueued: 18,
         rowsRejected: 4,
@@ -148,26 +147,26 @@ const seedRuns: IngestRun[] = [
         durationSec: 211,
         errors: [
           {
-            time: "03:14:02",
-            scope: "Page 4, Row 12",
+            time: '03:14:02',
+            scope: 'Page 4, Row 12',
             message:
-              "Batch number column unreadable at scan resolution (312 dpi) — routed to LLM fallback, low confidence (61%), queued for review.",
-            severity: "warning",
+              'Batch number column unreadable at scan resolution (312 dpi) — routed to LLM fallback, low confidence (61%), queued for review.',
+            severity: 'warning',
           },
           {
-            time: "03:14:41",
-            scope: "Page 6, Row 3",
+            time: '03:14:41',
+            scope: 'Page 6, Row 3',
             message:
               "Manufacturer name did not match registry ('Ind-Swift Ltd' vs 'Ind Swift Laboratories Ltd') — rejected, needs manual mapping.",
-            severity: "error",
+            severity: 'error',
           },
         ],
       },
       {
-        id: "pdf_3",
-        filename: "CDSCO_Alert_Aug_2026_Batch05.pdf",
-        sourceAlert: "Drug Alert No. 43/2026 — Gujarat FDCA",
-        status: "committed",
+        id: 'pdf_3',
+        filename: 'CDSCO_Alert_Aug_2026_Batch05.pdf',
+        sourceAlert: 'Drug Alert No. 43/2026 — Gujarat FDCA',
+        status: 'committed',
         rowsCommitted: 92,
         rowsQueued: 0,
         rowsRejected: 1,
@@ -175,18 +174,18 @@ const seedRuns: IngestRun[] = [
         durationSec: 88,
         errors: [
           {
-            time: "03:16:55",
-            scope: "Page 2, Row 19",
-            message: "Duplicate batch record — collides with existing row BR-88213, kept latest.",
-            severity: "warning",
+            time: '03:16:55',
+            scope: 'Page 2, Row 19',
+            message: 'Duplicate batch record — collides with existing row BR-88213, kept latest.',
+            severity: 'warning',
           },
         ],
       },
       {
-        id: "pdf_4",
-        filename: "CDSCO_Alert_Aug_2026_Batch06.pdf",
-        sourceAlert: "Drug Alert No. 44/2026 — Tamil Nadu FDA",
-        status: "failed",
+        id: 'pdf_4',
+        filename: 'CDSCO_Alert_Aug_2026_Batch06.pdf',
+        sourceAlert: 'Drug Alert No. 44/2026 — Tamil Nadu FDA',
+        status: 'failed',
         rowsCommitted: 0,
         rowsQueued: 0,
         rowsRejected: 2,
@@ -194,25 +193,25 @@ const seedRuns: IngestRun[] = [
         durationSec: 340,
         errors: [
           {
-            time: "03:19:10",
-            scope: "Page 1",
+            time: '03:19:10',
+            scope: 'Page 1',
             message:
-              "Table extraction failed — source PDF is a flattened scan with no embedded text layer, OCR confidence below 40% threshold on all pages.",
-            severity: "error",
+              'Table extraction failed — source PDF is a flattened scan with no embedded text layer, OCR confidence below 40% threshold on all pages.',
+            severity: 'error',
           },
           {
-            time: "03:22:50",
-            scope: "Pipeline",
-            message: "LLM fallback exhausted 3 retries — run marked failed for this file.",
-            severity: "error",
+            time: '03:22:50',
+            scope: 'Pipeline',
+            message: 'LLM fallback exhausted 3 retries — run marked failed for this file.',
+            severity: 'error',
           },
         ],
       },
       {
-        id: "pdf_5",
-        filename: "CDSCO_Alert_Aug_2026_Batch07.pdf",
-        sourceAlert: "Drug Alert No. 45/2026 — Delhi DCO",
-        status: "committed",
+        id: 'pdf_5',
+        filename: 'CDSCO_Alert_Aug_2026_Batch07.pdf',
+        sourceAlert: 'Drug Alert No. 45/2026 — Delhi DCO',
+        status: 'committed',
         rowsCommitted: 64,
         rowsQueued: 0,
         rowsRejected: 0,
@@ -221,10 +220,10 @@ const seedRuns: IngestRun[] = [
         errors: [],
       },
       {
-        id: "pdf_6",
-        filename: "CDSCO_Alert_Aug_2026_Batch08.pdf",
-        sourceAlert: "Drug Alert No. 46/2026 — Punjab SDCO",
-        status: "committed",
+        id: 'pdf_6',
+        filename: 'CDSCO_Alert_Aug_2026_Batch08.pdf',
+        sourceAlert: 'Drug Alert No. 46/2026 — Punjab SDCO',
+        status: 'committed',
         rowsCommitted: 64,
         rowsQueued: 0,
         rowsRejected: 0,
@@ -235,23 +234,23 @@ const seedRuns: IngestRun[] = [
     ],
   },
   {
-    id: "run_2026_08_11_01",
-    date: "11 Aug 2026",
-    time: "03:08 IST",
-    status: "completed",
+    id: 'run_2026_08_11_01',
+    date: '11 Aug 2026',
+    time: '03:08 IST',
+    status: 'completed',
     pdfsProcessed: 5,
     rowsCommitted: 388,
     rowsQueued: 0,
     rowsRejected: 0,
     durationMin: 9,
     llmFallback: false,
-    triggeredBy: "Scheduled — nightly",
+    triggeredBy: 'Scheduled — nightly',
     pdfs: [
       {
-        id: "pdf_a",
-        filename: "CDSCO_Alert_Aug_2026_Batch01.pdf",
-        sourceAlert: "Drug Alert No. 39/2026 — Uttar Pradesh FDA",
-        status: "committed",
+        id: 'pdf_a',
+        filename: 'CDSCO_Alert_Aug_2026_Batch01.pdf',
+        sourceAlert: 'Drug Alert No. 39/2026 — Uttar Pradesh FDA',
+        status: 'committed',
         rowsCommitted: 88,
         rowsQueued: 0,
         rowsRejected: 0,
@@ -260,10 +259,10 @@ const seedRuns: IngestRun[] = [
         errors: [],
       },
       {
-        id: "pdf_b",
-        filename: "CDSCO_Alert_Aug_2026_Batch02.pdf",
-        sourceAlert: "Drug Alert No. 40/2026 — West Bengal DCO",
-        status: "committed",
+        id: 'pdf_b',
+        filename: 'CDSCO_Alert_Aug_2026_Batch02.pdf',
+        sourceAlert: 'Drug Alert No. 40/2026 — West Bengal DCO',
+        status: 'committed',
         rowsCommitted: 300,
         rowsQueued: 0,
         rowsRejected: 0,
@@ -274,23 +273,23 @@ const seedRuns: IngestRun[] = [
     ],
   },
   {
-    id: "run_2026_08_10_01",
-    date: "10 Aug 2026",
-    time: "14:22 IST",
-    status: "failed",
+    id: 'run_2026_08_10_01',
+    date: '10 Aug 2026',
+    time: '14:22 IST',
+    status: 'failed',
     pdfsProcessed: 1,
     rowsCommitted: 0,
     rowsQueued: 0,
     rowsRejected: 0,
     durationMin: 2,
     llmFallback: true,
-    triggeredBy: "Manual — A. Bhatt",
+    triggeredBy: 'Manual — A. Bhatt',
     pdfs: [
       {
-        id: "pdf_c",
-        filename: "Kerala_DCO_special_bulletin_10Aug.pdf",
-        sourceAlert: "Special bulletin — Kerala DCO (unscheduled)",
-        status: "failed",
+        id: 'pdf_c',
+        filename: 'Kerala_DCO_special_bulletin_10Aug.pdf',
+        sourceAlert: 'Special bulletin — Kerala DCO (unscheduled)',
+        status: 'failed',
         rowsCommitted: 0,
         rowsQueued: 0,
         rowsRejected: 0,
@@ -298,34 +297,34 @@ const seedRuns: IngestRun[] = [
         durationSec: 118,
         errors: [
           {
-            time: "14:23:40",
-            scope: "Pipeline",
+            time: '14:23:40',
+            scope: 'Pipeline',
             message:
-              "Source file is not a CDSCO-formatted alert — layout parser could not locate a batch table on any page.",
-            severity: "error",
+              'Source file is not a CDSCO-formatted alert — layout parser could not locate a batch table on any page.',
+            severity: 'error',
           },
         ],
       },
     ],
   },
   {
-    id: "run_2026_08_09_01",
-    date: "9 Aug 2026",
-    time: "03:11 IST",
-    status: "completed",
+    id: 'run_2026_08_09_01',
+    date: '9 Aug 2026',
+    time: '03:11 IST',
+    status: 'completed',
     pdfsProcessed: 4,
     rowsCommitted: 301,
     rowsQueued: 0,
     rowsRejected: 0,
     durationMin: 7,
     llmFallback: false,
-    triggeredBy: "Scheduled — nightly",
+    triggeredBy: 'Scheduled — nightly',
     pdfs: [
       {
-        id: "pdf_d",
-        filename: "CDSCO_Alert_Jul_2026_Batch28.pdf",
-        sourceAlert: "Drug Alert No. 37/2026 — Rajasthan DCO",
-        status: "committed",
+        id: 'pdf_d',
+        filename: 'CDSCO_Alert_Jul_2026_Batch28.pdf',
+        sourceAlert: 'Drug Alert No. 37/2026 — Rajasthan DCO',
+        status: 'committed',
         rowsCommitted: 151,
         rowsQueued: 0,
         rowsRejected: 0,
@@ -334,10 +333,10 @@ const seedRuns: IngestRun[] = [
         errors: [],
       },
       {
-        id: "pdf_e",
-        filename: "CDSCO_Alert_Jul_2026_Batch29.pdf",
-        sourceAlert: "Drug Alert No. 38/2026 — Haryana FDA",
-        status: "committed",
+        id: 'pdf_e',
+        filename: 'CDSCO_Alert_Jul_2026_Batch29.pdf',
+        sourceAlert: 'Drug Alert No. 38/2026 — Haryana FDA',
+        status: 'committed',
         rowsCommitted: 150,
         rowsQueued: 0,
         rowsRejected: 0,
@@ -348,23 +347,23 @@ const seedRuns: IngestRun[] = [
     ],
   },
   {
-    id: "run_2026_08_08_01",
-    date: "8 Aug 2026",
-    time: "03:09 IST",
-    status: "completed_with_errors",
+    id: 'run_2026_08_08_01',
+    date: '8 Aug 2026',
+    time: '03:09 IST',
+    status: 'completed_with_errors',
     pdfsProcessed: 3,
     rowsCommitted: 210,
     rowsQueued: 6,
     rowsRejected: 2,
     durationMin: 6,
     llmFallback: true,
-    triggeredBy: "Scheduled — nightly",
+    triggeredBy: 'Scheduled — nightly',
     pdfs: [
       {
-        id: "pdf_f",
-        filename: "CDSCO_Alert_Jul_2026_Batch25.pdf",
-        sourceAlert: "Drug Alert No. 35/2026 — Andhra Pradesh DCA",
-        status: "committed",
+        id: 'pdf_f',
+        filename: 'CDSCO_Alert_Jul_2026_Batch25.pdf',
+        sourceAlert: 'Drug Alert No. 35/2026 — Andhra Pradesh DCA',
+        status: 'committed',
         rowsCommitted: 140,
         rowsQueued: 0,
         rowsRejected: 0,
@@ -373,10 +372,10 @@ const seedRuns: IngestRun[] = [
         errors: [],
       },
       {
-        id: "pdf_g",
-        filename: "CDSCO_Alert_Jul_2026_Batch26.pdf",
-        sourceAlert: "Drug Alert No. 36/2026 — Odisha DCO",
-        status: "partial",
+        id: 'pdf_g',
+        filename: 'CDSCO_Alert_Jul_2026_Batch26.pdf',
+        sourceAlert: 'Drug Alert No. 36/2026 — Odisha DCO',
+        status: 'partial',
         rowsCommitted: 70,
         rowsQueued: 6,
         rowsRejected: 2,
@@ -384,33 +383,34 @@ const seedRuns: IngestRun[] = [
         durationSec: 190,
         errors: [
           {
-            time: "03:12:04",
-            scope: "Page 3, Row 8",
-            message: "Expiry date ambiguous ('06/27' — could be Jun 2027 or day/month) — queued for reviewer confirmation.",
-            severity: "warning",
+            time: '03:12:04',
+            scope: 'Page 3, Row 8',
+            message:
+              "Expiry date ambiguous ('06/27' — could be Jun 2027 or day/month) — queued for reviewer confirmation.",
+            severity: 'warning',
           },
         ],
       },
     ],
   },
   {
-    id: "run_2026_08_07_01",
-    date: "7 Aug 2026",
-    time: "03:07 IST",
-    status: "completed",
+    id: 'run_2026_08_07_01',
+    date: '7 Aug 2026',
+    time: '03:07 IST',
+    status: 'completed',
     pdfsProcessed: 5,
     rowsCommitted: 349,
     rowsQueued: 0,
     rowsRejected: 0,
     durationMin: 8,
     llmFallback: false,
-    triggeredBy: "Scheduled — nightly",
+    triggeredBy: 'Scheduled — nightly',
     pdfs: [
       {
-        id: "pdf_h",
-        filename: "CDSCO_Alert_Jul_2026_Batch20.pdf",
-        sourceAlert: "Drug Alert No. 33/2026 — Bihar SDCO",
-        status: "committed",
+        id: 'pdf_h',
+        filename: 'CDSCO_Alert_Jul_2026_Batch20.pdf',
+        sourceAlert: 'Drug Alert No. 33/2026 — Bihar SDCO',
+        status: 'committed',
         rowsCommitted: 349,
         rowsQueued: 0,
         rowsRejected: 0,
@@ -426,33 +426,42 @@ const seedRuns: IngestRun[] = [
    Small shared bits
 ------------------------------------------------------------------*/
 function RunStatusBadge({ status }: { status: RunStatus }) {
-  const map: Record<RunStatus, { label: string; fg: string; bg: string; bd: string; Icon: any }> = {
-    completed: { label: "Completed", fg: c.success, bg: c.successBg, bd: c.successBorder, Icon: CheckCircle2 },
+  const map: Record<
+    RunStatus,
+    { label: string; fg: string; bg: string; bd: string; Icon: LucideIcon }
+  > = {
+    completed: {
+      label: 'Completed',
+      fg: c.success,
+      bg: c.successBg,
+      bd: c.successBorder,
+      Icon: CheckCircle2,
+    },
     completed_with_errors: {
-      label: "Completed, with errors",
+      label: 'Completed, with errors',
       fg: c.warning,
       bg: c.warningBg,
       bd: c.warningBorder,
       Icon: AlertTriangle,
     },
-    failed: { label: "Failed", fg: c.danger, bg: c.dangerBg, bd: c.dangerBorder, Icon: XCircle },
-    processing: { label: "Processing", fg: c.accent, bg: c.accentBg, bd: "#c8d7fb", Icon: Clock },
+    failed: { label: 'Failed', fg: c.danger, bg: c.dangerBg, bd: c.dangerBorder, Icon: XCircle },
+    processing: { label: 'Processing', fg: c.accent, bg: c.accentBg, bd: '#c8d7fb', Icon: Clock },
   };
   const s = map[status];
   return (
     <span
       style={{
-        display: "inline-flex",
-        alignItems: "center",
+        display: 'inline-flex',
+        alignItems: 'center',
         gap: 6,
-        padding: "3px 9px",
+        padding: '3px 9px',
         borderRadius: 999,
         fontSize: 12.5,
         fontWeight: 600,
         color: s.fg,
         background: s.bg,
         border: `1px solid ${s.bd}`,
-        whiteSpace: "nowrap",
+        whiteSpace: 'nowrap',
       }}
     >
       <s.Icon size={13} strokeWidth={2.4} />
@@ -463,25 +472,25 @@ function RunStatusBadge({ status }: { status: RunStatus }) {
 
 function PdfStatusBadge({ status }: { status: PdfStatus }) {
   const map: Record<PdfStatus, { label: string; fg: string; bg: string; bd: string }> = {
-    committed: { label: "Committed", fg: c.success, bg: c.successBg, bd: c.successBorder },
-    partial: { label: "Partial", fg: c.warning, bg: c.warningBg, bd: c.warningBorder },
-    failed: { label: "Failed", fg: c.danger, bg: c.dangerBg, bd: c.dangerBorder },
-    re_running: { label: "Re-running…", fg: c.accent, bg: c.accentBg, bd: "#c8d7fb" },
+    committed: { label: 'Committed', fg: c.success, bg: c.successBg, bd: c.successBorder },
+    partial: { label: 'Partial', fg: c.warning, bg: c.warningBg, bd: c.warningBorder },
+    failed: { label: 'Failed', fg: c.danger, bg: c.dangerBg, bd: c.dangerBorder },
+    re_running: { label: 'Re-running…', fg: c.accent, bg: c.accentBg, bd: '#c8d7fb' },
   };
   const s = map[status];
   return (
     <span
       style={{
-        display: "inline-flex",
-        alignItems: "center",
-        padding: "2px 8px",
+        display: 'inline-flex',
+        alignItems: 'center',
+        padding: '2px 8px',
         borderRadius: 999,
         fontSize: 12,
         fontWeight: 600,
         color: s.fg,
         background: s.bg,
         border: `1px solid ${s.bd}`,
-        whiteSpace: "nowrap",
+        whiteSpace: 'nowrap',
       }}
     >
       {s.label}
@@ -494,15 +503,15 @@ function FallbackTag({ on }: { on: boolean }) {
   return (
     <span
       style={{
-        display: "inline-flex",
-        alignItems: "center",
+        display: 'inline-flex',
+        alignItems: 'center',
         gap: 4,
         fontSize: 12,
         fontWeight: 600,
-        color: "#6d3fae",
-        background: "#f2ecfb",
-        border: "1px solid #ddccf3",
-        padding: "2px 8px",
+        color: '#6d3fae',
+        background: '#f2ecfb',
+        border: '1px solid #ddccf3',
+        padding: '2px 8px',
         borderRadius: 999,
       }}
     >
@@ -519,13 +528,15 @@ function StatCard({ label, value, sub }: { label: string; value: string; sub?: s
         background: c.panel,
         border: `1px solid ${c.border}`,
         borderRadius: 10,
-        padding: "16px 18px",
+        padding: '16px 18px',
         flex: 1,
         minWidth: 150,
       }}
     >
       <div style={{ fontSize: 12.5, color: c.muted, marginBottom: 8 }}>{label}</div>
-      <div style={{ fontSize: 26, fontWeight: 700, color: c.ink, ...mono, letterSpacing: -0.5 }}>{value}</div>
+      <div style={{ fontSize: 26, fontWeight: 700, color: c.ink, ...mono, letterSpacing: -0.5 }}>
+        {value}
+      </div>
       {sub && <div style={{ fontSize: 12, color: c.faint, marginTop: 4 }}>{sub}</div>}
     </div>
   );
@@ -538,32 +549,32 @@ function Header() {
   return (
     <header
       style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        padding: "14px 32px",
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        padding: '14px 32px',
         background: c.panel,
         borderBottom: `1px solid ${c.border}`,
         ...sans,
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 28 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 28 }}>
         <span style={{ fontSize: 18, fontWeight: 700, color: c.ink }}>AushadhCheck</span>
         <span style={{ width: 1, height: 20, background: c.border }} />
         <span style={{ fontSize: 14.5, color: c.muted, fontWeight: 500 }}>Admin</span>
       </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
         <span style={{ fontSize: 13.5, color: c.muted }}>Ops console</span>
         <div
           style={{
             width: 30,
             height: 30,
-            borderRadius: "50%",
+            borderRadius: '50%',
             background: c.navy,
-            color: "#fff",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
+            color: '#fff',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
             fontSize: 12.5,
             fontWeight: 700,
           }}
@@ -590,17 +601,11 @@ function fmtDurationSec(sec: number) {
   return m > 0 ? `${m}m ${r}s` : `${r}s`;
 }
 
-type StatusFilter = "all" | RunStatus;
+type StatusFilter = 'all' | RunStatus;
 
-function RunListView({
-  runs,
-  onOpen,
-}: {
-  runs: IngestRun[];
-  onOpen: (id: string) => void;
-}) {
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<StatusFilter>("all");
+function RunListView({ runs, onOpen }: { runs: IngestRun[]; onOpen: (id: string) => void }) {
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<StatusFilter>('all');
 
   const totals = useMemo(() => {
     const totalRuns = runs.length;
@@ -612,9 +617,9 @@ function RunListView({
 
   const filtered = useMemo(() => {
     return runs.filter((r) => {
-      const matchesStatus = filter === "all" || r.status === filter;
+      const matchesStatus = filter === 'all' || r.status === filter;
       const matchesQuery =
-        query.trim() === "" ||
+        query.trim() === '' ||
         r.date.toLowerCase().includes(query.toLowerCase()) ||
         r.pdfs.some((p) => p.filename.toLowerCase().includes(query.toLowerCase()));
       return matchesStatus && matchesQuery;
@@ -622,7 +627,7 @@ function RunListView({
   }, [runs, query, filter]);
 
   return (
-    <div style={{ maxWidth: 1180, margin: "0 auto", padding: "28px 32px 64px" }}>
+    <div style={{ maxWidth: 1180, margin: '0 auto', padding: '28px 32px 64px' }}>
       <div style={{ marginBottom: 22 }}>
         <div style={{ fontSize: 13, color: c.muted, marginBottom: 4 }}>Admin</div>
         <h1 style={{ fontSize: 26, fontWeight: 700, color: c.ink, margin: 0, ...sans }}>
@@ -634,10 +639,10 @@ function RunListView({
         </p>
       </div>
 
-      <div style={{ display: "flex", gap: 12, marginBottom: 24, flexWrap: "wrap" }}>
+      <div style={{ display: 'flex', gap: 12, marginBottom: 24, flexWrap: 'wrap' }}>
         <StatCard label="Runs on record" value={String(totals.totalRuns)} />
         <StatCard label="PDFs processed" value={String(totals.totalPdfs)} />
-        <StatCard label="Rows committed" value={totals.totalCommitted.toLocaleString("en-IN")} />
+        <StatCard label="Rows committed" value={totals.totalCommitted.toLocaleString('en-IN')} />
         <StatCard
           label="Runs using LLM fallback"
           value={`${totals.fallbackRuns}/${totals.totalRuns}`}
@@ -647,23 +652,23 @@ function RunListView({
 
       <div
         style={{
-          display: "flex",
+          display: 'flex',
           gap: 10,
-          alignItems: "center",
+          alignItems: 'center',
           marginBottom: 14,
-          flexWrap: "wrap",
+          flexWrap: 'wrap',
         }}
       >
         <div
           style={{
-            display: "flex",
-            alignItems: "center",
+            display: 'flex',
+            alignItems: 'center',
             gap: 8,
             border: `1px solid ${c.border}`,
             borderRadius: 8,
-            padding: "8px 12px",
+            padding: '8px 12px',
             background: c.panel,
-            flex: "1 1 260px",
+            flex: '1 1 260px',
             minWidth: 220,
           }}
         >
@@ -673,37 +678,37 @@ function RunListView({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search by date or PDF filename"
             style={{
-              border: "none",
-              outline: "none",
+              border: 'none',
+              outline: 'none',
               fontSize: 13.5,
-              width: "100%",
+              width: '100%',
               color: c.ink,
-              background: "transparent",
+              background: 'transparent',
             }}
           />
         </div>
 
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {(
             [
-              ["all", "All"],
-              ["completed", "Completed"],
-              ["completed_with_errors", "With errors"],
-              ["failed", "Failed"],
+              ['all', 'All'],
+              ['completed', 'Completed'],
+              ['completed_with_errors', 'With errors'],
+              ['failed', 'Failed'],
             ] as [StatusFilter, string][]
           ).map(([key, label]) => (
             <button
               key={key}
               onClick={() => setFilter(key)}
               style={{
-                padding: "7px 13px",
+                padding: '7px 13px',
                 borderRadius: 999,
                 fontSize: 13,
                 fontWeight: 600,
                 border: `1px solid ${filter === key ? c.navy : c.border}`,
                 background: filter === key ? c.navy : c.panel,
-                color: filter === key ? "#fff" : c.body,
-                cursor: "pointer",
+                color: filter === key ? '#fff' : c.body,
+                cursor: 'pointer',
               }}
             >
               {label}
@@ -717,18 +722,18 @@ function RunListView({
           background: c.panel,
           border: `1px solid ${c.border}`,
           borderRadius: 12,
-          overflow: "hidden",
+          overflow: 'hidden',
         }}
       >
         <div
           style={{
-            display: "grid",
-            gridTemplateColumns: "128px 1fr 100px 210px 100px 110px 32px",
-            padding: "11px 18px",
+            display: 'grid',
+            gridTemplateColumns: '128px 1fr 100px 210px 100px 110px 32px',
+            padding: '11px 18px',
             fontSize: 12,
             fontWeight: 600,
             color: c.muted,
-            textTransform: "uppercase",
+            textTransform: 'uppercase',
             letterSpacing: 0.3,
             background: c.bg,
             borderBottom: `1px solid ${c.border}`,
@@ -744,7 +749,7 @@ function RunListView({
         </div>
 
         {filtered.length === 0 && (
-          <div style={{ padding: "40px 18px", textAlign: "center", color: c.muted, fontSize: 14 }}>
+          <div style={{ padding: '40px 18px', textAlign: 'center', color: c.muted, fontSize: 14 }}>
             No runs match that filter.
           </div>
         )}
@@ -754,20 +759,20 @@ function RunListView({
             key={r.id}
             onClick={() => onOpen(r.id)}
             style={{
-              display: "grid",
-              gridTemplateColumns: "128px 1fr 100px 210px 100px 110px 32px",
-              width: "100%",
-              textAlign: "left",
-              padding: "14px 18px",
-              alignItems: "center",
-              background: "transparent",
-              border: "none",
-              borderBottom: i === filtered.length - 1 ? "none" : `1px solid ${c.borderSoft}`,
-              cursor: "pointer",
+              display: 'grid',
+              gridTemplateColumns: '128px 1fr 100px 210px 100px 110px 32px',
+              width: '100%',
+              textAlign: 'left',
+              padding: '14px 18px',
+              alignItems: 'center',
+              background: 'transparent',
+              border: 'none',
+              borderBottom: i === filtered.length - 1 ? 'none' : `1px solid ${c.borderSoft}`,
+              cursor: 'pointer',
               fontSize: 13.5,
             }}
             onMouseEnter={(e) => (e.currentTarget.style.background = c.bg)}
-            onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+            onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
           >
             <div>
               <div style={{ fontWeight: 600, color: c.ink }}>{r.date}</div>
@@ -779,16 +784,16 @@ function RunListView({
             <div style={{ ...mono, color: c.ink }}>{r.pdfsProcessed}</div>
             <div style={{ ...mono, color: c.body, fontSize: 13 }}>
               <span style={{ color: c.success, fontWeight: 600 }}>{r.rowsCommitted}</span>
-              {"  /  "}
+              {'  /  '}
               <span style={{ color: c.warning, fontWeight: 600 }}>{r.rowsQueued}</span>
-              {"  /  "}
+              {'  /  '}
               <span style={{ color: c.danger, fontWeight: 600 }}>{r.rowsRejected}</span>
             </div>
             <div>
               <FallbackTag on={r.llmFallback} />
             </div>
             <div style={{ ...mono, color: c.body }}>{fmtDuration(r.durationMin)}</div>
-            <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
               <ChevronRight size={16} color={c.faint} />
             </div>
           </button>
@@ -811,25 +816,25 @@ function RunDetailView({
   onRerun: (pdfId: string) => void;
 }) {
   const [expanded, setExpanded] = useState<string | null>(
-    run.pdfs.find((p) => p.errors.length > 0)?.id ?? null
+    run.pdfs.find((p) => p.errors.length > 0)?.id ?? null,
   );
 
   const errorCount = run.pdfs.reduce((a, p) => a + p.errors.length, 0);
 
   return (
-    <div style={{ maxWidth: 1180, margin: "0 auto", padding: "28px 32px 64px" }}>
+    <div style={{ maxWidth: 1180, margin: '0 auto', padding: '28px 32px 64px' }}>
       <button
         onClick={onBack}
         style={{
-          display: "inline-flex",
-          alignItems: "center",
+          display: 'inline-flex',
+          alignItems: 'center',
           gap: 4,
-          border: "none",
-          background: "transparent",
+          border: 'none',
+          background: 'transparent',
           color: c.accent,
           fontSize: 13.5,
           fontWeight: 600,
-          cursor: "pointer",
+          cursor: 'pointer',
           padding: 0,
           marginBottom: 18,
         }}
@@ -839,10 +844,10 @@ function RunDetailView({
 
       <div
         style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-start",
-          flexWrap: "wrap",
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'flex-start',
+          flexWrap: 'wrap',
           gap: 16,
           marginBottom: 22,
         }}
@@ -861,7 +866,7 @@ function RunDetailView({
         <RunStatusBadge status={run.status} />
       </div>
 
-      <div style={{ display: "flex", gap: 12, marginBottom: 26, flexWrap: "wrap" }}>
+      <div style={{ display: 'flex', gap: 12, marginBottom: 26, flexWrap: 'wrap' }}>
         <StatCard label="PDFs in this run" value={String(run.pdfsProcessed)} />
         <StatCard label="Rows committed" value={String(run.rowsCommitted)} />
         <StatCard label="Rows queued for review" value={String(run.rowsQueued)} />
@@ -878,19 +883,19 @@ function RunDetailView({
           background: c.panel,
           border: `1px solid ${c.border}`,
           borderRadius: 12,
-          overflow: "hidden",
+          overflow: 'hidden',
           marginBottom: 30,
         }}
       >
         <div
           style={{
-            display: "grid",
-            gridTemplateColumns: "1.6fr 1fr 110px 200px 110px 90px 130px",
-            padding: "11px 18px",
+            display: 'grid',
+            gridTemplateColumns: '1.6fr 1fr 110px 200px 110px 90px 130px',
+            padding: '11px 18px',
             fontSize: 12,
             fontWeight: 600,
             color: c.muted,
-            textTransform: "uppercase",
+            textTransform: 'uppercase',
             letterSpacing: 0.3,
             background: c.bg,
             borderBottom: `1px solid ${c.border}`,
@@ -906,29 +911,40 @@ function RunDetailView({
         </div>
 
         {run.pdfs.map((p, i) => (
-          <div key={p.id} style={{ borderBottom: i === run.pdfs.length - 1 ? "none" : `1px solid ${c.borderSoft}` }}>
+          <div
+            key={p.id}
+            style={{
+              borderBottom: i === run.pdfs.length - 1 ? 'none' : `1px solid ${c.borderSoft}`,
+            }}
+          >
             <div
               style={{
-                display: "grid",
-                gridTemplateColumns: "1.6fr 1fr 110px 200px 110px 90px 130px",
-                padding: "13px 18px",
-                alignItems: "center",
+                display: 'grid',
+                gridTemplateColumns: '1.6fr 1fr 110px 200px 110px 90px 130px',
+                padding: '13px 18px',
+                alignItems: 'center',
                 fontSize: 13.5,
               }}
             >
-              <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                 {p.errors.length > 0 ? (
                   <button
                     onClick={() => setExpanded(expanded === p.id ? null : p.id)}
-                    style={{ border: "none", background: "transparent", cursor: "pointer", padding: 0, display: "flex" }}
+                    style={{
+                      border: 'none',
+                      background: 'transparent',
+                      cursor: 'pointer',
+                      padding: 0,
+                      display: 'flex',
+                    }}
                     aria-label="Toggle error log"
                   >
                     <ChevronDown
                       size={15}
                       color={c.faint}
                       style={{
-                        transform: expanded === p.id ? "rotate(0deg)" : "rotate(-90deg)",
-                        transition: "transform 120ms ease",
+                        transform: expanded === p.id ? 'rotate(0deg)' : 'rotate(-90deg)',
+                        transition: 'transform 120ms ease',
                       }}
                     />
                   </button>
@@ -940,16 +956,25 @@ function RunDetailView({
                     ...mono,
                     fontSize: 12.5,
                     color: c.ink,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
                   }}
                   title={p.filename}
                 >
                   {p.filename}
                 </span>
               </div>
-              <div style={{ color: c.body, fontSize: 12.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={p.sourceAlert}>
+              <div
+                style={{
+                  color: c.body,
+                  fontSize: 12.5,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+                title={p.sourceAlert}
+              >
                 {p.sourceAlert}
               </div>
               <div>
@@ -957,40 +982,51 @@ function RunDetailView({
               </div>
               <div style={{ ...mono, fontSize: 13 }}>
                 <span style={{ color: c.success, fontWeight: 600 }}>{p.rowsCommitted}</span>
-                {"  /  "}
+                {'  /  '}
                 <span style={{ color: c.warning, fontWeight: 600 }}>{p.rowsQueued}</span>
-                {"  /  "}
+                {'  /  '}
                 <span style={{ color: c.danger, fontWeight: 600 }}>{p.rowsRejected}</span>
               </div>
               <div>
                 <FallbackTag on={p.llmFallback} />
               </div>
-              <div style={{ ...mono, color: c.body, fontSize: 12.5 }}>{fmtDurationSec(p.durationSec)}</div>
-              <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                {p.status === "failed" && (
+              <div style={{ ...mono, color: c.body, fontSize: 12.5 }}>
+                {fmtDurationSec(p.durationSec)}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                {p.status === 'failed' && (
                   <button
                     onClick={() => onRerun(p.id)}
                     style={{
-                      display: "inline-flex",
-                      alignItems: "center",
+                      display: 'inline-flex',
+                      alignItems: 'center',
                       gap: 6,
-                      padding: "6px 12px",
+                      padding: '6px 12px',
                       borderRadius: 7,
                       fontSize: 12.5,
                       fontWeight: 600,
                       border: `1px solid ${c.navy}`,
                       background: c.navy,
-                      color: "#fff",
-                      cursor: "pointer",
+                      color: '#fff',
+                      cursor: 'pointer',
                     }}
                   >
                     <RotateCw size={12.5} />
                     Re-run
                   </button>
                 )}
-                {p.status === "re_running" && (
-                  <span style={{ fontSize: 12.5, color: c.accent, fontWeight: 600, display: "flex", alignItems: "center", gap: 6 }}>
-                    <RotateCw size={12.5} style={{ animation: "spin 1s linear infinite" }} />
+                {p.status === 're_running' && (
+                  <span
+                    style={{
+                      fontSize: 12.5,
+                      color: c.accent,
+                      fontWeight: 600,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                    }}
+                  >
+                    <RotateCw size={12.5} style={{ animation: 'spin 1s linear infinite' }} />
                     Re-running
                   </span>
                 )}
@@ -1002,36 +1038,36 @@ function RunDetailView({
                 style={{
                   background: c.bg,
                   borderTop: `1px solid ${c.borderSoft}`,
-                  padding: "12px 18px 16px 41px",
+                  padding: '12px 18px 16px 41px',
                 }}
               >
                 <div
                   style={{
-                    display: "flex",
-                    alignItems: "center",
+                    display: 'flex',
+                    alignItems: 'center',
                     gap: 6,
                     fontSize: 12,
                     fontWeight: 700,
                     color: c.muted,
-                    textTransform: "uppercase",
+                    textTransform: 'uppercase',
                     letterSpacing: 0.3,
                     marginBottom: 8,
                   }}
                 >
                   <FileWarning size={13} />
-                  Error log · {p.errors.length} {p.errors.length === 1 ? "entry" : "entries"}
+                  Error log · {p.errors.length} {p.errors.length === 1 ? 'entry' : 'entries'}
                 </div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {p.errors.map((e, idx) => (
                     <div
                       key={idx}
                       style={{
-                        display: "flex",
+                        display: 'flex',
                         gap: 12,
                         background: c.panel,
-                        border: `1px solid ${e.severity === "error" ? c.dangerBorder : c.warningBorder}`,
+                        border: `1px solid ${e.severity === 'error' ? c.dangerBorder : c.warningBorder}`,
                         borderRadius: 8,
-                        padding: "9px 12px",
+                        padding: '9px 12px',
                         fontSize: 12.5,
                       }}
                     >
@@ -1040,7 +1076,7 @@ function RunDetailView({
                         style={{
                           flexShrink: 0,
                           fontWeight: 600,
-                          color: e.severity === "error" ? c.danger : c.warning,
+                          color: e.severity === 'error' ? c.danger : c.warning,
                         }}
                       >
                         {e.scope}
@@ -1057,7 +1093,7 @@ function RunDetailView({
 
       {errorCount > 0 && (
         <div style={{ fontSize: 12.5, color: c.muted }}>
-          {errorCount} total log {errorCount === 1 ? "entry" : "entries"} across this run.
+          {errorCount} total log {errorCount === 1 ? 'entry' : 'entries'} across this run.
         </div>
       )}
     </div>
@@ -1080,9 +1116,9 @@ export default function IngestRunHistoryPage() {
         if (r.id !== selectedId) return r;
         return {
           ...r,
-          pdfs: r.pdfs.map((p) => (p.id === pdfId ? { ...p, status: "re_running" } : p)),
+          pdfs: r.pdfs.map((p) => (p.id === pdfId ? { ...p, status: 're_running' } : p)),
         };
-      })
+      }),
     );
 
     // simulate the re-run pipeline call
@@ -1092,26 +1128,26 @@ export default function IngestRunHistoryPage() {
           if (r.id !== selectedId) return r;
           return {
             ...r,
-            status: r.status === "failed" ? "completed_with_errors" : r.status,
+            status: r.status === 'failed' ? 'completed_with_errors' : r.status,
             pdfs: r.pdfs.map((p) =>
               p.id === pdfId
                 ? {
                     ...p,
-                    status: "committed",
+                    status: 'committed',
                     rowsCommitted: p.rowsCommitted || 96,
                     rowsRejected: 0,
                     errors: [],
                   }
-                : p
+                : p,
             ),
           };
-        })
+        }),
       );
     }, 2200);
   }
 
   return (
-    <div style={{ minHeight: "100%", background: c.bg, ...sans }}>
+    <div style={{ minHeight: '100%', background: c.bg, ...sans }}>
       <style>{`
         @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
         button:focus-visible, input:focus-visible { outline: 2px solid ${c.accent}; outline-offset: 2px; }

@@ -91,7 +91,7 @@ export default function Alerts() {
         if (aUnread !== bUnread) return aUnread - bUnread;
         return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       }),
-    [active]
+    [active],
   );
 
   const visible = useMemo(() => {
@@ -129,7 +129,11 @@ export default function Alerts() {
       <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
           <FilterButton label="All" active={filter === 'all'} onClick={() => setFilter('all')} />
-          <FilterButton label="Unread" active={filter === 'unread'} onClick={() => setFilter('unread')} />
+          <FilterButton
+            label="Unread"
+            active={filter === 'unread'}
+            onClick={() => setFilter('unread')}
+          />
           <FilterButton label="Read" active={filter === 'read'} onClick={() => setFilter('read')} />
         </div>
 
@@ -180,8 +184,12 @@ export default function Alerts() {
 
               <div className="flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-sm font-semibold text-slate-800">{alert.drugName} — now flagged</h3>
-                  {unread && <span className="h-1.5 w-1.5 rounded-full bg-brand-600" aria-label="Unread" />}
+                  <h3 className="text-sm font-semibold text-slate-800">
+                    {alert.drugName} — now flagged
+                  </h3>
+                  {unread && (
+                    <span className="h-1.5 w-1.5 rounded-full bg-brand-600" aria-label="Unread" />
+                  )}
                 </div>
                 <p className="mt-1 text-sm text-slate-500">Reason: {alert.nsqReason}</p>
                 <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-400">

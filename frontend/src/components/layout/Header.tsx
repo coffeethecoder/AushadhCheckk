@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { useQuery } from '@tanstack/react-query';
 import { Menu, WifiOff, X } from 'lucide-react';
 import { Nav } from './Nav';
 import { AlertBell } from './AlertBell';
 import { Button } from '../ui/Button';
+import * as alertsApi from '../../api/alerts';
 import { useAuth } from '../../contexts/AuthContext';
 import { useOffline } from '../../contexts/OfflineContext';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -16,6 +18,14 @@ export function Header() {
   const { isOnline } = useOffline();
   const { language, setLanguage, available } = useLanguage();
   const [menuOpen, setMenuOpen] = useState(false);
+
+  // The bell is on every authenticated page, so this endpoint is deliberately
+  // cheap. Guests never fire it — the bell is not rendered for them.
+  const unread = useQuery({
+    queryKey: ['alerts', 'unread-count'],
+    queryFn: () => alertsApi.unreadCount(),
+    enabled: status === 'authenticated',
+  });
 
   return (
     <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
@@ -34,11 +44,7 @@ export function Header() {
           to="/"
           className="flex shrink-0 items-center gap-2 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900"
         >
-          <img
-            src="/ac-logo.png"
-            alt={t('app.name')}
-            className="h-7 w-auto object-contain"
-          />
+          <img src="/ac-logo.png" alt={t('app.name')} className="h-7 w-auto object-contain" />
           <span className="text-lg font-semibold tracking-tight text-brand-900">
             {t('app.name')}
           </span>
@@ -69,7 +75,7 @@ export function Header() {
 
           {status === 'authenticated' ? (
             <>
-              <AlertBell />
+              <AlertBell unreadCount={unread.data?.count ?? 0} />
               {/* The user's name is the way into Settings — the conventional
                   place people look, and otherwise the page is unreachable. */}
               <Link

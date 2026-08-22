@@ -203,6 +203,21 @@ export default function Flagged() {
         </div>
       )}
 
+      {flagged.isError && (
+        <Card className="mt-6">
+          <p className="text-sm text-slate-600">{t('common.errorBody')}</p>
+          <Button
+            variant="secondary"
+            className="mt-4"
+            onClick={() => {
+              void flagged.refetch();
+            }}
+          >
+            {t('common.retry')}
+          </Button>
+        </Card>
+      )}
+
       {flagged.data && rows.length === 0 && (
         <Card className="mt-6">
           <p className="text-sm font-medium text-slate-800">{t('flaggedPage.empty')}</p>

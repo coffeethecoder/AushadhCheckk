@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 /**
  * Unread alert indicator, present on every authenticated page (P9).
- * The count is wired to /alerts/unread-count once L5 exists.
+ * The count comes from GET /alerts/unread-count, queried in {@link Header}.
  */
 export function AlertBell({ unreadCount = 0 }: { unreadCount?: number }) {
   const { t } = useTranslation();

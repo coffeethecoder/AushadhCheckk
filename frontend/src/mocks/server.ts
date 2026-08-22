@@ -597,6 +597,30 @@ const routes: Route[] = [
         ? { body: [...USER_ALERTS].sort((a, b) => Number(a.read) - Number(b.read)) }
         : unauthenticated,
   },
+  {
+    method: 'PATCH',
+    pattern: /^\/alerts\/([^/]+)\/read$/,
+    handler: ({ params }) => {
+      if (!readSessionRole()) return unauthenticated;
+      const alert = USER_ALERTS.find((item) => item.id === params[0]);
+      // Owner-filtered server-side; an alert belonging to someone else is a 404,
+      // not a 403 — a 403 would confirm it exists (CLAUDE.md §3.2).
+      if (!alert) return { status: 404, body: { detail: 'Not found' } };
+      alert.read = true;
+      return { status: 204 };
+    },
+  },
+  {
+    method: 'PATCH',
+    pattern: /^\/alerts\/([^/]+)\/dismiss$/,
+    handler: ({ params }) => {
+      if (!readSessionRole()) return unauthenticated;
+      const index = USER_ALERTS.findIndex((item) => item.id === params[0]);
+      if (index < 0) return { status: 404, body: { detail: 'Not found' } };
+      USER_ALERTS.splice(index, 1);
+      return { status: 204 };
+    },
+  },
 ];
 
 function jsonResponse(status: number, body: unknown): Response {
