@@ -1,11 +1,363 @@
-// P5 — /scan
-// Placeholder. See docs/AushadhCheck_Work_Breakdown.md §8 for the full spec.
-export default function Scan() {
+// P5 — Scan  ·  /scan  ← the core page
+//
+// Three input modes in one page. Guest access is intentional: the core flow is
+// never gated behind signup (P1).
+//
+// Invariant I4: the camera and upload paths NEVER verify directly. They read the
+// label, then hand off to P6 where the user confirms the text. Only the manual
+// tab goes straight to verification, because there the user typed it themselves.
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { useMutation } from '@tanstack/react-query';
+import { Camera, Keyboard, Upload, WifiOff } from 'lucide-react';
+import * as scanApi from '../../api/scan';
+import { Button } from '../../components/ui/Button';
+import { Card } from '../../components/ui/Card';
+import { CameraView } from '../../components/capture/CameraView';
+import { UploadZone } from '../../components/capture/UploadZone';
+import { useOffline } from '../../contexts/OfflineContext';
+import { cn } from '../../lib/cn';
+import type { ResizedImage } from '../../lib/imageResize';
+
+type Tab = 'camera' | 'upload' | 'manual';
+
+const TABS: { id: Tab; labelKey: string; icon: typeof Camera }[] = [
+  { id: 'camera', labelKey: 'scan.tabs.camera', icon: Camera },
+  { id: 'upload', labelKey: 'scan.tabs.upload', icon: Upload },
+  { id: 'manual', labelKey: 'scan.tabs.manual', icon: Keyboard },
+];
+
+/** Ordered stages of the pipeline, for the progress display. */
+const STAGES = ['preprocess', 'ocr', 'match'] as const;
+type Stage = (typeof STAGES)[number];
+
+/**
+ * A real multi-second wait needs to feel accounted for, so we show named stages
+ * rather than an indeterminate spinner (P5).
+ *
+ * These advance on a timer and stop at the last stage until the response lands.
+ * That is an approximation, not instrumentation — when the backend can report
+ * real stage transitions, drive this from those instead.
+ */
+function ProcessingPanel({ stage }: { stage: Stage }) {
+  const { t } = useTranslation();
+  const currentIndex = STAGES.indexOf(stage);
+
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">P5</p>
-      <h1 className="mt-1 text-xl font-semibold text-brand-900">Scan</h1>
-      <p className="mt-2 text-sm text-slate-600">Not implemented yet.</p>
+    <Card>
+      <h2 className="font-semibold text-brand-900">{t('scan.processing.title')}</h2>
+      <ol className="mt-4 space-y-3">
+        {STAGES.map((item, index) => {
+          const done = index < currentIndex;
+          const active = index === currentIndex;
+          return (
+            <li key={item} className="flex items-center gap-3">
+              <span
+                className={cn(
+                  'size-2.5 shrink-0 rounded-full',
+                  done ? 'bg-brand-900' : active ? 'animate-pulse bg-brand-500' : 'bg-slate-300',
+                )}
+              />
+              <span
+                className={cn(
+                  'text-sm',
+                  done || active ? 'font-medium text-brand-900' : 'text-slate-500',
+                )}
+              >
+                {t(`scan.processing.${item}`)}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="mt-4 text-xs text-slate-500">{t('scan.processing.note')}</p>
+    </Card>
+  );
+}
+
+/** Manual entry. Batch number is the only required field (P5). */
+function ManualEntry({ onSubmit, busy }: { onSubmit: (batch: string) => void; busy: boolean }) {
+  const { t } = useTranslation();
+  const { isOnline } = useOffline();
+  const [batch, setBatch] = useState('');
+  const [drugName, setDrugName] = useState('');
+  const [manufacturer, setManufacturer] = useState('');
+  const [touched, setTouched] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  const invalid = touched && batch.trim().length === 0;
+
+  const field =
+    'mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900';
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        setTouched(true);
+        if (batch.trim().length === 0) return;
+        onSubmit(batch.trim());
+      }}
+    >
+      {/* TODO: this tab is specified to work offline against the cached
+          registry (§7). The IndexedDB cache is not built yet, so for now we say
+          so plainly rather than failing silently. */}
+      {!isOnline && (
+        <p className="mb-4 flex items-start gap-2 rounded-lg border border-verdict-no-alert-border bg-verdict-no-alert-bg p-3 text-sm text-slate-800">
+          <WifiOff aria-hidden className="mt-0.5 size-4 shrink-0 text-verdict-no-alert" />
+          {t('scan.manual.offlineNote')}
+        </p>
+      )}
+
+      <label className="block">
+        <span className="text-sm font-medium text-slate-800">{t('scan.manual.batchLabel')}</span>
+        <input
+          ref={inputRef}
+          value={batch}
+          onChange={(event) => {
+            setBatch(event.target.value);
+          }}
+          onBlur={() => {
+            setTouched(true);
+          }}
+          // Batch numbers are alphanumeric; avoid autocorrect mangling them.
+          autoCapitalize="characters"
+          autoCorrect="off"
+          spellCheck={false}
+          aria-invalid={invalid}
+          aria-describedby="batch-hint"
+          className={cn(field, invalid && 'border-danger')}
+        />
+      </label>
+      <p id="batch-hint" className="mt-1 text-xs text-slate-500">
+        {t('scan.manual.batchHint')}
+      </p>
+      {invalid && (
+        <p role="alert" className="mt-1 text-sm text-danger">
+          {t('scan.manual.batchRequired')}
+        </p>
+      )}
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <label className="block">
+          <span className="text-sm font-medium text-slate-800">
+            {t('scan.manual.drugLabel')}{' '}
+            <span className="font-normal text-slate-500">({t('scan.manual.optional')})</span>
+          </span>
+          <input
+            value={drugName}
+            onChange={(event) => {
+              setDrugName(event.target.value);
+            }}
+            className={field}
+          />
+        </label>
+
+        <label className="block">
+          <span className="text-sm font-medium text-slate-800">
+            {t('scan.manual.manufacturerLabel')}{' '}
+            <span className="font-normal text-slate-500">({t('scan.manual.optional')})</span>
+          </span>
+          <input
+            value={manufacturer}
+            onChange={(event) => {
+              setManufacturer(event.target.value);
+            }}
+            className={field}
+          />
+        </label>
+      </div>
+
+      <Button type="submit" size="lg" className="mt-5 w-full sm:w-auto" disabled={busy}>
+        {t('scan.manual.submit')}
+      </Button>
+    </form>
+  );
+}
+
+export default function Scan() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [tab, setTab] = useState<Tab>('camera');
+  const [pendingPhoto, setPendingPhoto] = useState<ResizedImage | null>(null);
+  const [stage, setStage] = useState<Stage>('preprocess');
+
+  // Release the preview URL when the pending photo is replaced or cleared.
+  useEffect(() => {
+    return () => {
+      if (pendingPhoto) URL.revokeObjectURL(pendingPhoto.previewUrl);
+    };
+  }, [pendingPhoto]);
+
+  const verifyManual = useMutation({
+    mutationFn: (batch: string) => scanApi.manual(batch),
+    onMutate: () => {
+      setStage('preprocess');
+    },
+    onSuccess: (result) => {
+      void navigate(`/scan/result/${result.id}`);
+    },
+  });
+
+  const readImage = useMutation({
+    mutationFn: async (images: ResizedImage[]) => {
+      const form = new FormData();
+      images.forEach((image, index) => {
+        form.append('images', image.blob, `strip-${String(index)}.jpg`);
+      });
+      return scanApi.uploadImage(form);
+    },
+    onMutate: () => {
+      setStage('preprocess');
+    },
+    onSuccess: (fields) => {
+      // Invariant I4: hand off to confirmation, never straight to a verdict.
+      void navigate('/scan/confirm', { state: { fields } });
+    },
+  });
+
+  const busy = verifyManual.isPending || readImage.isPending;
+
+  // Advance the displayed stage while a request is in flight. The reset lives in
+  // each mutation's onMutate, so nothing sets state synchronously in an effect.
+  useEffect(() => {
+    if (!busy) return;
+    const timers = [
+      window.setTimeout(() => {
+        setStage('ocr');
+      }, 450),
+      window.setTimeout(() => {
+        setStage('match');
+      }, 1100),
+    ];
+    return () => {
+      timers.forEach(window.clearTimeout);
+    };
+  }, [busy]);
+
+  const failed = verifyManual.isError || readImage.isError;
+
+  return (
+    <div className="mx-auto max-w-2xl px-4 py-6 sm:px-6 sm:py-8">
+      <h1 className="text-xl font-semibold text-brand-900">{t('scan.title')}</h1>
+
+      {busy ? (
+        <div className="mt-6">
+          <ProcessingPanel stage={stage} />
+        </div>
+      ) : (
+        <>
+          <div
+            role="tablist"
+            aria-label={t('scan.title')}
+            className="mt-5 flex gap-1 rounded-xl bg-slate-100 p-1"
+          >
+            {TABS.map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    setTab(item.id);
+                    setPendingPhoto(null);
+                  }}
+                  className={cn(
+                    'flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium transition',
+                    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900',
+                    active
+                      ? 'bg-white text-brand-900 shadow-sm'
+                      : 'text-slate-600 hover:text-brand-900',
+                  )}
+                >
+                  <Icon aria-hidden className="size-4" />
+                  <span className="hidden sm:inline">{t(item.labelKey)}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {failed && (
+            <p
+              role="alert"
+              className="mt-4 rounded-lg bg-verdict-recalled-bg p-3 text-sm text-danger"
+            >
+              {t('scan.error.failed')}
+            </p>
+          )}
+
+          <div className="mt-5">
+            {tab === 'camera' &&
+              (pendingPhoto ? (
+                // Retake / use-photo confirmation before anything is sent.
+                <div>
+                  <img
+                    src={pendingPhoto.previewUrl}
+                    alt=""
+                    className="w-full rounded-xl border border-slate-200"
+                  />
+                  <p className="mt-3 font-medium text-brand-900">{t('scan.confirmStep.title')}</p>
+                  <p className="mt-1 text-sm text-slate-600">{t('scan.confirmStep.body')}</p>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <Button
+                      onClick={() => {
+                        readImage.mutate([pendingPhoto]);
+                      }}
+                    >
+                      {t('scan.confirmStep.use')}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        setPendingPhoto(null);
+                      }}
+                    >
+                      {t('scan.confirmStep.retake')}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <CameraView
+                  onCaptured={setPendingPhoto}
+                  onFallback={() => {
+                    setTab('upload');
+                  }}
+                />
+              ))}
+
+            {tab === 'upload' && (
+              <UploadZone
+                onSubmit={(images) => {
+                  readImage.mutate(images);
+                }}
+              />
+            )}
+
+            {tab === 'manual' && (
+              <ManualEntry
+                busy={busy}
+                onSubmit={(batch) => {
+                  verifyManual.mutate(batch);
+                }}
+              />
+            )}
+          </div>
+
+          {/* Persistent tip strip (P5). */}
+          <Card className="mt-6 border-brand-100 bg-brand-50">
+            <h2 className="text-sm font-semibold text-brand-900">{t('scan.tip.title')}</h2>
+            <p className="mt-1 text-sm text-slate-700">{t('scan.tip.body')}</p>
+          </Card>
+        </>
+      )}
     </div>
   );
 }

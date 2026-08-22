@@ -188,5 +188,73 @@
     },
     "monitoringNote": "Every batch you check is re-checked when CDSCO publishes new alerts. You'll be told if one is ever flagged — even months from now.",
     "quickLinks": "Quick links"
+  },
+  "scan": {
+    "title": "Check a medicine batch",
+    "tabs": {
+      "camera": "Camera",
+      "upload": "Upload photo",
+      "manual": "Enter manually"
+    },
+    "tip": {
+      "title": "Getting a readable photo",
+      "body": "Lay the strip flat, fill the guide with the batch and expiry panel, and avoid direct light on the foil — glare hides print."
+    },
+    "quality": {
+      "holdSteady": "Hold steady",
+      "tooDark": "Too dark",
+      "tooBright": "Too bright",
+      "glare": "Glare detected",
+      "ready": "Ready"
+    },
+    "camera": {
+      "capture": "Capture photo",
+      "torch": "Toggle torch",
+      "framingHint": "Line up the batch number inside the guide.",
+      "readyHint": "Looks readable — capture when you're ready.",
+      "denied": "Camera permission was declined. You can upload a photo or type the batch number instead.",
+      "unavailable": "No camera was found on this device.",
+      "unsupported": "The camera needs a secure (HTTPS) connection. On this address it can't start.",
+      "error": "The camera could not be started.",
+      "useUpload": "Upload a photo instead",
+      "moreOptions": "Other ways to check"
+    },
+    "upload": {
+      "prompt": "Drag a photo here, or choose a file",
+      "formats": "JPEG, PNG, WebP or HEIC · up to 10 MB · front and back if you have both",
+      "choose": "Choose photo",
+      "remove": "Remove photo",
+      "submit": "Read this photo",
+      "errorType": "That file type isn't supported. Use JPEG, PNG, WebP or HEIC.",
+      "errorSize": "That file is larger than {{mb}} MB.",
+      "errorDecode": "That image could not be read. Try another photo."
+    },
+    "manual": {
+      "batchLabel": "Batch number",
+      "batchHint": "Printed on the strip, usually next to the manufacturing date.",
+      "batchRequired": "Enter the batch number to check.",
+      "drugLabel": "Medicine name",
+      "manufacturerLabel": "Manufacturer",
+      "optional": "optional",
+      "submit": "Check this batch",
+      "offlineNote": "You're offline. This check needs a connection — it will fail until you're back online."
+    },
+    "processing": {
+      "title": "Checking this batch",
+      "preprocess": "Preparing the image",
+      "ocr": "Reading the label",
+      "match": "Matching against the registry",
+      "note": "This usually takes a couple of seconds."
+    },
+    "confirmStep": {
+      "title": "Use this photo?",
+      "body": "You'll confirm what we read before anything is checked.",
+      "retake": "Retake",
+      "use": "Use this photo"
+    },
+    "error": {
+      "failed": "That check could not be completed.",
+      "retry": "Try again"
+    }
   }
 }
