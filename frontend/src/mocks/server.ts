@@ -22,6 +22,9 @@ import type { Role } from '../api/types';
 import {
   ALL_RECORDS,
   COVERAGE,
+  INVENTORY,
+  PHARMACY_SUMMARY,
+  RELEVANT_ALERTS,
   FACETS,
   RECENT_ALERTS,
   REGISTRY_STATS,
@@ -75,6 +78,7 @@ interface Route {
 }
 
 const unauthenticated = { status: 401, body: { detail: 'Not authenticated' } };
+const forbidden = { status: 403, body: { detail: 'Not permitted' } };
 
 /** Scans "deleted" this session. Resets on reload — it is a mock. */
 const deleted = new Set<string>();
@@ -383,6 +387,183 @@ const routes: Route[] = [
     handler: ({ params }) => {
       const scan = SCANS[params[0] ?? ''];
       return scan ? { body: scan } : { status: 404, body: { detail: 'Not found' } };
+    },
+  },
+
+  // ---- pharmacist inventory (P12–P15) ------------------------------------
+  {
+    method: 'GET',
+    pattern: /^\/pharmacy\/summary$/,
+    handler: () => {
+      const role = readSessionRole();
+      // Role is enforced server-side; the route guard is only a UX affordance.
+      if (role !== 'pharmacist' && role !== 'admin') return forbidden;
+      return { body: PHARMACY_SUMMARY };
+    },
+  },
+  {
+    method: 'GET',
+    pattern: /^\/pharmacy\/relevant-alerts$/,
+    handler: ({ query }) => {
+      const role = readSessionRole();
+      if (role !== 'pharmacist' && role !== 'admin') return forbidden;
+      return { body: RELEVANT_ALERTS.slice(0, Number(query.get('limit') ?? 5)) };
+    },
+  },
+  {
+    method: 'GET',
+    pattern: /^\/inventory$/,
+    handler: ({ query }) => {
+      const role = readSessionRole();
+      if (role !== 'pharmacist' && role !== 'admin') return forbidden;
+
+      const status = query.get('status') ?? '';
+      const q = (query.get('q') ?? '').trim().toLowerCase();
+      const rows = INVENTORY.filter((item) => {
+        if (status && item.status !== status) return false;
+        if (
+          q &&
+          !`${item.drugName} ${item.batchNumber} ${item.manufacturer}`.toLowerCase().includes(q)
+        )
+          return false;
+        return true;
+      });
+
+      const page = Math.max(1, Number(query.get('page') ?? 1));
+      const limit = Math.min(100, Math.max(1, Number(query.get('limit') ?? 20)));
+      const start = (page - 1) * limit;
+      return {
+        body: { results: rows.slice(start, start + limit), total: rows.length, page, limit },
+      };
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/inventory\/check$/,
+    handler: ({ body }) => {
+      const role = readSessionRole();
+      if (role !== 'pharmacist' && role !== 'admin') return forbidden;
+      const ids = Array.isArray(body.ids) ? (body.ids as string[]) : [];
+      const updated = INVENTORY.filter((item) => ids.includes(item.id));
+      for (const item of updated) {
+        // A check either matches a published alert or it does not. It never
+        // produces a "safe" state (Invariant I2).
+        const match = ALL_RECORDS.find((row) => row.batchNumber === item.batchNumber);
+        item.status = match ? 'flagged' : 'no_alert_on_record';
+        item.batchId = match?.id ?? null;
+        item.nsqReason = match?.nsqReason ?? null;
+        item.lastCheckedAt = new Date().toISOString();
+      }
+      return { body: updated };
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/inventory\/bulk-check$/,
+    handler: ({ body }) => {
+      const role = readSessionRole();
+      if (role !== 'pharmacist' && role !== 'admin') return forbidden;
+      const rows = Array.isArray(body.rows) ? (body.rows as Record<string, unknown>[]) : [];
+      return {
+        body: rows.map((row) => {
+          const batchNumber = String(row.batchNumber ?? '')
+            .trim()
+            .toUpperCase();
+          const match = ALL_RECORDS.find((record) => record.batchNumber === batchNumber);
+          return {
+            rowNumber: row.rowNumber,
+            batchNumber,
+            drugName: row.drugName ?? match?.drugName ?? null,
+            manufacturer: row.manufacturer ?? match?.manufacturer ?? null,
+            quantity: row.quantity ?? null,
+            verdict: match
+              ? 'recalled'
+              : /^[A-Z0-9-]{4,}$/.test(batchNumber)
+                ? 'no_alert_on_record'
+                : 'not_in_registry',
+            batchId: match?.id ?? null,
+            nsqReason: match?.nsqReason ?? null,
+          };
+        }),
+      };
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/inventory\/bulk$/,
+    handler: ({ body }) => {
+      const role = readSessionRole();
+      if (role !== 'pharmacist' && role !== 'admin') return forbidden;
+      const rows = Array.isArray(body.rows) ? (body.rows as Record<string, unknown>[]) : [];
+      let imported = 0;
+      for (const row of rows) {
+        const batchNumber = String(row.batchNumber ?? '');
+        if (INVENTORY.some((item) => item.batchNumber === batchNumber)) continue;
+        INVENTORY.push({
+          id: `inv-${String(INVENTORY.length + 1)}`,
+          drugName: String(row.drugName ?? batchNumber),
+          batchNumber,
+          manufacturer: String(row.manufacturer ?? '—'),
+          quantity: Number(row.quantity ?? 0),
+          expiryDate: null,
+          status: row.verdict === 'recalled' ? 'flagged' : 'no_alert_on_record',
+          lastCheckedAt: new Date().toISOString(),
+          batchId: (row.batchId as string | null) ?? null,
+          nsqReason: (row.nsqReason as string | null) ?? null,
+          action: 'none',
+        });
+        imported += 1;
+      }
+      return { status: 201, body: { imported } };
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/inventory$/,
+    handler: ({ body }) => {
+      const role = readSessionRole();
+      if (role !== 'pharmacist' && role !== 'admin') return forbidden;
+      const item = {
+        id: `inv-${String(INVENTORY.length + 1)}`,
+        drugName: String(body.drugName ?? ''),
+        batchNumber: String(body.batchNumber ?? ''),
+        manufacturer: String(body.manufacturer ?? ''),
+        quantity: Number(body.quantity ?? 0),
+        expiryDate: (body.expiryDate as string | null) ?? null,
+        status: 'unverified' as const,
+        lastCheckedAt: null,
+        batchId: null,
+        nsqReason: null,
+        action: 'none' as const,
+      };
+      INVENTORY.push(item);
+      return { status: 201, body: item };
+    },
+  },
+  {
+    method: 'DELETE',
+    pattern: /^\/inventory\/([^/]+)$/,
+    handler: ({ params }) => {
+      const role = readSessionRole();
+      if (role !== 'pharmacist' && role !== 'admin') return forbidden;
+      const index = INVENTORY.findIndex((item) => item.id === params[0]);
+      if (index >= 0) INVENTORY.splice(index, 1);
+      return { status: 204 };
+    },
+  },
+  {
+    method: 'PATCH',
+    pattern: /^\/inventory\/([^/]+)$/,
+    handler: ({ params, body }) => {
+      const role = readSessionRole();
+      if (role !== 'pharmacist' && role !== 'admin') return forbidden;
+      const item = INVENTORY.find((row) => row.id === params[0]);
+      if (!item) return { status: 404, body: { detail: 'Not found' } };
+      if (typeof body.action === 'string') item.action = body.action as typeof item.action;
+      if (typeof body.quantity === 'number') item.quantity = body.quantity;
+      if (typeof body.drugName === 'string') item.drugName = body.drugName;
+      if (typeof body.manufacturer === 'string') item.manufacturer = body.manufacturer;
+      return { body: item };
     },
   },
 

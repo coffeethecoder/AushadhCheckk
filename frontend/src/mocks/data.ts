@@ -24,6 +24,7 @@ import type {
   VerificationResult,
 } from '../api/types';
 import type { UserAlert } from '../api/alerts';
+import type { InventoryItem, PharmacySummary } from '../api/types';
 import type { ScanSummary } from '../api/scan';
 
 const REGISTRY_UPDATED = '2026-08-12T00:00:00Z';
@@ -513,3 +514,132 @@ export function mockUser(role: Role): User {
     ...userOverrides[role],
   };
 }
+
+/* ---------------------------------------------------------------------------
+   Pharmacist inventory (P12–P15)
+   --------------------------------------------------------------------------- */
+
+/**
+ * Stock for the demo pharmacy. Three of these are flagged, which is what makes
+ * the dashboard worth opening — the rest exercise the unverified and
+ * no-alert branches.
+ */
+export const INVENTORY: InventoryItem[] = [
+  {
+    id: 'inv-1',
+    drugName: 'Amoxicillin 500mg',
+    batchNumber: 'AMX5678',
+    manufacturer: 'Medcure Pharma Ltd',
+    quantity: 240,
+    expiryDate: '2027-01-31',
+    status: 'flagged',
+    lastCheckedAt: '2026-08-12T08:00:00Z',
+    batchId: 'b-1',
+    nsqReason: 'Failed dissolution test',
+    action: 'none',
+  },
+  {
+    id: 'inv-2',
+    drugName: 'Ibuprofen 400mg',
+    batchNumber: 'IBU8876',
+    manufacturer: 'Medcure Pharma Ltd',
+    quantity: 80,
+    expiryDate: '2026-09-15',
+    status: 'flagged',
+    lastCheckedAt: '2026-08-12T08:00:00Z',
+    batchId: 'b-5',
+    nsqReason: 'Failed disintegration test',
+    action: 'quarantined',
+  },
+  {
+    id: 'inv-3',
+    drugName: 'Pantoprazole 40mg',
+    batchNumber: 'PNT2210',
+    manufacturer: 'Sun Pharmaceutical Industries Ltd',
+    quantity: 150,
+    expiryDate: '2027-06-30',
+    status: 'flagged',
+    lastCheckedAt: '2026-08-12T08:00:00Z',
+    batchId: 'b-2',
+    nsqReason: 'Assay out of specification',
+    action: 'returned',
+  },
+  {
+    id: 'inv-4',
+    drugName: 'Paracetamol 500mg IP',
+    batchNumber: 'PCT1190',
+    manufacturer: 'Sun Pharmaceutical Industries Ltd',
+    quantity: 500,
+    expiryDate: '2028-03-31',
+    status: 'no_alert_on_record',
+    lastCheckedAt: '2026-08-12T08:00:00Z',
+    batchId: null,
+    nsqReason: null,
+    action: 'none',
+  },
+  {
+    id: 'inv-5',
+    drugName: 'Cetirizine 10mg',
+    batchNumber: 'CTZ7712',
+    manufacturer: 'Aarogya Labs Ltd',
+    quantity: 300,
+    expiryDate: '2027-11-30',
+    status: 'no_alert_on_record',
+    lastCheckedAt: '2026-08-12T08:00:00Z',
+    batchId: null,
+    nsqReason: null,
+    action: 'none',
+  },
+  {
+    id: 'inv-6',
+    drugName: 'Azithromycin 500mg',
+    batchNumber: 'AZT9931',
+    manufacturer: 'Sun Pharmaceutical Industries Ltd',
+    quantity: 120,
+    expiryDate: '2027-04-30',
+    status: 'unverified',
+    lastCheckedAt: null,
+    batchId: null,
+    nsqReason: null,
+    action: 'none',
+  },
+  {
+    id: 'inv-7',
+    drugName: 'Metformin 500mg',
+    batchNumber: 'MET2204',
+    manufacturer: 'Zenith Pharma Pvt Ltd',
+    quantity: 400,
+    expiryDate: '2028-01-31',
+    status: 'unverified',
+    lastCheckedAt: null,
+    batchId: null,
+    nsqReason: null,
+    action: 'none',
+  },
+  {
+    id: 'inv-8',
+    drugName: 'Vitamin D3 60000 IU',
+    batchNumber: 'VD3-4410',
+    manufacturer: 'Himalaya Wellness Company',
+    quantity: 60,
+    expiryDate: '2027-08-31',
+    status: 'no_alert_on_record',
+    lastCheckedAt: '2026-08-12T08:00:00Z',
+    batchId: null,
+    nsqReason: null,
+    action: 'none',
+  },
+];
+
+export const PHARMACY_SUMMARY: PharmacySummary = {
+  totalItems: INVENTORY.reduce((sum, item) => sum + item.quantity, 0),
+  flagged: INVENTORY.filter((item) => item.status === 'flagged').length,
+  unverified: INVENTORY.filter((item) => item.status === 'unverified').length,
+  lastFullCheckAt: '2026-08-12T08:00:00Z',
+  registryUpdatedAt: REGISTRY_UPDATED,
+};
+
+/** Manufacturers this pharmacy actually stocks — used to filter the alert feed. */
+const STOCKED = new Set(INVENTORY.map((item) => item.manufacturer));
+
+export const RELEVANT_ALERTS = ALL_RECORDS.filter((record) => STOCKED.has(record.manufacturer));

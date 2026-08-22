@@ -75,6 +75,63 @@ export interface RegistryStats {
   registryUpdatedAt: string;
 }
 
+/**
+ * Inventory status. Mirrors the verdict vocabulary deliberately — there is no
+ * "safe" status here either (Invariant I2). `unverified` means we have not
+ * checked this item yet, which is different from having found nothing.
+ */
+export type InventoryStatus = 'flagged' | 'no_alert_on_record' | 'unverified';
+
+/** What a pharmacist has done about a flagged item (P15). */
+export type InventoryAction = 'none' | 'quarantined' | 'returned' | 'disposed';
+
+export interface InventoryItem {
+  id: string;
+  drugName: string;
+  batchNumber: string;
+  manufacturer: string;
+  quantity: number;
+  expiryDate: string | null;
+  status: InventoryStatus;
+  lastCheckedAt: string | null;
+  /** Set only when flagged — links to the registry record behind the flag. */
+  batchId: string | null;
+  nsqReason: string | null;
+  action: InventoryAction;
+}
+
+/** One parsed row from an uploaded CSV, before it is checked (P14). */
+export interface BulkRow {
+  rowNumber: number;
+  batchNumber: string;
+  drugName: string | null;
+  manufacturer: string | null;
+  quantity: number | null;
+  /** Set when the row cannot be used. Checked rows never carry one. */
+  error: string | null;
+}
+
+/** Outcome for one row after the registry lookup (P14). */
+export interface BulkCheckResult {
+  rowNumber: number;
+  batchNumber: string;
+  drugName: string | null;
+  manufacturer: string | null;
+  quantity: number | null;
+  verdict: Verdict;
+  batchId: string | null;
+  nsqReason: string | null;
+}
+
+/** Top-line counts for the pharmacist dashboard (P12). */
+export interface PharmacySummary {
+  totalItems: number;
+  flagged: number;
+  unverified: number;
+  lastFullCheckAt: string | null;
+  registryUpdatedAt: string;
+}
+
 /** Distinct filter values for registry search (P11). */
 export interface RegistryFacets {
   manufacturers: string[];

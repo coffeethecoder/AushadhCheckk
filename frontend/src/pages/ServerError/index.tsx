@@ -1,11 +1,40 @@
-// P22 — /error
-// Placeholder. See docs/AushadhCheck_Work_Breakdown.md §8 for the full spec.
+// P22 — 500  ·  /error
+//
+// Generic by design. A user-facing error page never carries a stack trace, an
+// exception message, or a version number (CLAUDE.md §3.11) — those go to logs.
+import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { ServerCrash } from 'lucide-react';
+import { Button } from '../../components/ui/Button';
+import { StatusPage } from '../../components/ui/StatusPage';
+
 export default function ServerError() {
+  const { t } = useTranslation();
+
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">P22</p>
-      <h1 className="mt-1 text-xl font-semibold text-brand-900">ServerError</h1>
-      <p className="mt-2 text-sm text-slate-600">Not implemented yet.</p>
-    </div>
+    <StatusPage
+      icon={ServerCrash}
+      tone="error"
+      code={t('serverError.code')}
+      title={t('serverError.title')}
+      body={t('serverError.body')}
+      actions={
+        <>
+          <Button
+            onClick={() => {
+              window.location.reload();
+            }}
+          >
+            {t('serverError.retry')}
+          </Button>
+          <Link to="/">
+            <Button variant="secondary">{t('serverError.home')}</Button>
+          </Link>
+          <Link to="/report?kind=app_problem">
+            <Button variant="ghost">{t('serverError.report')}</Button>
+          </Link>
+        </>
+      }
+    />
   );
 }

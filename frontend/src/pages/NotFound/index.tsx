@@ -1,11 +1,32 @@
-// P22 — *
-// Placeholder. See docs/AushadhCheck_Work_Breakdown.md §8 for the full spec.
+// P22 — 404  ·  catch-all route
+import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { FileQuestion } from 'lucide-react';
+import { Button } from '../../components/ui/Button';
+import { StatusPage } from '../../components/ui/StatusPage';
+
 export default function NotFound() {
+  const { t } = useTranslation();
+
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">P22</p>
-      <h1 className="mt-1 text-xl font-semibold text-brand-900">NotFound</h1>
-      <p className="mt-2 text-sm text-slate-600">Not implemented yet.</p>
-    </div>
+    <StatusPage
+      icon={FileQuestion}
+      code={t('notFound.code')}
+      title={t('notFound.title')}
+      body={t('notFound.body')}
+      actions={
+        <>
+          <Link to="/">
+            <Button>{t('notFound.home')}</Button>
+          </Link>
+          <Link to="/scan">
+            <Button variant="secondary">{t('notFound.scan')}</Button>
+          </Link>
+          <Link to="/registry">
+            <Button variant="ghost">{t('notFound.registry')}</Button>
+          </Link>
+        </>
+      }
+    />
   );
 }

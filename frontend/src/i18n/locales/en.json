@@ -306,7 +306,7 @@
       "newest": "Newest first",
       "oldest": "Oldest first"
     },
-    "resultsFor": "{{count}} records matching \\u201c{{query}}\\u201d",
+    "resultsFor": "{{count}} records matching “{{query}}”",
     "resultsAll": "{{count}} records in the registry",
     "empty": {
       "title": "No published alerts match this search",
@@ -580,5 +580,202 @@
     "invalidTitle": "This link is no longer valid",
     "invalidBody": "Reset links work once and expire after 15 minutes. Request a new one.",
     "requestNew": "Request a new link"
+  },
+  "notFound": {
+    "code": "404",
+    "title": "This page doesn't exist",
+    "body": "The link may be wrong, or the page may have moved.",
+    "home": "Go to home",
+    "scan": "Check a medicine",
+    "registry": "Search the registry"
+  },
+  "serverError": {
+    "code": "500",
+    "title": "Something went wrong at our end",
+    "body": "This is our problem, not yours. Nothing you did caused it, and no data was lost.",
+    "retry": "Try again",
+    "home": "Go to home",
+    "report": "Tell us what happened"
+  },
+  "offline": {
+    "title": "You're offline",
+    "body": "We can't reach the registry without a connection, so a batch can't be checked right now.",
+    "manualNote": "Typing a batch number by hand will work offline once the local registry cache is built. That isn't ready yet.",
+    "retry": "Try again",
+    "restored": "You're back online.",
+    "continue": "Continue",
+    "restoredBody": "Your connection is back. You can carry on checking a batch."
+  },
+  "maintenance": {
+    "title": "Down for maintenance",
+    "body": "We're updating the registry. This is usually short — please try again in a few minutes.",
+    "retry": "Try again",
+    "note": "Published CDSCO alerts are unaffected. You can always read them at the source.",
+    "cdsco": "Open CDSCO drug alerts"
+  },
+  "cameraUnsupported": {
+    "title": "The camera can't be used here",
+    "reasonInsecure": "The camera needs a secure (HTTPS) connection. This page is being served over plain HTTP, so the browser blocks it.",
+    "reasonUnsupported": "This browser doesn't support camera capture.",
+    "reasonDenied": "Camera permission was declined, or no camera was found.",
+    "stillWorks": "You can still check a batch",
+    "uploadTitle": "Upload a photo",
+    "uploadBody": "Take a photo with any camera app and upload it. We read the batch number from the image.",
+    "uploadCta": "Upload a photo",
+    "manualTitle": "Type the batch number",
+    "manualBody": "The batch number is printed on the strip, usually beside the manufacturing date. This is the fastest route and needs no camera at all.",
+    "manualCta": "Enter it manually",
+    "fixTitle": "If you're testing on a phone",
+    "fixBody": "Open the app over HTTPS rather than an IP address. Browsers only allow camera access on a secure origin — localhost counts, a plain-HTTP LAN address does not."
+  },
+  "pharmacy": {
+    "title": "Pharmacy dashboard",
+    "greeting": "{{name}}",
+    "stats": {
+      "items": "items in stock",
+      "flagged": "flagged batches",
+      "unverified": "not yet checked",
+      "lastCheck": "Last full check",
+      "never": "Never"
+    },
+    "flagged": {
+      "title": "Flagged stock",
+      "lead": "These batches have a published CDSCO alert. Check them before dispensing.",
+      "empty": "No flagged batches in your current stock.",
+      "emptyNote": "That is not a clean bill of health — most batches in circulation have never been tested. It means nothing you stock matches a published alert.",
+      "viewAll": "View all flagged stock",
+      "quantity": "{{count}} units",
+      "action": {
+        "none": "No action recorded",
+        "quarantined": "Quarantined",
+        "returned": "Returned",
+        "disposed": "Disposed"
+      }
+    },
+    "unverified": {
+      "title": "Not yet checked",
+      "lead": "These items have never been checked against the registry.",
+      "cta": "Check them now",
+      "empty": "Everything in stock has been checked."
+    },
+    "actions": {
+      "title": "Quick actions",
+      "scan": "Scan a medicine",
+      "bulk": "Bulk check",
+      "inventory": "Manage inventory"
+    },
+    "relevant": {
+      "title": "New alerts for manufacturers you stock",
+      "lead": "Published alerts affecting companies whose products are on your shelves.",
+      "empty": "No recent alerts for manufacturers you stock."
+    },
+    "registry": "Registry updated {{date}}",
+    "error": "Could not load the dashboard."
+  },
+  "inventory": {
+    "title": "Inventory",
+    "lead": "Everything on your shelves, and when each batch was last checked against the registry.",
+    "search": "Search by medicine, batch or manufacturer",
+    "filters": {
+      "all": "All",
+      "flagged": "Flagged",
+      "no_alert_on_record": "No alert on record",
+      "unverified": "Not yet checked"
+    },
+    "columns": {
+      "medicine": "Medicine",
+      "batch": "Batch",
+      "manufacturer": "Manufacturer",
+      "quantity": "Qty",
+      "expiry": "Expiry",
+      "status": "Status",
+      "lastChecked": "Last checked"
+    },
+    "never": "Never",
+    "add": {
+      "title": "Add an item",
+      "open": "Add item",
+      "medicine": "Medicine",
+      "batch": "Batch number",
+      "manufacturer": "Manufacturer",
+      "quantity": "Quantity",
+      "expiry": "Expiry",
+      "submit": "Add",
+      "cancel": "Cancel",
+      "required": "Medicine, batch and manufacturer are required."
+    },
+    "selected": "{{count}} selected",
+    "check": "Check selected",
+    "checking": "Checking…",
+    "delete": "Delete selected",
+    "deleteConfirm": "Remove {{count}} item(s) from your inventory?",
+    "export": "Export CSV",
+    "empty": {
+      "title": "Nothing in your inventory yet",
+      "body": "Add items one at a time, or upload a stock list.",
+      "add": "Add an item",
+      "bulk": "Upload a stock list"
+    },
+    "emptyFiltered": "No items match this filter.",
+    "error": "Could not load your inventory."
+  },
+  "bulk": {
+    "title": "Bulk check",
+    "lead": "Upload your stock list and check every batch against the registry in one go.",
+    "template": "Download CSV template",
+    "drop": "Drag a CSV here, or choose a file",
+    "choose": "Choose CSV",
+    "mapping": {
+      "title": "Match your columns",
+      "lead": "We matched what we could. Set anything we missed.",
+      "none": "— not used —",
+      "batchRequired": "A batch number column is required."
+    },
+    "preview": {
+      "title": "Preview",
+      "rows": "{{valid}} of {{total}} rows can be checked",
+      "errors": "{{count}} rows have problems and will be skipped",
+      "row": "Row"
+    },
+    "run": "Check {{count}} batches",
+    "running": "Checking…",
+    "results": {
+      "title": "Results",
+      "flagged": "With a published alert",
+      "clear": "No alert on record",
+      "unmatched": "Could not be matched",
+      "note": "“No alert on record” is not a clean bill of health — it means no CDSCO alert matches that batch.",
+      "export": "Export results",
+      "import": "Add these to my inventory",
+      "importing": "Adding…",
+      "imported": "{{count}} items added to your inventory."
+    },
+    "errors": {
+      "noBatch": "No batch number in this row.",
+      "badQuantity": "Quantity is not a number."
+    },
+    "startOver": "Upload a different file"
+  },
+  "flaggedPage": {
+    "title": "Flagged stock",
+    "lead": "Every batch on your shelves with a published CDSCO alert. Print or export this for your records.",
+    "empty": "No flagged batches in your current stock.",
+    "emptyNote": "That is not a clean bill of health — most batches in circulation have never been tested.",
+    "print": "Print",
+    "export": "Export for records",
+    "reason": "Finding",
+    "quantity": "Quantity",
+    "flaggedOn": "Flagged",
+    "source": "Source document",
+    "actionLabel": "Action taken",
+    "actions": {
+      "none": "No action recorded",
+      "quarantined": "Quarantined",
+      "returned": "Returned to supplier",
+      "disposed": "Disposed"
+    },
+    "saving": "Saving…",
+    "printedOn": "Printed {{date}} · AushadhCheck",
+    "printNote": "Findings below are published CDSCO Not-of-Standard-Quality alerts. Each entry cites the source document and page."
   }
 }
