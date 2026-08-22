@@ -28,6 +28,14 @@ export function Footer() {
           <Link to="/about" className="text-info underline underline-offset-2 hover:no-underline">
             {t('footer.methodology')}
           </Link>
+          {/* Global fallback: on every page, so nobody is ever stuck with
+              nowhere to report a bad record. */}
+          <Link
+            to="/report?kind=app_problem"
+            className="text-info underline underline-offset-2 hover:no-underline"
+          >
+            {t('report.entry.footer')}
+          </Link>
           <span className="text-xs text-slate-500">{t('footer.team')}</span>
         </div>
       </div>

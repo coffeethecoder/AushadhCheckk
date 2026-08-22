@@ -85,6 +85,17 @@ function StateA({ result }: { result: VerificationResult }) {
           <li>{t('result.stateA.guidanceAsk')}</li>
           <li>{t('result.stateA.guidanceReturn')}</li>
         </ul>
+
+        {/* Wording is deliberate: a problem with OUR record, not a filing with a
+            regulator. The report page links out to PvPI for that. */}
+        <Link
+          to={`/report?kind=registry_data_error&batch=${encodeURIComponent(result.batchNumber)}&scan=${encodeURIComponent(result.id)}`}
+          className="mt-4 inline-block"
+        >
+          <Button variant="secondary" size="sm">
+            {t('report.entry.stateA')}
+          </Button>
+        </Link>
       </Card>
     </>
   );
@@ -179,6 +190,13 @@ function StateC({ result }: { result: VerificationResult }) {
             <Button variant="ghost">{t('result.stateC.search')}</Button>
           </Link>
         </div>
+
+        <Link
+          to={`/report?kind=registry_data_error&batch=${encodeURIComponent(result.batchNumber)}&scan=${encodeURIComponent(result.id)}`}
+          className="mt-4 inline-block text-sm text-info underline underline-offset-2 hover:no-underline"
+        >
+          {t('report.entry.stateC')}
+        </Link>
       </Card>
 
       <LimitsPanel />

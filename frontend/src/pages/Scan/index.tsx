@@ -186,6 +186,7 @@ export default function Scan() {
   const [tab, setTab] = useState<Tab>('camera');
   const [pendingPhoto, setPendingPhoto] = useState<ResizedImage | null>(null);
   const [stage, setStage] = useState<Stage>('preprocess');
+  const submittedBlob = useRef<Blob | null>(null);
 
   // Release the preview URL when the pending photo is replaced or cleared.
   useEffect(() => {
@@ -206,6 +207,8 @@ export default function Scan() {
 
   const readImage = useMutation({
     mutationFn: async (images: ResizedImage[]) => {
+      // Remember the first image so P6 can show what was read from.
+      submittedBlob.current = images[0]?.blob ?? null;
       const form = new FormData();
       images.forEach((image, index) => {
         form.append('images', image.blob, `strip-${String(index)}.jpg`);
@@ -217,7 +220,11 @@ export default function Scan() {
     },
     onSuccess: (fields) => {
       // Invariant I4: hand off to confirmation, never straight to a verdict.
-      void navigate('/scan/confirm', { state: { fields } });
+      // The Blob travels through history state; P6 makes its own object URL, so
+      // there is no lifetime coupling to this page's preview.
+      void navigate('/scan/confirm', {
+        state: { fields, imageBlob: submittedBlob.current },
+      });
     },
   });
 
