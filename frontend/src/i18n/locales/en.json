@@ -320,5 +320,40 @@
       "page": "Page {{page}} of {{pages}}"
     },
     "note": "Every record links to the CDSCO document it came from."
+  },
+  "report": {
+    "title": "Report a problem",
+    "lead": "Tell us what looks wrong. This goes to the AushadhCheck team — it is not a submission to a regulator.",
+    "kindLabel": "What kind of problem?",
+    "kinds": {
+      "suspected_quality_issue": "A medicine looks wrong",
+      "registry_data_error": "A record here is incorrect",
+      "app_problem": "Something in the app is broken"
+    },
+    "contextLabel": "Batch number",
+    "contextHint": "Optional. Filled in automatically if you came from a result.",
+    "descriptionLabel": "What happened?",
+    "descriptionHint": "Include what you saw and where. Please don't include personal health details.",
+    "descriptionRequired": "Please describe the problem in a sentence or two.",
+    "emailLabel": "Your email",
+    "emailHint": "Optional. Only used if we need to ask you something.",
+    "submit": "Send report",
+    "submitting": "Sending…",
+    "error": "That report could not be sent. Please try again.",
+    "success": {
+      "title": "Report received",
+      "body": "Thank you. Your reference is {{reference}}.",
+      "back": "Back to home"
+    },
+    "regulator": {
+      "title": "Reporting to the regulator",
+      "body": "We cannot file a report with CDSCO on your behalf. To officially report a suspected adverse reaction or quality problem, use the Pharmacovigilance Programme of India.",
+      "link": "Open the PvPI reporting page"
+    },
+    "entry": {
+      "footer": "Report a problem",
+      "stateA": "Report a problem with this record",
+      "stateC": "Tell us this batch is missing"
+    }
   }
 }

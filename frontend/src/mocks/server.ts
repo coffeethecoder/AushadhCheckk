@@ -258,6 +258,19 @@ const routes: Route[] = [
     },
   },
 
+  // ---- problem reports ----------------------------------------------------
+  {
+    method: 'POST',
+    pattern: /^\/reports$/,
+    handler: ({ body }) => {
+      const description = typeof body.description === 'string' ? body.description.trim() : '';
+      if (description.length < 10) {
+        return { status: 422, body: { detail: 'Please describe the problem.' } };
+      }
+      return { status: 201, body: { id: 'rep-1', reference: 'AC-2608-4417' } };
+    },
+  },
+
   // ---- alerts (backward channel) -----------------------------------------
   {
     method: 'GET',

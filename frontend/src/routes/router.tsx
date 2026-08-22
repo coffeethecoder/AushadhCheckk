@@ -15,6 +15,7 @@ import BatchDetail from '../pages/BatchDetail';
 import RegistrySearch from '../pages/RegistrySearch';
 import Settings from '../pages/Settings';
 import About from '../pages/About';
+import Report from '../pages/Report';
 import NotFound from '../pages/NotFound';
 import ServerError from '../pages/ServerError';
 import Offline from '../pages/Offline';
@@ -50,6 +51,8 @@ export function AppRoutes() {
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password/:token" element={<ResetPassword />} />
       <Route path="/about" element={<About />} />
+      {/* Open to guests — anyone spotting a bad record should be able to say so. */}
+      <Route path="/report" element={<Report />} />
 
       {/* Scan flow — guest access is intentional */}
       <Route path="/scan" element={<Scan />} />
