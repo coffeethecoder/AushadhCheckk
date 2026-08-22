@@ -83,4 +83,6 @@ class CDSCOAlert(Base):
     )
 
     def __repr__(self) -> str:
-        return f"<CDSCOAlert(id={self.id}, drug='{self.drug_name_reported}', date={self.alert_date})>"
+        return (
+            f"<CDSCOAlert(id={self.id}, drug='{self.drug_name_reported}', date={self.alert_date})>"
+        )

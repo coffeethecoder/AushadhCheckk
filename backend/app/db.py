@@ -51,4 +51,3 @@ async def check_db_connection() -> bool:
         return True
     except Exception:
         return False
-

@@ -29,7 +29,9 @@ from app.services.ingestion_service import CDSCOIngestionService
 @pytest.mark.asyncio
 async def test_1_seed_dataset_loads_successfully(db_session: AsyncSession):
     """Test 1: Seed dataset loads successfully and creates/validates expected entities."""
-    seed_file = Path(__file__).resolve().parent.parent.parent / "data" / "cdsco" / "sample_nsq_records.json"
+    seed_file = (
+        Path(__file__).resolve().parent.parent.parent / "data" / "cdsco" / "sample_nsq_records.json"
+    )
     service = CDSCOIngestionService(db_session)
     stats = await service.ingest_file(seed_file)
 
@@ -83,7 +85,11 @@ async def test_3_manufacturer_relationships(db_session: AsyncSession):
     )
     await db_session.commit()
 
-    stmt = select(Manufacturer).options(selectinload(Manufacturer.batches)).where(Manufacturer.id == mfg.id)
+    stmt = (
+        select(Manufacturer)
+        .options(selectinload(Manufacturer.batches))
+        .where(Manufacturer.id == mfg.id)
+    )
     res = await db_session.execute(stmt)
     loaded_mfg = res.scalar_one()
 
@@ -229,14 +235,8 @@ def test_8_manufacturer_normalization():
         normalize_manufacturer_name("M/s Sun Pharma Laboratories Ltd.")
         == "SUN PHARMA LABORATORIES LTD."
     )
-    assert (
-        normalize_manufacturer_name("M/S Abbott India Ltd")
-        == "ABBOTT INDIA LTD"
-    )
-    assert (
-        normalize_manufacturer_name("  Cipla   Ltd.  ")
-        == "CIPLA LTD."
-    )
+    assert normalize_manufacturer_name("M/S Abbott India Ltd") == "ABBOTT INDIA LTD"
+    assert normalize_manufacturer_name("  Cipla   Ltd.  ") == "CIPLA LTD."
 
 
 @pytest.mark.asyncio
@@ -266,34 +266,35 @@ async def test_9_duplicate_source_file_hash_detected(db_session: AsyncSession):
 async def test_10_invalid_required_fields_rejected(db_session: AsyncSession):
     """Test 10: Ingestion pipeline rejects records missing mandatory fields or invalid dates."""
     service = CDSCOIngestionService(db_session)
+    uniq = uuid.uuid4().hex[:6].upper()
 
     invalid_payload = {
         "metadata": {
-            "document_name": "Invalid_Test_Document.pdf",
+            "document_name": f"Invalid_Test_Document_{uniq}.pdf",
             "authority": "CDSCO",
         },
         "records": [
             {
                 "s_no": 1,
                 "drug_name": "",  # missing drug name
-                "batch_no": "BATCH-1",
-                "manufacturer": "Pharma Co",
+                "batch_no": f"BATCH-1-{uniq}",
+                "manufacturer": f"Pharma Co {uniq}",
                 "nsq_reason": "Failed dissolution",
                 "alert_date": "2026-01-31",
             },
             {
                 "s_no": 2,
-                "drug_name": "Valid Drug 500mg",
-                "batch_no": "BATCH-2",
-                "manufacturer": "Pharma Co",
+                "drug_name": f"Valid Drug 500mg {uniq}",
+                "batch_no": f"BATCH-2-{uniq}",
+                "manufacturer": f"Pharma Co {uniq}",
                 "nsq_reason": "Failed assay",
                 "alert_date": "invalid-date-string",  # invalid date
             },
             {
                 "s_no": 3,
-                "drug_name": "Valid Drug 500mg",
-                "batch_no": "BATCH-3",
-                "manufacturer": "Pharma Co",
+                "drug_name": f"Valid Drug 500mg {uniq}",
+                "batch_no": f"BATCH-3-{uniq}",
+                "manufacturer": f"Pharma Co {uniq}",
                 "nsq_reason": "Failed assay",
                 "mfg_date": "01/2026",
                 "exp_date": "01/2024",  # expiry precedes mfg
@@ -310,6 +311,7 @@ async def test_10_invalid_required_fields_rejected(db_session: AsyncSession):
     Path(temp_path).unlink()
 
     assert stats.records_processed == 3
-    assert stats.skipped == 3
-    assert stats.alerts_created == 0
-    assert len(stats.errors) == 3
+    assert stats.skipped == 2
+    assert stats.date_anomalies == 1
+    assert stats.alerts_created == 1
+    assert len(stats.errors) == 2

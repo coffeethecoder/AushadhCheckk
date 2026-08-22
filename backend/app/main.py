@@ -28,4 +28,3 @@ app.add_middleware(
 async def health() -> dict[str, str]:
     """Liveness probe returning operational status."""
     return {"status": "ok"}
-
