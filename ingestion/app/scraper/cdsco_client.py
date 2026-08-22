@@ -1,30 +1,11 @@
-"""
-AushadhCheck — scrape CDSCO NSQ data and hand it off as simple lists.
+"""AushadhCheck — Scrape CDSCO NSQ data and produce structured Python dictionaries."""
 
-You do NOT need to touch the database.
-All this script does:
-  1. Fetches every NSQ alert from cdscoonline.gov.in
-  2. Builds one list per column   e.g. brand_name -> [all brand names],
-                                        batch_number -> [all batch numbers]
-  3. Saves everything to nsq_data.json and nsq_data.csv
-
-The lists all stay in the same order, so item #5 in every list is about the
-same medicine. That's all that needs to be loaded into the tables.
-
-BEFORE RUNNING FOR REAL: run probe_cdsco.py first (already have it) and
-check sample_response.json to confirm COLUMN_MAP below is right. Guessing
-column order = wrong medicine name attached to wrong batch number, silently.
-
-Setup:
-    pip install requests
-    python collect_data.py
-"""
-
-import re
 import csv
-import json
-import time
 import datetime as dt
+import json
+import re
+import time
+from typing import Any
 
 import requests
 
@@ -33,75 +14,98 @@ import requests
 BASE = "https://cdscoonline.gov.in/CDSCO"
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                  "(KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+    "(KHTML, like Gecko) Chrome/124.0 Safari/537.36",
     "Referer": f"{BASE}/NSQ",
     "X-Requested-With": "XMLHttpRequest",
 }
-MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
-          "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+MONTHS = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+]
 
-# Confirmed from probe_cdsco.py -- rows come back as dicts, so this just
-# maps OUR field name -> THEIR key name. Real keys, verified from
-# sample_response.json (not a guess anymore).
+# Confirmed field mappings
 COLUMN_MAP = {
-    "drug_name":       "str_product_name",
-    "batch_number":    "str_batch_no",
-    "manufacturer":    "str_manufactured_by",
-    "mfg_date":        "dt_manufacturing_date",
-    "exp_date":        "dt_expiry_date",
-    "nsq_result":      "str_nsq_result",
-    "reporting_lab":   "str_reporting_source",
-    "reported_by":     "str_reported_by_lab_or_state",
+    "drug_name": "str_product_name",
+    "batch_number": "str_batch_no",
+    "manufacturer": "str_manufactured_by",
+    "mfg_date": "dt_manufacturing_date",
+    "exp_date": "dt_expiry_date",
+    "nsq_result": "str_nsq_result",
+    "reporting_lab": "str_reporting_source",
+    "reported_by": "str_reported_by_lab_or_state",
 }
 
 # ---------------------------------------------------------------- fetch
 
-def get_session():
+
+def get_session() -> requests.Session:
+    """Create HTTP session with required browser headers and initial cookies."""
     s = requests.Session()
     s.headers.update(HEADERS)
-    s.get(f"{BASE}/NSQ", timeout=30)  # picks up session cookies
+    try:
+        s.get(f"{BASE}/NSQ", timeout=15)
+    except Exception:
+        pass
     return s
 
 
-def fetch_reporting_years(session):
-    r = session.get(f"{BASE}/reportingYears", params={"tab": "nsq"}, timeout=30)
+def fetch_reporting_years(session: requests.Session) -> list[str]:
+    """Fetch list of reporting years published on CDSCO portal."""
+    r = session.get(f"{BASE}/reportingYears", params={"tab": "nsq"}, timeout=20)
     r.raise_for_status()
     data = r.json()
     years = data if isinstance(data, list) else data.get("years", data)
     return [str(y) for y in years]
 
 
-def fetch_month(session, month_param):
+def fetch_month(session: requests.Session, month_param: str) -> list[dict[str, Any]]:
+    """Fetch raw alert table records for a specific Month-Year."""
     r = session.get(
         f"{BASE}/filteredNsqDrugTable",
         params={"month": month_param, "source": "All", "tab": "nsq"},
-        timeout=30,
+        timeout=25,
     )
     r.raise_for_status()
     return r.json().get("aaData", [])
 
+
 # ---------------------------------------------------------------- parse
 
-def clean(s):
+
+def clean(s: Any) -> str:
+    """Clean and collapse whitespace."""
     return re.sub(r"\s+", " ", str(s or "")).strip()
 
 
-def parse_date(s):
+def parse_date(s: Any) -> str:
+    """Standardize dates into YYYY-MM-DD."""
     s = clean(s)
     if not s:
         return ""
-    for fmt in ("%m/%Y", "%b-%Y", "%B %Y", "%d/%m/%Y", "%d-%m-%Y"):
+    for fmt in ("%m/%Y", "%b-%Y", "%B %Y", "%d/%m/%Y", "%d-%m-%Y", "%Y-%m-%d"):
         try:
             return dt.datetime.strptime(s, fmt).strftime("%Y-%m-%d")
         except ValueError:
             continue
-    return ""  # couldn't read it -- leave blank, never guess
+    return ""
 
 
-def row_to_record(row, month_param):
-    def get(field):
+def row_to_record(row: dict[str, Any], month_param: str) -> dict[str, Any] | None:
+    """Convert a raw CDSCO row into our canonical dictionary format."""
+
+    def get(field: str) -> str:
         key = COLUMN_MAP.get(field)
-        return row.get(key, "") if key else ""
+        return str(row.get(key, "")) if key else ""
 
     batch_number = clean(get("batch_number"))
     drug_name = clean(get("drug_name"))
@@ -109,26 +113,61 @@ def row_to_record(row, month_param):
         return None  # unusable row, skip it
 
     return {
-        "drug_name":     drug_name,
-        "batch_number":  batch_number,
-        "manufacturer":  clean(get("manufacturer")),
-        "mfg_date":      parse_date(get("mfg_date")),
-        "exp_date":      parse_date(get("exp_date")),
-        "nsq_result":    clean(get("nsq_result")),
+        "drug_name": drug_name,
+        "batch_number": batch_number,
+        "manufacturer": clean(get("manufacturer")),
+        "mfg_date": parse_date(get("mfg_date")),
+        "exp_date": parse_date(get("exp_date")),
+        "nsq_result": clean(get("nsq_result")),
         "reporting_lab": clean(get("reporting_lab")),
-        "reported_by":   clean(get("reported_by")),
-        "source_month":  month_param,
+        "reported_by": clean(get("reported_by")),
+        "source_month": month_param,
     }
+
+
+def fetch_live_records(
+    limit: int | None = 10,
+    session: requests.Session | None = None,
+) -> list[dict[str, Any]]:
+    """Scrape CDSCO portal and return a list of structured dictionary records."""
+    if session is None:
+        session = get_session()
+
+    years = fetch_reporting_years(session)
+    records: list[dict[str, Any]] = []
+
+    for year in reversed(years):  # newest years first
+        for month in reversed(MONTHS):
+            month_param = f"{month}-{year}"
+            try:
+                rows = fetch_month(session, month_param)
+            except Exception:
+                continue
+
+            if not rows:
+                continue
+
+            for row in rows:
+                rec = row_to_record(row, month_param)
+                if rec:
+                    records.append(rec)
+                    if limit and len(records) >= limit:
+                        return records
+            time.sleep(0.2)
+
+    return records
+
 
 # ---------------------------------------------------------------- main
 
-def main():
+
+def main() -> None:
     session = get_session()
     print("Fetching reporting years...")
     years = fetch_reporting_years(session)
     print("Years found:", years)
 
-    all_records = []  # one dict per medicine batch, in order
+    all_records = []
 
     for year in years:
         for month in MONTHS:
@@ -140,7 +179,7 @@ def main():
                 continue
 
             if not rows:
-                continue  # no alerts that month -- normal, not an error
+                continue
 
             got = 0
             for row in rows:
@@ -149,34 +188,30 @@ def main():
                     all_records.append(rec)
                     got += 1
             print(f"  {month_param}: {got} usable rows")
-            time.sleep(0.3)  # go easy on a government server
+            time.sleep(0.3)
 
-    # ---- turn the list of row-dicts into one list PER COLUMN
-    # (this is exactly the "brand_name -> list, batch_number -> list" format)
     columns = {
-        "drug_name":     [r["drug_name"] for r in all_records],
-        "batch_number":  [r["batch_number"] for r in all_records],
-        "manufacturer":  [r["manufacturer"] for r in all_records],
-        "mfg_date":      [r["mfg_date"] for r in all_records],
-        "exp_date":      [r["exp_date"] for r in all_records],
-        "nsq_result":    [r["nsq_result"] for r in all_records],
+        "drug_name": [r["drug_name"] for r in all_records],
+        "batch_number": [r["batch_number"] for r in all_records],
+        "manufacturer": [r["manufacturer"] for r in all_records],
+        "mfg_date": [r["mfg_date"] for r in all_records],
+        "exp_date": [r["exp_date"] for r in all_records],
+        "nsq_result": [r["nsq_result"] for r in all_records],
         "reporting_lab": [r["reporting_lab"] for r in all_records],
-        "reported_by":   [r["reported_by"] for r in all_records],
-        "source_month":  [r["source_month"] for r in all_records],
+        "reported_by": [r["reported_by"] for r in all_records],
+        "source_month": [r["source_month"] for r in all_records],
     }
 
-    with open("nsq_data.json", "w") as f:
+    with open("nsq_data.json", "w", encoding="utf-8") as f:
         json.dump(columns, f, indent=2)
 
-    with open("nsq_data.csv", "w", newline="") as f:
+    with open("nsq_data.csv", "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=list(columns.keys()))
         writer.writeheader()
         for r in all_records:
             writer.writerow(r)
 
     print(f"\nDone. {len(all_records)} total batch alerts collected.")
-    print("Saved -> nsq_data.json  (column-lists, same order, for your teammate)")
-    print("Saved -> nsq_data.csv   (open this in Excel/Sheets to eyeball it)")
 
 
 if __name__ == "__main__":

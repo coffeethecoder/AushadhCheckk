@@ -52,6 +52,15 @@ class SourceRepository:
         await self.session.flush()
         return source
 
+    async def find_by_document_name(self, authority: str, document_name: str) -> Source | None:
+        """Find source document by authority and document name."""
+        stmt = select(Source).where(
+            Source.authority == authority.strip(),
+            Source.document_name == document_name.strip(),
+        )
+        result = await self.session.execute(stmt)
+        return result.scalars().first()
+
     async def get_or_create(
         self,
         authority: str,
@@ -62,7 +71,7 @@ class SourceRepository:
         month_year: str | None = None,
         status: str = "completed",
     ) -> tuple[Source, bool]:
-        """Get existing source by file_hash or create a new one.
+        """Get existing source by file_hash or (authority, document_name) or create a new one.
 
         Returns:
             tuple[Source, bool]: (instance, was_created)
@@ -71,6 +80,11 @@ class SourceRepository:
             existing = await self.find_by_file_hash(file_hash)
             if existing:
                 return existing, False
+
+        # If no file_hash or not found by hash, check by document_name and authority
+        existing_doc = await self.find_by_document_name(authority, document_name)
+        if existing_doc:
+            return existing_doc, False
 
         created = await self.create(
             authority=authority,
