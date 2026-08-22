@@ -20,6 +20,9 @@ import { formatCount, formatDate } from '../../lib/format';
 
 const PAGE_SIZE = 20;
 
+const selectClass =
+  'mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900';
+
 type Sort = 'published_desc' | 'published_asc';
 
 export default function RegistrySearch() {
@@ -30,6 +33,10 @@ export default function RegistrySearch() {
   // P7 ("View all alerts from this manufacturer") land correctly.
   const query = params.get('q') ?? '';
   const manufacturer = params.get('manufacturer') ?? '';
+  const reason = params.get('reason') ?? '';
+  const lab = params.get('lab') ?? '';
+  const from = params.get('from') ?? '';
+  const to = params.get('to') ?? '';
   const sort: Sort = params.get('sort') === 'published_asc' ? 'published_asc' : 'published_desc';
   const page = Math.max(1, Number(params.get('page') ?? 1));
 
@@ -55,11 +62,15 @@ export default function RegistrySearch() {
   };
 
   const { data, isPending, isError } = useQuery({
-    queryKey: ['registry', 'search', query, manufacturer, sort, page],
+    queryKey: ['registry', 'search', { query, manufacturer, reason, lab, from, to, sort, page }],
     queryFn: () =>
       registryApi.search({
         ...(query ? { q: query } : {}),
         ...(manufacturer ? { manufacturer } : {}),
+        ...(reason ? { reason } : {}),
+        ...(lab ? { lab } : {}),
+        ...(from ? { from } : {}),
+        ...(to ? { to } : {}),
         sort,
         page,
         limit: PAGE_SIZE,
@@ -69,8 +80,17 @@ export default function RegistrySearch() {
     placeholderData: keepPreviousData,
   });
 
+  // Options come from the registry itself, so a filter can never offer a value
+  // that matches nothing.
+  const { data: facets } = useQuery({
+    queryKey: ['registry', 'facets'],
+    queryFn: () => registryApi.facets(),
+    staleTime: Infinity,
+  });
+
   const pages = data ? Math.max(1, Math.ceil(data.total / data.limit)) : 1;
-  const filtered = Boolean(query || manufacturer);
+  const activeFilters = [manufacturer, reason, lab, from, to].filter(Boolean).length;
+  const filtered = Boolean(query) || activeFilters > 0;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
@@ -105,28 +125,109 @@ export default function RegistrySearch() {
           </label>
         </form>
 
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-sm text-slate-700">
-            {t('registry.sort.label')}
+        <div className="mt-5 grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2 lg:grid-cols-3">
+          <label className="text-sm text-slate-700">
+            <span className="block font-medium text-slate-800">
+              {t('registry.filters.manufacturer')}
+            </span>
+            <select
+              value={manufacturer}
+              onChange={(event) => {
+                update({ manufacturer: event.target.value });
+              }}
+              className={selectClass}
+            >
+              <option value="">{t('registry.filters.allManufacturers')}</option>
+              {(facets?.manufacturers ?? []).map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="text-sm text-slate-700">
+            <span className="block font-medium text-slate-800">{t('registry.filters.reason')}</span>
+            <select
+              value={reason}
+              onChange={(event) => {
+                update({ reason: event.target.value });
+              }}
+              className={selectClass}
+            >
+              <option value="">{t('registry.filters.allReasons')}</option>
+              {(facets?.reasons ?? []).map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="text-sm text-slate-700">
+            <span className="block font-medium text-slate-800">{t('registry.filters.lab')}</span>
+            <select
+              value={lab}
+              onChange={(event) => {
+                update({ lab: event.target.value });
+              }}
+              className={selectClass}
+            >
+              <option value="">{t('registry.filters.allLabs')}</option>
+              {(facets?.labs ?? []).map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="text-sm text-slate-700">
+            <span className="block font-medium text-slate-800">{t('registry.filters.from')}</span>
+            <input
+              type="date"
+              value={from}
+              onChange={(event) => {
+                update({ from: event.target.value });
+              }}
+              className={selectClass}
+            />
+          </label>
+
+          <label className="text-sm text-slate-700">
+            <span className="block font-medium text-slate-800">{t('registry.filters.to')}</span>
+            <input
+              type="date"
+              value={to}
+              onChange={(event) => {
+                update({ to: event.target.value });
+              }}
+              className={selectClass}
+            />
+          </label>
+
+          <label className="text-sm text-slate-700">
+            <span className="block font-medium text-slate-800">{t('registry.sort.label')}</span>
             <select
               value={sort}
               onChange={(event) => {
                 update({ sort: event.target.value });
               }}
-              className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900"
+              className={selectClass}
             >
               <option value="published_desc">{t('registry.sort.newest')}</option>
               <option value="published_asc">{t('registry.sort.oldest')}</option>
             </select>
           </label>
+        </div>
 
-          {manufacturer && (
-            <Badge tone="info">
-              {t('registry.filters.manufacturer')}: {manufacturer}
-            </Badge>
-          )}
-
-          {filtered && (
+        {filtered && (
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            {activeFilters > 0 && (
+              <Badge tone="info">
+                {t('registry.filters.filtersApplied', { count: activeFilters })}
+              </Badge>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -136,8 +237,8 @@ export default function RegistrySearch() {
             >
               {t('registry.filters.clear')}
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </Card>
 
       {isPending && (

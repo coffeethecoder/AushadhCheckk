@@ -20,18 +20,32 @@ const AUTHENTICATED_ITEMS: NavItem[] = [
   { to: '/alerts', labelKey: 'nav.alerts' },
 ];
 
+/**
+ * Only in the collapsed mobile menu. On wider screens Settings is reached from
+ * the user's name in the header, which is where people look for it — but that
+ * link is hidden on small screens, so it would otherwise be unreachable.
+ */
+const MOBILE_ONLY_ITEMS: NavItem[] = [{ to: '/settings', labelKey: 'nav.settings' }];
+
 // Client-side convenience only. The server enforces the role on every one of
 // these endpoints regardless of what the nav shows (CLAUDE.md §3.2).
 const PHARMACIST_ITEMS: NavItem[] = [{ to: '/pharmacy', labelKey: 'nav.pharmacy' }];
 const ADMIN_ITEMS: NavItem[] = [{ to: '/admin', labelKey: 'nav.admin' }];
 
-export function Nav({ onNavigate }: { onNavigate?: () => void }) {
+export function Nav({
+  onNavigate,
+  compact = false,
+}: {
+  onNavigate?: () => void;
+  compact?: boolean;
+}) {
   const { t } = useTranslation();
   const { status, user } = useAuth();
 
   const items = [
     ...PUBLIC_ITEMS,
     ...(status === 'authenticated' ? AUTHENTICATED_ITEMS : []),
+    ...(compact && status === 'authenticated' ? MOBILE_ONLY_ITEMS : []),
     ...(user?.role === 'pharmacist' ? PHARMACIST_ITEMS : []),
     ...(user?.role === 'admin' ? ADMIN_ITEMS : []),
   ];

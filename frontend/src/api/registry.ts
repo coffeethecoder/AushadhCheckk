@@ -1,6 +1,6 @@
 /** Registry lookups. Public — no auth required (P11). */
 import { request } from './client';
-import type { BatchRecord, RegistryStats, SearchResults } from './types';
+import type { BatchRecord, RegistryFacets, RegistryStats, SearchResults } from './types';
 
 /** Live counters for the landing page (P1). */
 export function stats(): Promise<RegistryStats> {
@@ -50,4 +50,14 @@ export function search(params: SearchParams): Promise<SearchResults> {
       limit: params.limit ?? 20,
     },
   });
+}
+
+/**
+ * Distinct values for the P11 filter dropdowns. Derived from the registry, so
+ * the filters can never offer a value that matches nothing.
+ *
+ * NEW ENDPOINT — not in the §5 list. Cacheable: it changes only on ingest.
+ */
+export function facets(): Promise<RegistryFacets> {
+  return request<RegistryFacets>('/batches/facets');
 }

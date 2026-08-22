@@ -119,6 +119,142 @@ export const RECENT_ALERTS: BatchRecord[] = [
   },
 ];
 
+/**
+ * The wider registry, so search and filtering are actually observable. The
+ * landing feed and P10's "related" list read from the same array.
+ *
+ * Findings use real CDSCO NSQ vocabulary rather than invented labels.
+ */
+const MORE_RECORDS: BatchRecord[] = [
+  {
+    id: 'b-6',
+    drugName: 'Azithromycin 500mg',
+    batchNumber: 'AZT2233',
+    manufacturer: 'Sun Pharmaceutical Industries Ltd',
+    labelClaim: 'Azithromycin Dihydrate IP eq. to Azithromycin 500mg',
+    nsqReason: 'Assay out of specification',
+    testingLab: 'Central Drugs Testing Laboratory, Mumbai',
+    alertPublishedAt: '2026-05-30T00:00:00Z',
+    source: source(2),
+    adminVerified: false,
+  },
+  {
+    id: 'b-7',
+    drugName: 'Paracetamol 650mg',
+    batchNumber: 'PCT5023',
+    manufacturer: 'Aarogya Labs Ltd',
+    labelClaim: 'Paracetamol IP 650mg',
+    nsqReason: 'Failed dissolution test',
+    testingLab: 'Central Drugs Laboratory, Kolkata',
+    alertPublishedAt: '2026-05-12T00:00:00Z',
+    source: source(6),
+    adminVerified: false,
+  },
+  {
+    id: 'b-8',
+    drugName: 'Ranitidine 150mg',
+    batchNumber: 'RNT7781',
+    manufacturer: 'Zenith Pharma Pvt Ltd',
+    labelClaim: 'Ranitidine Hydrochloride IP eq. to Ranitidine 150mg',
+    nsqReason: 'Related substances / impurities',
+    testingLab: 'Central Drug Testing Laboratory, Hyderabad',
+    alertPublishedAt: '2026-04-18T00:00:00Z',
+    source: source(9, 'llm_fallback'),
+    adminVerified: true,
+  },
+  {
+    id: 'b-9',
+    drugName: 'Amoxicillin 250mg',
+    batchNumber: 'AMX1102',
+    manufacturer: 'Sun Pharmaceutical Industries Ltd',
+    labelClaim: 'Amoxicillin Trihydrate IP eq. to Amoxicillin 250mg',
+    nsqReason: 'Failed dissolution test',
+    testingLab: 'Central Drugs Testing Laboratory, Chennai',
+    alertPublishedAt: '2026-03-27T00:00:00Z',
+    source: source(3),
+    adminVerified: false,
+  },
+  {
+    id: 'b-10',
+    drugName: 'Ciprofloxacin 500mg',
+    batchNumber: 'CIP5001',
+    manufacturer: 'BioGen Pharma Ltd',
+    labelClaim: 'Ciprofloxacin Hydrochloride IP eq. to Ciprofloxacin 500mg',
+    nsqReason: 'Uniformity of content',
+    testingLab: 'Regional Drugs Testing Laboratory, Chandigarh',
+    alertPublishedAt: '2026-03-05T00:00:00Z',
+    source: source(4),
+    adminVerified: false,
+  },
+  {
+    id: 'b-11',
+    drugName: 'Pantoprazole 40mg',
+    batchNumber: 'PNT9014',
+    manufacturer: 'Medcure Pharma Ltd',
+    labelClaim: 'Pantoprazole Sodium Sesquihydrate IP eq. to Pantoprazole 40mg',
+    nsqReason: 'Water content / loss on drying',
+    testingLab: 'Central Drugs Laboratory, Kolkata',
+    alertPublishedAt: '2026-02-14T00:00:00Z',
+    source: source(8),
+    adminVerified: false,
+  },
+  {
+    id: 'b-12',
+    drugName: 'Metformin 1000mg',
+    batchNumber: 'MET4420',
+    manufacturer: 'BioGen Pharma Ltd',
+    labelClaim: 'Metformin Hydrochloride IP 1000mg',
+    nsqReason: 'Failed disintegration test',
+    testingLab: 'Central Drugs Testing Laboratory, Mumbai',
+    alertPublishedAt: '2026-01-22T00:00:00Z',
+    source: source(5),
+    adminVerified: false,
+  },
+  {
+    id: 'b-13',
+    drugName: 'Cetirizine 10mg',
+    batchNumber: 'CTZ8890',
+    manufacturer: 'Aarogya Labs Ltd',
+    labelClaim: 'Cetirizine Hydrochloride IP 10mg',
+    nsqReason: 'Description / appearance',
+    testingLab: 'Central Drug Testing Laboratory, Hyderabad',
+    alertPublishedAt: '2025-12-09T00:00:00Z',
+    source: source(7),
+    adminVerified: false,
+  },
+  {
+    id: 'b-14',
+    drugName: 'Ibuprofen 200mg',
+    batchNumber: 'IBU3345',
+    manufacturer: 'Zenith Pharma Pvt Ltd',
+    labelClaim: 'Ibuprofen IP 200mg',
+    nsqReason: 'pH out of specification',
+    testingLab: 'Regional Drugs Testing Laboratory, Chandigarh',
+    alertPublishedAt: '2025-11-18T00:00:00Z',
+    source: source(2),
+    adminVerified: false,
+  },
+];
+
+/** Everything in the registry, newest first. Search reads from here. */
+export const ALL_RECORDS: BatchRecord[] = [...RECENT_ALERTS, ...MORE_RECORDS].sort((a, b) =>
+  b.alertPublishedAt.localeCompare(a.alertPublishedAt),
+);
+
+/**
+ * Distinct filter values, derived from the registry rather than hard-coded.
+ * The real endpoint computes these on ingest and caches them.
+ */
+export const FACETS = {
+  manufacturers: [...new Set(ALL_RECORDS.map((r) => r.manufacturer))].sort((a, b) =>
+    a.localeCompare(b),
+  ),
+  reasons: [...new Set(ALL_RECORDS.map((r) => r.nsqReason))].sort((a, b) => a.localeCompare(b)),
+  labs: [
+    ...new Set(ALL_RECORDS.map((r) => r.testingLab).filter((x): x is string => x !== null)),
+  ].sort((a, b) => a.localeCompare(b)),
+};
+
 const SUN_PROFILE: ManufacturerProfile = {
   canonicalName: 'Sun Pharmaceutical Industries Ltd',
   alertCount: 4,
@@ -355,6 +491,9 @@ const NAMES: Record<Role, string> = {
   admin: 'Admin User',
 };
 
+/** Mutated by the mock PATCH /auth/me so settings changes actually persist. */
+export const userOverrides: Record<string, Partial<User>> = {};
+
 export function mockUser(role: Role): User {
   return {
     id: `mock-${role}`,
@@ -362,5 +501,15 @@ export function mockUser(role: Role): User {
     email: `${role}@example.invalid`,
     role,
     language: 'en',
+    notifications: { email: true, sms: false },
+    pharmacy:
+      role === 'pharmacist'
+        ? {
+            name: 'PharmaCare Chemists',
+            licenseNumber: 'MH-20B-114227',
+            address: '14 Station Road, Nashik, Maharashtra 422101',
+          }
+        : null,
+    ...userOverrides[role],
   };
 }

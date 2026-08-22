@@ -10,12 +10,28 @@ export type Verdict = 'recalled' | 'no_alert_on_record' | 'not_in_registry';
 
 export type Role = 'patient' | 'pharmacist' | 'admin';
 
+/** Delivery channels for backward-channel alerts (P20). */
+export interface NotificationPreferences {
+  email: boolean;
+  sms: boolean;
+}
+
+/** Pharmacist-only. A business address — never a person's (CLAUDE.md §3.9). */
+export interface PharmacyDetails {
+  name: string;
+  licenseNumber: string;
+  address: string;
+}
+
 export interface User {
   id: string;
   name: string;
   email: string;
   role: Role;
   language: string;
+  notifications: NotificationPreferences;
+  /** Null for patients and admins. */
+  pharmacy: PharmacyDetails | null;
 }
 
 /** A single CDSCO NSQ alert record. */
@@ -57,6 +73,13 @@ export interface RegistryStats {
   batchesMonitored: number;
   /** ISO date the registry was last updated from a CDSCO ingest. */
   registryUpdatedAt: string;
+}
+
+/** Distinct filter values for registry search (P11). */
+export interface RegistryFacets {
+  manufacturers: string[];
+  reasons: string[];
+  labs: string[];
 }
 
 /** One row in the user's scan history (P8). */

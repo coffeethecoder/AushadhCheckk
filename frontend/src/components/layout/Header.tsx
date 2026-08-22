@@ -65,7 +65,14 @@ export function Header() {
           {status === 'authenticated' ? (
             <>
               <AlertBell />
-              <span className="hidden text-sm text-slate-600 sm:inline">{user?.name}</span>
+              {/* The user's name is the way into Settings — the conventional
+                  place people look, and otherwise the page is unreachable. */}
+              <Link
+                to="/settings"
+                className="hidden rounded px-1 text-sm text-slate-600 underline-offset-4 hover:text-brand-900 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900 sm:inline"
+              >
+                {user?.name}
+              </Link>
               <Button variant="secondary" size="sm" onClick={() => void logout()}>
                 {t('nav.signOut')}
               </Button>
@@ -101,7 +108,7 @@ export function Header() {
 
       {menuOpen && (
         <div className="border-t border-slate-200 px-4 py-3 md:hidden">
-          <Nav onNavigate={() => setMenuOpen(false)} />
+          <Nav compact onNavigate={() => setMenuOpen(false)} />
           {status !== 'authenticated' && (
             <div className="mt-3 flex gap-2">
               <Link to="/login" className="flex-1" onClick={() => setMenuOpen(false)}>

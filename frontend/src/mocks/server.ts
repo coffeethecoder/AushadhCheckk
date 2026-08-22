@@ -20,7 +20,9 @@
  */
 import type { Role } from '../api/types';
 import {
+  ALL_RECORDS,
   COVERAGE,
+  FACETS,
   RECENT_ALERTS,
   REGISTRY_STATS,
   SCANS,
@@ -28,6 +30,7 @@ import {
   SCAN_SUMMARY,
   USER_ALERTS,
   mockUser,
+  userOverrides,
 } from './data';
 
 const BASE = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000').replace(/\/$/, '');
@@ -131,6 +134,83 @@ const routes: Route[] = [
     },
   },
   {
+    method: 'PATCH',
+    pattern: /^\/auth\/me$/,
+    handler: ({ body }) => {
+      const role = readSessionRole();
+      if (!role) return unauthenticated;
+      // Note what is NOT accepted: role, email, id. The real server must reject
+      // a role change from client input outright (CLAUDE.md §3.2).
+      const patch: Record<string, unknown> = {};
+      for (const key of ['name', 'language', 'notifications', 'pharmacy']) {
+        if (body[key] !== undefined) patch[key] = body[key];
+      }
+      userOverrides[role] = { ...userOverrides[role], ...patch };
+      return { body: mockUser(role) };
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/auth\/change-password$/,
+    handler: ({ body }) => {
+      if (!readSessionRole()) return unauthenticated;
+      const next = typeof body.newPassword === 'string' ? body.newPassword : '';
+      const current = typeof body.currentPassword === 'string' ? body.currentPassword : '';
+      if (!current) return { status: 401, body: { detail: 'Current password is incorrect.' } };
+      if (next.length < 12) return { status: 422, body: { detail: 'Password is too short.' } };
+      return { status: 204 };
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/auth\/forgot-password$/,
+    // ALWAYS 204, whatever the address. Responding differently for a known
+    // email is an account-enumeration oracle (§3.1).
+    handler: () => ({ status: 204 }),
+  },
+  {
+    method: 'POST',
+    pattern: /^\/auth\/reset-password$/,
+    handler: ({ body }) => {
+      const token = typeof body.token === 'string' ? body.token : '';
+      const password = typeof body.password === 'string' ? body.password : '';
+      // `expired-token` lets the expiry path be exercised in the UI.
+      if (!token || token === 'expired-token') {
+        return { status: 400, body: { detail: 'This reset link is no longer valid.' } };
+      }
+      if (password.length < 12) return { status: 422, body: { detail: 'Password is too short.' } };
+      return { status: 204 };
+    },
+  },
+  {
+    method: 'GET',
+    pattern: /^\/account\/export$/,
+    handler: () => {
+      const role = readSessionRole();
+      if (!role) return unauthenticated;
+      return {
+        body: {
+          exportedAt: new Date().toISOString(),
+          profile: mockUser(role),
+          scans: SCAN_HISTORY,
+          alerts: USER_ALERTS,
+        },
+      };
+    },
+  },
+  {
+    method: 'DELETE',
+    pattern: /^\/account$/,
+    handler: ({ body }) => {
+      if (!readSessionRole()) return unauthenticated;
+      if (typeof body.password !== 'string' || body.password === '') {
+        return { status: 401, body: { detail: 'Password is required.' } };
+      }
+      writeSession(null);
+      return { status: 204 };
+    },
+  },
+  {
     method: 'POST',
     pattern: /^\/auth\/logout$/,
     handler: () => {
@@ -157,12 +237,19 @@ const routes: Route[] = [
       const manufacturer = (query.get('manufacturer') ?? '').trim().toLowerCase();
       const reason = (query.get('reason') ?? '').trim().toLowerCase();
 
-      let rows = RECENT_ALERTS.filter((row) => {
+      const lab = (query.get('lab') ?? '').trim().toLowerCase();
+      const from = query.get('from') ?? '';
+      const to = query.get('to') ?? '';
+
+      let rows = ALL_RECORDS.filter((row) => {
         const haystack =
           `${row.drugName} ${row.batchNumber} ${row.manufacturer} ${row.nsqReason}`.toLowerCase();
         if (q && !haystack.includes(q)) return false;
         if (manufacturer && !row.manufacturer.toLowerCase().includes(manufacturer)) return false;
         if (reason && !row.nsqReason.toLowerCase().includes(reason)) return false;
+        if (lab && !(row.testingLab ?? '').toLowerCase().includes(lab)) return false;
+        if (from && row.alertPublishedAt < from) return false;
+        if (to && row.alertPublishedAt > `${to}T23:59:59Z`) return false;
         return true;
       });
 
@@ -186,9 +273,16 @@ const routes: Route[] = [
   },
   {
     method: 'GET',
+    pattern: /^\/batches\/facets$/,
+    // Changes only on ingest, so the real one is cached alongside the
+    // aggregation endpoints.
+    handler: () => ({ body: FACETS }),
+  },
+  {
+    method: 'GET',
     pattern: /^\/batches\/([^/]+)$/,
     handler: ({ params }) => {
-      const record = RECENT_ALERTS.find((item) => item.id === params[0]);
+      const record = ALL_RECORDS.find((item) => item.id === params[0]);
       return record ? { body: record } : { status: 404, body: { detail: 'Not found' } };
     },
   },

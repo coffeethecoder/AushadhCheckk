@@ -292,7 +292,14 @@
       "title": "Filters",
       "manufacturer": "Manufacturer",
       "reason": "Finding",
-      "clear": "Clear filters"
+      "clear": "Clear filters",
+      "allManufacturers": "All manufacturers",
+      "allReasons": "All findings",
+      "allLabs": "All laboratories",
+      "lab": "Testing laboratory",
+      "from": "Published from",
+      "to": "Published to",
+      "filtersApplied": "{{count}} filters applied"
     },
     "sort": {
       "label": "Sort",
@@ -490,5 +497,88 @@
     },
     "monitoringNote": "Deleting a scan removes it from monitoring. You won't be alerted about that batch again.",
     "error": "Could not load your history."
+  },
+  "settings": {
+    "title": "Settings",
+    "profile": {
+      "title": "Profile",
+      "name": "Full name",
+      "email": "Email address",
+      "emailNote": "Contact support to change your email address.",
+      "language": "Preferred language",
+      "save": "Save changes",
+      "saving": "Saving…",
+      "saved": "Saved"
+    },
+    "password": {
+      "title": "Change password",
+      "current": "Current password",
+      "next": "New password",
+      "submit": "Change password",
+      "submitting": "Changing…",
+      "changed": "Password changed. Other devices have been signed out.",
+      "wrongCurrent": "Your current password is not correct."
+    },
+    "notifications": {
+      "title": "Alerts",
+      "lead": "How we tell you when a batch you've checked is flagged. This is the whole point of an account, so at least one channel stays on.",
+      "email": "Email",
+      "sms": "SMS",
+      "atLeastOne": "Keep at least one channel on, or we cannot warn you."
+    },
+    "pharmacy": {
+      "title": "Pharmacy details",
+      "name": "Pharmacy name",
+      "license": "Drug licence number",
+      "address": "Pharmacy address"
+    },
+    "offline": {
+      "title": "Offline",
+      "online": "You're online.",
+      "offlineNow": "You're offline. Manual batch entry still works.",
+      "cacheNote": "The offline registry cache isn't built yet, so checks currently need a connection."
+    },
+    "data": {
+      "title": "Your data",
+      "lead": "Your scan history says what medicines you take. You can take it with you, or remove it.",
+      "export": "Export my data",
+      "exporting": "Preparing…",
+      "exportNote": "Downloads everything we hold about your account as a JSON file.",
+      "delete": "Delete my account",
+      "deleteLead": "This is permanent. Your scan history is erased and every batch you're monitoring stops being watched — we will not be able to warn you if one is flagged later.",
+      "deletePassword": "Enter your password to confirm",
+      "deleteConfirm": "Permanently delete account",
+      "deleting": "Deleting…",
+      "deleteCancel": "Cancel"
+    },
+    "about": {
+      "title": "About this app",
+      "version": "App version",
+      "registry": "Registry updated"
+    },
+    "error": "That change could not be saved."
+  },
+  "forgot": {
+    "title": "Reset your password",
+    "lead": "Enter your email address and we'll send you a link to set a new password.",
+    "email": "Email address",
+    "submit": "Send reset link",
+    "submitting": "Sending…",
+    "sentTitle": "Check your email",
+    "sentBody": "If an account exists for that address, we've sent a link to reset the password. The link works once and expires in 15 minutes.",
+    "backToLogin": "Back to sign in",
+    "error": "Could not send that. Please try again."
+  },
+  "reset": {
+    "title": "Set a new password",
+    "password": "New password",
+    "submit": "Set password",
+    "submitting": "Setting…",
+    "doneTitle": "Password set",
+    "doneBody": "You can now sign in with your new password.",
+    "signIn": "Sign in",
+    "invalidTitle": "This link is no longer valid",
+    "invalidBody": "Reset links work once and expire after 15 minutes. Request a new one.",
+    "requestNew": "Request a new link"
   }
 }
