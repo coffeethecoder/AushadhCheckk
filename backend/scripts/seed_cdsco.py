@@ -60,7 +60,9 @@ def print_stats(stats, mode: str) -> None:
         sys.stdout.write("\n")
 
     if mode == "dry-run":
-        sys.stdout.write("DRY-RUN completed. Database was NOT modified (transaction rolled back).\n")
+        sys.stdout.write(
+            "DRY-RUN completed. Database was NOT modified (transaction rolled back).\n"
+        )
     else:
         sys.stdout.write("COMMIT completed. Database records committed successfully.\n")
     sys.stdout.write("==========================================\n")

@@ -1,2 +1,19 @@
-# Placeholder — schemas package
-# TODO: implement. See docs/AushadhCheck_Work_Breakdown.md
+"""Pydantic schemas module."""
+
+from app.schemas.verification import (
+    AlertDetail,
+    BatchDetail,
+    SourceDetail,
+    VerificationRequest,
+    VerificationResponse,
+    VerificationVerdict,
+)
+
+__all__ = [
+    "AlertDetail",
+    "BatchDetail",
+    "SourceDetail",
+    "VerificationRequest",
+    "VerificationResponse",
+    "VerificationVerdict",
+]
