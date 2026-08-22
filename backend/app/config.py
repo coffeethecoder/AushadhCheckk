@@ -7,7 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Central application settings loaded from environment and .env files."""
+    """Central application settings loaded strictly from environment and .env files."""
 
     model_config = SettingsConfigDict(
         env_file=(".env", "../.env"),
@@ -26,8 +26,8 @@ class Settings(BaseSettings):
     ENABLE_API_DOCS: bool = True
     CORS_ALLOWED_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
 
-    # PostgreSQL Connection
-    POSTGRES_USER: str = "postgres"
+    # PostgreSQL Connection (loaded from environment or .env, no hardcoded usernames)
+    POSTGRES_USER: str | None = None
     POSTGRES_PASSWORD: str = ""
     POSTGRES_HOST: str = "localhost"
     POSTGRES_PORT: int = 5432
@@ -50,19 +50,28 @@ class Settings(BaseSettings):
     def async_database_url(self) -> str:
         """Construct or normalize asynchronous PostgreSQL connection URL for asyncpg."""
         if self.DATABASE_URL:
-            url = self.DATABASE_URL
+            url = self.DATABASE_URL.strip()
             if url.startswith("postgres://"):
                 return url.replace("postgres://", "postgresql+asyncpg://", 1)
             if url.startswith("postgresql://"):
                 return url.replace("postgresql://", "postgresql+asyncpg://", 1)
             return url
 
-        auth = (
-            f"{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
-            if self.POSTGRES_PASSWORD
-            else self.POSTGRES_USER
+        if self.POSTGRES_USER:
+            user = self.POSTGRES_USER.strip()
+            auth = f"{user}:{self.POSTGRES_PASSWORD.strip()}" if self.POSTGRES_PASSWORD else user
+            return f"postgresql+asyncpg://{auth}@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
+
+        raise ValueError(
+            "\n[AushadhCheck Database Error] PostgreSQL configuration is missing.\n"
+            "Please configure your credentials in backend/.env (copied from backend/.env.example):\n"
+            "  POSTGRES_USER=<your_postgres_username>\n"
+            "  POSTGRES_PASSWORD=<your_postgres_password>\n"
+            "  POSTGRES_HOST=localhost\n"
+            "  POSTGRES_PORT=5432\n"
+            "  POSTGRES_DB=aushadhcheck\n"
+            "Or set the DATABASE_URL environment variable."
         )
-        return f"postgresql+asyncpg://{auth}@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
 
     @computed_field
     @property

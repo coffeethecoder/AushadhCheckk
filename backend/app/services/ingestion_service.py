@@ -135,21 +135,23 @@ class CDSCOIngestionService:
 
         raise ValueError("Unsupported dataset structure. Expected 'records' list or aligned lists.")
 
-    async def ingest_file(self, file_path: Path | str, dry_run: bool = False) -> IngestionStats:
-        """Ingest a JSON dataset file idempotently with full transaction safety."""
-        path = Path(file_path)
-        if not path.exists():
-            raise FileNotFoundError(f"Dataset file not found: {path}")
+    async def ingest_records(
+        self,
+        records: list[dict[str, Any]],
+        metadata: dict[str, Any] | None = None,
+        file_hash: str | None = None,
+        dry_run: bool = False,
+    ) -> IngestionStats:
+        """Ingest a list of CDSCO records (from files, scraper, or API) with full idempotency."""
+        if metadata is None:
+            metadata = {}
 
-        file_hash = self.calculate_file_hash(path)
-        with path.open("r", encoding="utf-8") as f:
-            data = json.load(f)
-
-        metadata, records = self.extract_records_from_data(data, path.name)
+        doc_name = metadata.get("document_name", "CDSCO Live Scraper Feed")
+        authority = metadata.get("authority", "CDSCO")
 
         stats = IngestionStats(
-            document_name=metadata.get("document_name", path.name),
-            authority=metadata.get("authority", "CDSCO"),
+            document_name=doc_name,
+            authority=authority,
             records_total=len(records),
         )
 
@@ -158,9 +160,9 @@ class CDSCOIngestionService:
             authority=stats.authority,
             document_name=stats.document_name,
             pdf_url=metadata.get("pdf_url"),
-            filename=metadata.get("filename", path.name),
-            file_hash=file_hash,
-            month_year=metadata.get("month_year"),
+            filename=metadata.get("filename", "cdsco_scraper"),
+            file_hash=file_hash or metadata.get("file_hash"),
+            month_year=metadata.get("month_year", "2026"),
             status="completed",
         )
         if src_created:
@@ -178,17 +180,19 @@ class CDSCOIngestionService:
         for raw in records:
             stats.records_processed += 1
 
-            # Validation: Check mandatory fields
+            # Validation: Check mandatory fields (supporting both batch_no and batch_number, nsq_reason and nsq_result)
             drug_raw = raw.get("drug_name")
-            batch_raw = raw.get("batch_no")
+            batch_raw = raw.get("batch_no") or raw.get("batch_number")
             mfg_raw = raw.get("manufacturer")
-            nsq_raw = raw.get("nsq_reason")
-            alert_date_raw = raw.get("alert_date")
+            nsq_raw = raw.get("nsq_reason") or raw.get("nsq_result")
+            alert_date_raw = raw.get("alert_date") or raw.get("source_month")
+            testing_lab_raw = raw.get("tested_by") or raw.get("reported_by")
+            source_ref_raw = raw.get("source_reference") or raw.get("reporting_lab")
 
             if not all([drug_raw, batch_raw, mfg_raw, nsq_raw]):
                 stats.skipped += 1
                 stats.errors.append(
-                    f"Row S.No {raw.get('s_no', 'unknown')}: missing mandatory text fields (drug, batch, manufacturer, or reason)"
+                    f"Row S.No {raw.get('s_no', stats.records_processed)}: missing mandatory text fields (drug, batch, manufacturer, or reason)"
                 )
                 continue
 
@@ -199,7 +203,7 @@ class CDSCOIngestionService:
                 if not alert_date:
                     stats.skipped += 1
                     stats.errors.append(
-                        f"Row S.No {raw.get('s_no', 'unknown')}: invalid alert_date format: {alert_date_raw}"
+                        f"Row S.No {raw.get('s_no', stats.records_processed)}: invalid alert_date format: {alert_date_raw}"
                     )
                     continue
             else:
@@ -290,9 +294,9 @@ class CDSCOIngestionService:
                     manufacturer_reported=mfg_str,
                     nsq_reason=str(nsq_raw),
                     alert_date=alert_date,
-                    testing_lab=raw.get("tested_by"),
+                    testing_lab=testing_lab_raw,
                     source_page=raw.get("source_page"),
-                    source_reference=raw.get("source_reference"),
+                    source_reference=source_ref_raw,
                 )
                 alert_cache[alert_key] = (_alert, alert_created)
                 if alert_created:
@@ -306,3 +310,21 @@ class CDSCOIngestionService:
             await self.session.commit()
 
         return stats
+
+    async def ingest_file(self, file_path: Path | str, dry_run: bool = False) -> IngestionStats:
+        """Ingest a JSON dataset file idempotently with full transaction safety."""
+        path = Path(file_path)
+        if not path.exists():
+            raise FileNotFoundError(f"Dataset file not found: {path}")
+
+        file_hash = self.calculate_file_hash(path)
+        with path.open("r", encoding="utf-8") as f:
+            data = json.load(f)
+
+        metadata, records = self.extract_records_from_data(data, path.name)
+        return await self.ingest_records(
+            records=records,
+            metadata=metadata,
+            file_hash=file_hash,
+            dry_run=dry_run,
+        )

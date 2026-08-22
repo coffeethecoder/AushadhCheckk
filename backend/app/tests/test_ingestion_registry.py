@@ -244,10 +244,11 @@ async def test_9_duplicate_source_file_hash_detected(db_session: AsyncSession):
     """Test 9: Source repository retrieves existing source when matching file_hash is provided."""
     src_repo = SourceRepository(db_session)
     test_hash = f"sha256-test-{uuid.uuid4().hex}"
+    doc_name = f"Monthly_Alert_1_{test_hash}.pdf"
 
     src1, created1 = await src_repo.get_or_create(
         authority="CDSCO",
-        document_name="Monthly_Alert_1.pdf",
+        document_name=doc_name,
         file_hash=test_hash,
     )
     await db_session.commit()
@@ -255,7 +256,7 @@ async def test_9_duplicate_source_file_hash_detected(db_session: AsyncSession):
 
     src2, created2 = await src_repo.get_or_create(
         authority="CDSCO",
-        document_name="Monthly_Alert_1.pdf",
+        document_name=doc_name,
         file_hash=test_hash,
     )
     assert created2 is False
