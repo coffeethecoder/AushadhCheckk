@@ -395,5 +395,65 @@
       "cta": "Search the registry"
     },
     "reportLink": "Something wrong with this record?"
+  },
+  "auth": {
+    "login": {
+      "title": "Sign in",
+      "lead": "You don't need an account to check a batch — sign in to keep your history and get alerts.",
+      "email": "Email address",
+      "password": "Password",
+      "remember": "Keep me signed in",
+      "forgot": "Forgot your password?",
+      "submit": "Sign in",
+      "submitting": "Signing in…",
+      "noAccount": "Don't have an account?",
+      "createOne": "Create one",
+      "errors": {
+        "invalid": "That email or password is not correct.",
+        "rateLimited": "Too many attempts. Please wait a few minutes and try again.",
+        "offline": "Could not reach the server. Check your connection and try again.",
+        "generic": "Could not sign you in. Please try again."
+      }
+    },
+    "register": {
+      "title": "Create your account",
+      "lead": "So we can tell you if a batch you checked is flagged later.",
+      "roleLabel": "How will you use AushadhCheck?",
+      "rolePatient": "For myself and my family",
+      "rolePatientHint": "Check medicines at home and get alerts.",
+      "rolePharmacist": "For my pharmacy",
+      "rolePharmacistHint": "Check stock in bulk and keep records for inspection.",
+      "name": "Full name",
+      "email": "Email address",
+      "password": "Password",
+      "passwordHint": "At least {{min}} characters. Length matters more than symbols — a short phrase works well.",
+      "language": "Preferred language",
+      "pharmacyName": "Pharmacy name",
+      "licenseNumber": "Drug licence number",
+      "pharmacyAddress": "Pharmacy address",
+      "strength": {
+        "label": "Password strength",
+        "weak": "Weak",
+        "fair": "Fair",
+        "good": "Good",
+        "strong": "Strong",
+        "tooShort": "Use at least {{min}} characters.",
+        "tooCommon": "That password is too easy to guess. Try something less common."
+      },
+      "consent": "I agree to the terms, and to AushadhCheck storing the batches I check so it can alert me if one is flagged later.",
+      "consentRequired": "Please accept the terms to create an account.",
+      "required": "This field is required.",
+      "invalidEmail": "Enter a valid email address.",
+      "submit": "Create account",
+      "submitting": "Creating your account…",
+      "haveAccount": "Already have an account?",
+      "signIn": "Sign in",
+      "errors": {
+        "taken": "Could not create that account. Try signing in instead.",
+        "offline": "Could not reach the server. Check your connection and try again.",
+        "generic": "Could not create your account. Please try again."
+      },
+      "privacyNote": "We ask for as little as possible. We never need your date of birth, address or location."
+    }
   }
 }

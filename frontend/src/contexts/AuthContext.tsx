@@ -15,6 +15,7 @@ interface AuthContextValue {
   status: Status;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
+  register: (payload: authApi.RegisterPayload) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
   hasRole: (...roles: Role[]) => boolean;
@@ -60,6 +61,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [queryClient],
   );
 
+  const register = useCallback(
+    async (payload: authApi.RegisterPayload) => {
+      const created = await authApi.register(payload);
+      queryClient.setQueryData<User | null>(SESSION_KEY, created);
+    },
+    [queryClient],
+  );
+
   const logout = useCallback(async () => {
     try {
       // Server-side refresh-token invalidation. Clearing client state is not logout.
@@ -86,11 +95,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       status,
       isLoading: status === 'loading',
       login,
+      register,
       logout,
       refresh,
       hasRole,
     }),
-    [user, status, login, logout, refresh, hasRole],
+    [user, status, login, register, logout, refresh, hasRole],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
