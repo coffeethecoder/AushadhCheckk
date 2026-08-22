@@ -21,7 +21,7 @@ function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="grid gap-0.5 py-2.5 sm:grid-cols-[13rem_1fr] sm:gap-3">
       <dt className="text-sm text-slate-500">{label}</dt>
-      <dd className="text-sm font-medium break-words text-slate-900">{value}</dd>
+      <dd className="text-sm font-medium wrap-break-words text-slate-900">{value}</dd>
     </div>
   );
 }
