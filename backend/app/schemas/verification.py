@@ -1,10 +1,11 @@
-"""Pydantic schemas for batch verification and CDSCO recall lookup."""
+"""Pydantic schemas for batch verification and CDSCO recall lookup with camelCase aliases."""
 
 import uuid
 from datetime import date, datetime
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
+from pydantic.alias_generators import to_camel
 
 
 class VerificationVerdict(StrEnum):
@@ -16,10 +17,18 @@ class VerificationVerdict(StrEnum):
     INVALID_INPUT = "INVALID_INPUT"
 
 
-class SourceDetail(BaseModel):
-    """Source publication metadata."""
+class CamelModel(BaseModel):
+    """Base Pydantic model with automatic camelCase alias generation and population by name."""
 
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(
+        alias_generator=to_camel,
+        populate_by_name=True,
+        from_attributes=True,
+    )
+
+
+class SourceDetail(CamelModel):
+    """Source publication metadata."""
 
     id: uuid.UUID
     authority: str
@@ -30,10 +39,8 @@ class SourceDetail(BaseModel):
     month_year: str | None = None
 
 
-class AlertDetail(BaseModel):
+class AlertDetail(CamelModel):
     """Detailed CDSCO recall alert information."""
-
-    model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
     drug_name_reported: str
@@ -46,10 +53,8 @@ class AlertDetail(BaseModel):
     source: SourceDetail | None = None
 
 
-class BatchDetail(BaseModel):
+class BatchDetail(CamelModel):
     """Details of the matched manufactured batch."""
-
-    model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
     batch_number: str
@@ -61,8 +66,25 @@ class BatchDetail(BaseModel):
     expiry_date: date | None = None
 
 
-class VerificationRequest(BaseModel):
-    """Request payload for deterministic batch verification."""
+class ManualScanRequest(CamelModel):
+    """Request payload for manual batch number verification."""
+
+    batch_number: str = Field(..., description="Batch number to verify")
+
+
+class VerifyScanRequest(CamelModel):
+    """Request payload for user-confirmed scan verification."""
+
+    scan_id: str | None = Field(default=None, description="Optional scan UUID")
+    batch_number: str = Field(..., description="Confirmed batch number")
+    drug_name: str | None = Field(default=None, description="Confirmed drug or brand name")
+    manufacturer: str | None = Field(default=None, description="Confirmed manufacturer name")
+    mfg_date: str | None = Field(default=None, description="Confirmed manufacturing date string")
+    exp_date: str | None = Field(default=None, description="Confirmed expiry date string")
+
+
+class VerificationRequest(CamelModel):
+    """Internal service request payload for deterministic batch verification."""
 
     batch_number: str = Field(
         ..., description="Batch number extracted from package or entered manually"
@@ -74,10 +96,8 @@ class VerificationRequest(BaseModel):
     )
 
 
-class VerificationResponse(BaseModel):
+class VerificationResponse(CamelModel):
     """Deterministic verification outcome response."""
-
-    model_config = ConfigDict(from_attributes=True)
 
     verdict: VerificationVerdict
     batch_number: str

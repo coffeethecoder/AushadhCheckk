@@ -28,3 +28,21 @@ async def db_session() -> AsyncGenerator[AsyncSession, None]:
         await session.rollback()
 
     await test_engine.dispose()
+
+
+@pytest_asyncio.fixture
+async def client(db_session: AsyncSession) -> AsyncGenerator:
+    """Yield an httpx AsyncClient bound to the FastAPI app with test db override."""
+    from httpx import ASGITransport, AsyncClient
+
+    from app.db import get_db
+    from app.main import app
+
+    async def _get_test_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = _get_test_db
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as ac:
+        yield ac
+    app.dependency_overrides.clear()
