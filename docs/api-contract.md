@@ -141,13 +141,31 @@ is a denial of service on its own.
   "nsqReason": "Failed dissolution test",
   "testingLab": "Central Drugs Laboratory, Kolkata",                    // nullable
   "alertPublishedAt": "2026-03-14T00:00:00Z",
-  "source": { "pdfUrl": "https://cdsco.gov.in/…", "pageNumber": 4, "checksum": "sha256:…" }
+  "source": {
+    "pdfUrl": "https://cdsco.gov.in/…",
+    "pageNumber": 4,
+    "checksum": "sha256:…",
+    "ingestedAt": "2026-08-12T00:00:00Z",
+    "extractionMethod": "deterministic"   // deterministic | llm_fallback
+  },
+  "adminVerified": false
 }
 ```
 
-`source` is **required on every record** (Invariant I7). The frontend renders
-"View source CDSCO document, page 4" from it; without it that link disappears and
-the claim becomes unverifiable.
+`source` is **required on every record** (Invariant I7). P10 renders all of it —
+source link with page number, ingest date, extraction method and checksum — which
+is what makes that page a citable artefact rather than an assertion. Without it
+the "View source CDSCO document, page 4" link disappears and our claim becomes
+uncheckable.
+
+`extractionMethod` and `adminVerified` belong together. Invariant I3: an
+`llm_fallback` row never reaches the registry without passing the human review
+queue, so a record with `extractionMethod: "llm_fallback"` should carry
+`adminVerified: true`. If you can emit an LLM-extracted row with
+`adminVerified: false`, the review gate has been bypassed somewhere — that is a
+bug worth failing a test over, not a display detail.
+
+`adminVerified` may also be true on a deterministic row that an admin edited.
 
 ---
 

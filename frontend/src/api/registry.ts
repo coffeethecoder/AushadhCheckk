@@ -7,6 +7,11 @@ export function stats(): Promise<RegistryStats> {
   return request<RegistryStats>('/batches/stats');
 }
 
+/** One registry record, with full provenance (P10). Public and shareable. */
+export function get(id: string): Promise<BatchRecord> {
+  return request<BatchRecord>(`/batches/${encodeURIComponent(id)}`);
+}
+
 /** Most recently published CDSCO alerts, newest first. */
 export function recentAlerts(limit = 5): Promise<BatchRecord[]> {
   return request<BatchRecord[]>('/batches/recent', { query: { limit } });

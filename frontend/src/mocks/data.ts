@@ -43,11 +43,13 @@ export const REGISTRY_STATS: RegistryStats = {
   registryUpdatedAt: REGISTRY_UPDATED,
 };
 
-function source(page: number) {
+function source(page: number, method: 'deterministic' | 'llm_fallback' = 'deterministic') {
   return {
     pdfUrl: 'https://cdsco.gov.in/opencms/opencms/en/Drug-Alert/',
     pageNumber: page,
-    checksum: 'sha256:0000000000000000000000000000000000000000000000000000000000000000',
+    checksum: 'sha256:9f2c4a1e77b0d38e5a6c19be4d02f7318ca5be91d7460fa2c83e15d9b6470a2c',
+    ingestedAt: REGISTRY_UPDATED,
+    extractionMethod: method,
   };
 }
 
@@ -63,6 +65,7 @@ export const RECENT_ALERTS: BatchRecord[] = [
     testingLab: 'Central Drugs Laboratory, Kolkata',
     alertPublishedAt: '2026-08-04T00:00:00Z',
     source: source(4),
+    adminVerified: false,
   },
   {
     id: 'b-2',
@@ -74,6 +77,7 @@ export const RECENT_ALERTS: BatchRecord[] = [
     testingLab: 'Central Drugs Testing Laboratory, Mumbai',
     alertPublishedAt: '2026-07-22T00:00:00Z',
     source: source(2),
+    adminVerified: false,
   },
   {
     id: 'b-3',
@@ -84,7 +88,9 @@ export const RECENT_ALERTS: BatchRecord[] = [
     nsqReason: 'Description / appearance',
     testingLab: 'Regional Drugs Testing Laboratory, Chandigarh',
     alertPublishedAt: '2026-07-09T00:00:00Z',
-    source: source(7),
+    // Extracted by the LLM fallback, so it carries a human review (I3).
+    source: source(7, 'llm_fallback'),
+    adminVerified: true,
   },
   {
     id: 'b-4',
@@ -96,6 +102,7 @@ export const RECENT_ALERTS: BatchRecord[] = [
     testingLab: 'Central Drugs Laboratory, Kolkata',
     alertPublishedAt: '2026-06-28T00:00:00Z',
     source: source(3),
+    adminVerified: false,
   },
   {
     id: 'b-5',
@@ -107,6 +114,7 @@ export const RECENT_ALERTS: BatchRecord[] = [
     testingLab: 'Central Drugs Testing Laboratory, Chennai',
     alertPublishedAt: '2026-06-11T00:00:00Z',
     source: source(5),
+    adminVerified: false,
   },
 ];
 

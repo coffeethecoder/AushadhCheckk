@@ -28,12 +28,26 @@ export interface BatchRecord {
   nsqReason: string;
   testingLab: string | null;
   alertPublishedAt: string;
-  /** Invariant I7: every record is traceable to its source document. */
+  /**
+   * Invariant I7: every record is traceable to its source document. P10 renders
+   * all of this — it is what makes the page a citable artefact rather than an
+   * assertion.
+   */
   source: {
     pdfUrl: string;
     pageNumber: number;
     checksum: string;
+    /** When our pipeline committed this row. */
+    ingestedAt: string;
+    /**
+     * How the row was extracted. Invariant I3: `llm_fallback` rows never reach
+     * the registry without passing the human review queue, so this pairs with
+     * `adminVerified` below.
+     */
+    extractionMethod: 'deterministic' | 'llm_fallback';
   };
+  /** True when a human approved this row in the review queue. */
+  adminVerified: boolean;
 }
 
 export interface RegistryStats {

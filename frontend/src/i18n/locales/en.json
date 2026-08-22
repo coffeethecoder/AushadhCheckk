@@ -355,5 +355,45 @@
       "stateA": "Report a problem with this record",
       "stateC": "Tell us this batch is missing"
     }
+  },
+  "batch": {
+    "title": "Alert record",
+    "alertBadge": "Alert on record",
+    "record": {
+      "title": "What CDSCO published",
+      "drug": "Medicine",
+      "batch": "Batch number",
+      "manufacturer": "Manufacturer",
+      "labelClaim": "Label claim",
+      "reason": "Finding",
+      "lab": "Testing laboratory",
+      "published": "Alert published"
+    },
+    "provenance": {
+      "title": "Where this came from",
+      "lead": "Every record here is traceable to the government document it was taken from. Check it yourself.",
+      "sourceLink": "View source CDSCO document, page {{page}}",
+      "ingested": "Added to our registry",
+      "method": "Extraction method",
+      "methodDeterministic": "Parsed directly from the document",
+      "methodLlm": "Language-model assisted, then reviewed by a person",
+      "reviewed": "Reviewed and approved by an administrator",
+      "checksum": "Document checksum"
+    },
+    "related": {
+      "title": "Other alerts from this manufacturer",
+      "empty": "No other published alerts from this manufacturer.",
+      "viewAll": "View all"
+    },
+    "share": {
+      "copy": "Copy link",
+      "copied": "Link copied"
+    },
+    "notFound": {
+      "title": "No such record",
+      "body": "That registry record does not exist, or the link is wrong.",
+      "cta": "Search the registry"
+    },
+    "reportLink": "Something wrong with this record?"
   }
 }
