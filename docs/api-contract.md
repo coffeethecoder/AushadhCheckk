@@ -1,2 +1,327 @@
-<!-- Placeholder — endpoint request/response contract -->
-<!-- TODO: implement. See docs/AushadhCheck_Work_Breakdown.md
+# API Contract
+
+What the frontend already calls, and the exact shapes it expects. Derived from
+§5 of the work breakdown, `docs/Round2_Response.md`, and the working frontend —
+`frontend/src/api/types.ts` and `frontend/src/mocks/server.ts` are the
+executable version of this document.
+
+**If you change a shape here, change `types.ts` in the same PR.** The frontend is
+built and running against these; a silent rename breaks pages that already work.
+
+You can run the frontend against your real API at any time by setting
+`VITE_USE_MOCKS=false` in `.env`.
+
+---
+
+## OPEN DECISION — field casing
+
+**This needs settling before more endpoints are written.** Everything below is
+shown in `camelCase`, which is what the frontend consumes today.
+`docs/Round2_Response.md` specifies `snake_case`.
+
+Two ways to resolve it, pick one:
+
+1. **FastAPI serialises camelCase** via a Pydantic alias generator on the
+   response models. Python stays snake_case internally; only the JSON changes.
+   Recommended — the conversion lives in one place.
+2. **Frontend converts** in `client.ts`. One function, but every response pays
+   for it and typos surface at runtime rather than compile time.
+
+Until this is decided, assume option 1.
+
+```python
+# Option 1, once, in a shared base model
+from pydantic import BaseModel, ConfigDict
+from pydantic.alias_generators import to_camel
+
+class ApiModel(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+```
+
+---
+
+## Conventions
+
+**Auth.** Access and refresh tokens are httpOnly, Secure, SameSite=Strict cookies
+(CLAUDE.md §3.1). The browser cannot read them, so the frontend calls
+`GET /auth/me` on boot to learn whether there is a session. Every request is sent
+with `credentials: 'include'`.
+
+**401 is normal.** For `/auth/me` a 401 means "guest", not an error — the
+frontend renders the public landing page. Do not return 403 or an empty 200.
+
+**Ownership.** Every resource fetched by ID filters by owner in the same query
+(CLAUDE.md §3.2). `GET /scan/{id}` for someone else's scan is a 404, not a 403 —
+403 confirms the resource exists.
+
+**Errors.** Non-2xx bodies are `{ "detail": string, "code"?: string }`. `detail`
+is shown to the user, so keep it generic and free of internals. Never a stack
+trace.
+
+**Dates** are ISO 8601 UTC strings. **Money and counts** are numbers, not
+strings.
+
+**Verdicts** are exactly `recalled` | `no_alert_on_record` | `not_in_registry`
+(Invariant I2). There is no fourth value and no boolean. Use a Postgres enum.
+
+---
+
+## Auth
+
+### `GET /auth/me`
+Current session. → `200 User` · `401 { detail }` when signed out.
+
+```jsonc
+// User
+{ "id": "...", "name": "Rohan Verma", "email": "…", "role": "patient", "language": "en" }
+```
+
+`role` is `patient` | `pharmacist` | `admin`.
+
+### `POST /auth/login`
+`{ email, password }` → `200 User`.
+
+Failure is `401 { "detail": "Invalid email or password" }` — the **same** message
+whether the account exists or not (§3.1). Rate limit 5/account/15min plus a
+per-IP limit; exceeded is `429`.
+
+### `POST /auth/register`
+`{ name, email, password, language, role, pharmacyName?, drugLicenseNumber?, pharmacyAddress? }`
+→ `201 User`.
+
+**`role` accepts only `patient` or `pharmacist`.** Never accept `admin` from
+client input (§3.2) — reject the whole request rather than silently downgrading,
+so the client cannot believe it succeeded. The pharmacy fields are required when
+`role` is `pharmacist`.
+
+### `POST /auth/logout`
+→ `204`. Must invalidate the refresh token server-side; clearing the cookie alone
+is not logout.
+
+---
+
+## Registry (public, no auth)
+
+### `GET /batches/stats`
+Landing page counters.
+
+```jsonc
+{ "batchRecords": 14320, "alerts": 38, "scansPerformed": 9142,
+  "batchesMonitored": 2847, "registryUpdatedAt": "2026-08-12T00:00:00Z" }
+```
+
+### `GET /batches/recent?limit=5`
+→ `BatchRecord[]`, newest first.
+
+### `GET /batches/{id}`
+→ `BatchRecord` · `404`.
+
+```jsonc
+// BatchRecord
+{
+  "id": "b-1",
+  "drugName": "Amoxicillin 500mg",
+  "batchNumber": "AMX5678",
+  "manufacturer": "Medcure Pharma Ltd",
+  "labelClaim": "Amoxicillin Trihydrate IP eq. to Amoxicillin 500mg",  // nullable
+  "nsqReason": "Failed dissolution test",
+  "testingLab": "Central Drugs Laboratory, Kolkata",                    // nullable
+  "alertPublishedAt": "2026-03-14T00:00:00Z",
+  "source": { "pdfUrl": "https://cdsco.gov.in/…", "pageNumber": 4, "checksum": "sha256:…" }
+}
+```
+
+`source` is **required on every record** (Invariant I7). The frontend renders
+"View source CDSCO document, page 4" from it; without it that link disappears and
+the claim becomes unverifiable.
+
+---
+
+## Scan
+
+### `POST /scan/image` — multipart
+Field `images` (1–2 files: front and back). Returns extracted fields for
+confirmation. **Does not verify** (Invariant I4).
+
+```jsonc
+{
+  "scanId": "…",
+  "batchNumber": "BTX1234",          // all fields nullable — OCR may fail
+  "drugName": "Paracetamol 500mg IP",
+  "manufacturer": "Sun Pharmaceutical Industries Ltd",
+  "mfgDate": "2025-02-01",
+  "expDate": "2027-01-31",
+  "confidence": { "batchNumber": 0.72, "expDate": 0.61 },  // 0–1 per field
+  "imageUrl": null
+}
+```
+
+P6 marks low-confidence fields and focuses them first, so `confidence` is not
+decorative — return it per field.
+
+Validate by magic bytes, re-encode, strip EXIF, cap at 10 MB (§3.4). The client
+already downscales to 1600px, but never trust that.
+
+### `POST /scan/verify`
+`{ scanId?, batchNumber, drugName?, manufacturer?, mfgDate?, expDate? }` →
+`VerificationResult`. Takes **user-confirmed** fields only.
+
+### `POST /scan/manual`
+`{ batchNumber }` → `VerificationResult`. Skips the ML pipeline entirely.
+
+### `GET /scan/{id}`
+→ `VerificationResult`, owner-filtered.
+
+### `GET /scan/history?limit=20`
+→ `ScanHistoryItem[]`, newest first.
+
+```jsonc
+{ "id": "…", "verdict": "no_alert_on_record", "batchNumber": "ABC1234",
+  "drugName": "…", "manufacturer": "…", "verifiedAt": "2026-08-12T10:05:00Z" }
+```
+
+### `GET /scan/summary` — NEW, not in §5
+Owner-scoped counts for the patient dashboard.
+
+```jsonc
+{ "totalScans": 24, "withPublishedAlert": 2, "noAlertOnRecord": 19,
+  "notMatched": 3, "monitoredBatches": 21 }
+```
+
+Deliberately **no "safe" count.** Totalling `no_alert_on_record` into something
+reassuring is Invariant I2 broken by arithmetic.
+
+### `POST /scan/{id}/monitor`
+Enrol a batch in the backward channel. → `{ "enrolled": true }`.
+
+---
+
+## VerificationResult
+
+One payload drives all three states of P7. When the verdict is
+`no_alert_on_record`, the State B fields come back in the **same response** — no
+follow-up round trips, so the <2s claim survives (Round2 §"Response shape
+change").
+
+```jsonc
+{
+  "id": "…",
+  "verdict": "no_alert_on_record",
+  "batchNumber": "ABC1234",
+  "drugName": "Paracetamol 500mg IP",     // nullable
+  "manufacturer": "Sun Pharmaceutical…",  // nullable
+  "verifiedAt": "2026-08-12T10:05:00Z",
+  "latencyMs": 1400,                      // shown as "Verified in 1.4s"
+  "registryUpdatedAt": "2026-08-12T00:00:00Z",
+
+  // State A only
+  "matchedRecord": null,                  // BatchRecord
+  "plainLanguageReason": null,            // gloss of nsqReason, in user's language
+
+  // State B only (zones 2–4); null in A and C
+  "manufacturerProfile": { … },
+  "drugProfile": { … },
+  "coverage": { … },
+  "packaging": { … },
+
+  // always present
+  "monitoring": { "enrolled": false, "monitoredBatchCount": 2847 }
+}
+```
+
+**Invariant I1:** `verdict` is a deterministic registry lookup. Nothing in
+`packaging` may influence it — they are siblings in the response, never inputs to
+each other.
+
+### `manufacturerProfile` — Zone 2
+
+```jsonc
+{ "canonicalName": "Sun Pharmaceutical Industries Ltd",
+  "alertCount": 4, "periodMonths": 24, "drugsAffected": 3,
+  "coveredFrom": "2024-08-01T00:00:00Z", "coveredTo": "2026-08-12T00:00:00Z",
+  "alerts": [ { "batchId": "b-1", "date": "2026-03-01T00:00:00Z",
+                "drug": "Amoxicillin 500mg", "reason": "failed dissolution" } ] }
+```
+
+`alertCount: 0` is a **valid and useful** response — the UI states it explicitly
+rather than hiding the zone. Never return a score, rating or letter grade
+(Invariant I2a).
+
+### `drugProfile` — Zone 3
+
+```jsonc
+{ "canonicalName": "Paracetamol 500mg IP", "alertCount": 11,
+  "manufacturerCount": 6, "mostCommonReason": "failed dissolution test",
+  "reasonDistribution": { "failed dissolution test": 7, "…": 3 },
+  "since": "2023-01-01T00:00:00Z" }
+```
+
+### `coverage` — Zone 1's quantified line
+
+```jsonc
+{ "totalBatchRecords": 14320, "totalAlertsIngested": 38,
+  "lastIngestDate": "…", "earliestAlertDate": "…", "monitoredBatchCount": 2847 }
+```
+
+Drives "Checked batch ABC1234 against 14,320 batch records from 38 CDSCO NSQ
+alerts". The numbers are the point — they turn "we found nothing" into "we
+completed a search".
+
+### `packaging` — Zone 4
+
+```jsonc
+{ "modelAccuracy": 0.912, "testSetSize": 340,
+  "checks": [ { "id": "logo", "label": "Manufacturer logo geometry consistent with reference",
+                "outcome": "consistent", "confidence": 0.94, "note": null } ] }
+```
+
+`outcome` is `consistent` | `outside_tolerance` | `not_assessed`. **Never**
+"genuine"/"counterfeit"/"pass"/"fail" — observations only (Invariant I5). Return
+`null` for the whole object when no photo was submitted.
+
+`modelAccuracy` and `testSetSize` are quoted inline in the UI. Return real
+measured numbers or `null`; never a placeholder.
+
+---
+
+## Aggregation endpoints (State B, cacheable)
+
+Computed from `batch_records`, no new data source. They change only on ingest —
+cache in Redis keyed on ingest run ID.
+
+- `GET /registry/manufacturer/{normalisedName}/profile` → `manufacturerProfile`
+- `GET /registry/drug/{normalisedName}/profile` → `drugProfile`
+- `GET /registry/coverage` → `coverage`
+
+The frontend gets these inline from `/scan/verify`; these standalone endpoints
+back the "View all alerts from this manufacturer" link and P11.
+
+---
+
+## Alerts — backward channel
+
+### `GET /alerts`
+Unread first. Owner-filtered.
+
+```jsonc
+{ "id": "a-1", "scanId": "…", "batchId": "b-1",
+  "drugName": "Amoxicillin 500mg", "batchNumber": "AMX5678",
+  "manufacturer": "Medcure Pharma Ltd", "nsqReason": "Failed dissolution test",
+  "alertPublishedAt": "2026-08-04T00:00:00Z",
+  "notifiedAt": "2026-08-04T09:30:00Z", "read": false }
+```
+
+### `GET /alerts/unread-count`
+→ `{ "count": 1 }`. Called on every authenticated page for the header bell, so
+keep it cheap. Returns `{ "count": 0 }` for guests rather than 401.
+
+### `PATCH /alerts/{id}/read` · `PATCH /alerts/{id}/dismiss`
+→ `204`.
+
+---
+
+## Not yet consumed by the frontend
+
+Specified in §5, no UI calling them yet — build when the page lands:
+`GET /batches/search` (P11), `DELETE /scan/{id}` (P8), the inventory endpoints
+(P13–P15), explanation and admin endpoints (P16–P19).
