@@ -777,5 +777,110 @@
     "saving": "Saving…",
     "printedOn": "Printed {{date}} · AushadhCheck",
     "printNote": "Findings below are published CDSCO Not-of-Standard-Quality alerts. Each entry cites the source document and page."
+  },
+  "about": {
+    "hero": {
+      "eyebrow": "About AushadhCheck",
+      "title": "Making drug-quality alerts findable",
+      "subtitle": "CDSCO publishes Not-of-Standard-Quality alerts as monthly PDFs built for regulators. We parse them into a searchable batch registry, read the batch number off a medicine strip with your phone, and tell you whether that exact batch appears in a published alert."
+    },
+    "mission": {
+      "point1": {
+        "title": "Our mission",
+        "desc": "Close the gap between a batch being flagged and the people holding it finding out."
+      },
+      "point2": {
+        "title": "Why it matters",
+        "desc": "Flagged batches stay on shelves and in medicine cabinets long after regulators act, because there is no practical way for anyone at a counter to check one."
+      },
+      "point3": {
+        "title": "Who we serve",
+        "desc": "Pharmacists checking stock, and patients checking what is already in the house."
+      }
+    },
+    "problem": {
+      "title": "The problem we are solving",
+      "desc": "The alerts exist and are public. What does not exist is a way to query them. A pharmacist cannot search a monthly PDF at the counter, and a patient who already bought a flagged batch is never told.",
+      "stat1": {
+        "value": "Monthly",
+        "label": "Alerts are published as static PDFs, not as a queryable source"
+      },
+      "stat2": {
+        "value": "No search",
+        "label": "No way to look up a single batch number at the point of sale"
+      },
+      "stat3": {
+        "value": "No channel",
+        "label": "Nothing reaches a patient who already holds a flagged batch"
+      }
+    },
+    "methodology": {
+      "title": "How a check works",
+      "subtitle": "Four steps, and only the first two involve any machine learning.",
+      "step1": {
+        "title": "Read the batch number",
+        "desc": "Photograph the strip, or type the batch number directly. Either way you confirm what was read before anything is checked — we never verify against unconfirmed text."
+      },
+      "step2": {
+        "title": "Optical character recognition",
+        "desc": "A vision model locates the batch number, manufacturing date and expiry on the packaging, correcting for glare, angle and print quality. It assists reading only."
+      },
+      "step3": {
+        "title": "Exact lookup against the registry",
+        "desc": "The confirmed batch number is matched against every batch record parsed from CDSCO NSQ alerts. This is a deterministic lookup, not a prediction — no model output influences the result."
+      },
+      "step4": {
+        "title": "Ongoing monitoring",
+        "desc": "CDSCO publishes new alerts monthly. Every batch checked is re-checked against each new release, so you can be told months later if it is flagged."
+      }
+    },
+    "dataSources": {
+      "title": "Where our data comes from",
+      "subtitle": "We hold no drug-safety opinions of our own. Every record is derived from a published government document, and links back to it.",
+      "nsq": {
+        "title": "CDSCO NSQ alerts",
+        "desc": "The Central Drugs Standard Control Organisation's published Not-of-Standard-Quality reports. This is our only source of alert data."
+      },
+      "source": {
+        "title": "Source documents",
+        "desc": "Every record stores the originating PDF, its page number and a checksum, so any claim on this site can be checked against the original."
+      },
+      "packaging": {
+        "title": "The medicine packaging",
+        "desc": "Batch number, manufacturing date and expiry are read from the strip you photograph. Nothing about the pack is sent anywhere else."
+      }
+    },
+    "disclaimer": {
+      "title": "What this cannot tell you",
+      "desc": "AushadhCheck reports whether a published alert matches a batch. It is not a certification of safety and not a substitute for professional advice. CDSCO alerts cover a small fraction of what is in circulation, so a batch with no published alert may simply never have been tested. We also cannot detect storage or handling damage after manufacture, quality problems never reported to CDSCO, or alerts issued by state authorities outside our sources. Speak to a licensed pharmacist or doctor about any specific medicine."
+    },
+    "faq": {
+      "title": "Frequently asked questions",
+      "q1": {
+        "question": "How accurate is the batch number reading?",
+        "answer": "Accuracy varies by field and by photo quality, and we report it per field rather than as one blended figure. Because you confirm every field before the check runs, a misread costs you a correction rather than a wrong answer."
+      },
+      "q2": {
+        "question": "How current is the data?",
+        "answer": "We ingest CDSCO's NSQ alerts on their publication cycle, which is monthly. Every result shows the date the registry was last updated, so you can see for yourself how current it is."
+      },
+      "q3": {
+        "question": "What happens to my photo?",
+        "answer": "Photos are re-encoded on upload and stripped of metadata, including any GPS coordinates your phone embedded. We keep the extracted text so a batch can be re-checked against future alerts; the image itself is deleted on a retention schedule."
+      },
+      "q4": {
+        "question": "What should I do if a batch is flagged?",
+        "answer": "Do not dispense or consume it. Speak to your pharmacist or doctor, and return it to the point of purchase. Every flagged result links to the CDSCO document it came from, so you can show the original to whoever you speak to."
+      }
+    },
+    "contact": {
+      "title": "Questions about our methodology?",
+      "desc": "We are happy to walk through how a check works, or hear where it falls short.",
+      "emailButton": "Email us",
+      "cdscoLink": "Visit the CDSCO site"
+    },
+    "footer": {
+      "dataSource": "Alert data is derived from published CDSCO Not-of-Standard-Quality reports. Every record links to the original government document."
+    }
   }
 }
