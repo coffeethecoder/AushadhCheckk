@@ -178,6 +178,30 @@ const routes: Route[] = [
   },
   {
     method: 'POST',
+    pattern: /^\/scan\/image$/,
+    // Returns extracted fields for confirmation — it does NOT verify (I4).
+    // Confidences are deliberately mixed so P6 can mark the weak ones.
+    handler: () => ({
+      body: {
+        scanId: 'scan-pending',
+        batchNumber: 'BTX1234',
+        drugName: 'Paracetamol 500mg IP',
+        manufacturer: 'Sun Pharmaceutical Industries Ltd',
+        mfgDate: '2025-02-01',
+        expDate: '2027-01-31',
+        confidence: {
+          batchNumber: 0.72,
+          drugName: 0.96,
+          manufacturer: 0.88,
+          mfgDate: 0.94,
+          expDate: 0.61,
+        },
+        imageUrl: null,
+      },
+    }),
+  },
+  {
+    method: 'POST',
     pattern: /^\/scan\/([^/]+)\/monitor$/,
     handler: () => ({ body: { enrolled: true } }),
   },
