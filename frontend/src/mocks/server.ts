@@ -73,6 +73,9 @@ interface Route {
 
 const unauthenticated = { status: 401, body: { detail: 'Not authenticated' } };
 
+/** Scans "deleted" this session. Resets on reload — it is a mock. */
+const deleted = new Set<string>();
+
 /**
  * Batch number decides the verdict, so every state is reachable by typing:
  *   AMX5678   -> State A (published alert)
@@ -199,10 +202,41 @@ const routes: Route[] = [
   {
     method: 'GET',
     pattern: /^\/scan\/history$/,
-    handler: ({ query }) =>
-      readSessionRole()
-        ? { body: SCAN_HISTORY.slice(0, Number(query.get('limit') ?? 20)) }
-        : unauthenticated,
+    handler: ({ query }) => {
+      if (!readSessionRole()) return unauthenticated;
+
+      const q = (query.get('q') ?? '').trim().toLowerCase();
+      const verdict = query.get('verdict') ?? '';
+      const from = query.get('from') ?? '';
+      const to = query.get('to') ?? '';
+
+      const rows = SCAN_HISTORY.filter((row) => {
+        if (deleted.has(row.id)) return false;
+        if (q && !`${row.batchNumber} ${row.drugName ?? ''}`.toLowerCase().includes(q))
+          return false;
+        if (verdict && row.verdict !== verdict) return false;
+        if (from && row.verifiedAt < from) return false;
+        // `to` is a date; compare against end of that day.
+        if (to && row.verifiedAt > `${to}T23:59:59Z`) return false;
+        return true;
+      });
+
+      const page = Math.max(1, Number(query.get('page') ?? 1));
+      const limit = Math.min(100, Math.max(1, Number(query.get('limit') ?? 20)));
+      const start = (page - 1) * limit;
+      return {
+        body: { results: rows.slice(start, start + limit), total: rows.length, page, limit },
+      };
+    },
+  },
+  {
+    method: 'DELETE',
+    pattern: /^\/scan\/([^/]+)$/,
+    handler: ({ params }) => {
+      if (!readSessionRole()) return unauthenticated;
+      deleted.add(params[0] ?? '');
+      return { status: 204 };
+    },
   },
   {
     method: 'POST',

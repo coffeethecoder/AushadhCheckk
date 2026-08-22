@@ -41,7 +41,10 @@ export default function Dashboard() {
   const { user } = useAuth();
 
   const summary = useQuery({ queryKey: ['scan', 'summary'], queryFn: () => scanApi.summary() });
-  const recent = useQuery({ queryKey: ['scan', 'history', 5], queryFn: () => scanApi.history(5) });
+  const recent = useQuery({
+    queryKey: ['scan', 'history', 5],
+    queryFn: () => scanApi.history({ limit: 5 }),
+  });
   const unread = useQuery({
     queryKey: ['alerts', 'unread-count'],
     queryFn: () => alertsApi.unreadCount(),
@@ -123,7 +126,7 @@ export default function Dashboard() {
 
         {recent.isError && <p className="p-5 text-sm text-slate-600">{t('common.unreachable')}</p>}
 
-        {recent.data && recent.data.length === 0 && (
+        {recent.data && recent.data.results.length === 0 && (
           <div className="p-5">
             <p className="text-sm text-slate-600">{t('dashboard.recent.empty')}</p>
             <Link to="/scan" className="mt-3 inline-block">
@@ -134,9 +137,9 @@ export default function Dashboard() {
           </div>
         )}
 
-        {recent.data && recent.data.length > 0 && (
+        {recent.data && recent.data.results.length > 0 && (
           <ul className="divide-y divide-slate-100">
-            {recent.data.map((scan) => (
+            {recent.data.results.map((scan) => (
               <li key={scan.id}>
                 <Link
                   to={`/scan/result/${scan.id}`}

@@ -59,6 +59,16 @@ export interface RegistryStats {
   registryUpdatedAt: string;
 }
 
+/** One row in the user's scan history (P8). */
+export interface ScanHistoryItem {
+  id: string;
+  verdict: Verdict;
+  batchNumber: string;
+  drugName: string | null;
+  manufacturer: string | null;
+  verifiedAt: string;
+}
+
 /** Paginated registry search (P11). */
 export interface SearchResults {
   results: BatchRecord[];

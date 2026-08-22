@@ -1,7 +1,6 @@
 /** Scan and verification endpoints. */
 import { request, upload } from './client';
-import type { ScanHistoryItem } from './alerts';
-import type { VerificationResult } from './types';
+import type { ScanHistoryItem, Verdict, VerificationResult } from './types';
 
 /**
  * Where a field was found on the image, normalised 0–1 relative to the image's
@@ -93,7 +92,41 @@ export function summary(): Promise<ScanSummary> {
   return request<ScanSummary>('/scan/summary');
 }
 
-/** Paginated scan history, newest first (P8). */
-export function history(limit = 5): Promise<ScanHistoryItem[]> {
-  return request<ScanHistoryItem[]>('/scan/history', { query: { limit } });
+export interface HistoryParams {
+  /** Batch-number search. */
+  q?: string;
+  verdict?: Verdict;
+  from?: string;
+  to?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface HistoryResults {
+  results: ScanHistoryItem[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+/** Paginated scan history, newest first. Owner-filtered server-side (P8). */
+export function history(params: HistoryParams = {}): Promise<HistoryResults> {
+  return request<HistoryResults>('/scan/history', {
+    query: {
+      ...(params.q ? { q: params.q } : {}),
+      ...(params.verdict ? { verdict: params.verdict } : {}),
+      ...(params.from ? { from: params.from } : {}),
+      ...(params.to ? { to: params.to } : {}),
+      page: params.page ?? 1,
+      limit: params.limit ?? 20,
+    },
+  });
+}
+
+/**
+ * Delete one scan. The server filters by owner in the same query — a scan
+ * belonging to someone else is a 404, not a 403 (CLAUDE.md §3.2).
+ */
+export function remove(id: string): Promise<void> {
+  return request<void>(`/scan/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }

@@ -455,5 +455,40 @@
       },
       "privacyNote": "We ask for as little as possible. We never need your date of birth, address or location."
     }
+  },
+  "history": {
+    "title": "Your scan history",
+    "lead": "Every batch you've checked. These stay monitored — if CDSCO flags one later, you'll be told.",
+    "search": "Search by batch number or medicine",
+    "filterVerdict": "Result",
+    "allVerdicts": "All results",
+    "from": "From",
+    "to": "To",
+    "clear": "Clear filters",
+    "count": "{{count}} scans",
+    "countFiltered": "{{count}} of {{total}} scans",
+    "selected": "{{count}} selected",
+    "selectAll": "Select all on this page",
+    "delete": "Delete selected",
+    "deleting": "Deleting…",
+    "deleteConfirm": "Delete {{count}} scan(s)? They stop being monitored, so you won't be alerted if these batches are flagged later.",
+    "export": "Export CSV",
+    "columns": {
+      "medicine": "Medicine",
+      "batch": "Batch",
+      "date": "Checked",
+      "result": "Result"
+    },
+    "empty": {
+      "title": "Nothing checked yet",
+      "body": "Batches you check will appear here, and stay monitored against future CDSCO alerts.",
+      "cta": "Check a medicine"
+    },
+    "emptyFiltered": {
+      "title": "No scans match those filters",
+      "cta": "Clear filters"
+    },
+    "monitoringNote": "Deleting a scan removes it from monitoring. You won't be alerted about that batch again.",
+    "error": "Could not load your history."
   }
 }

@@ -19,10 +19,11 @@ import type {
   ManufacturerProfile,
   RegistryStats,
   Role,
+  ScanHistoryItem,
   User,
   VerificationResult,
 } from '../api/types';
-import type { UserAlert, ScanHistoryItem } from '../api/alerts';
+import type { UserAlert } from '../api/alerts';
 import type { ScanSummary } from '../api/scan';
 
 const REGISTRY_UPDATED = '2026-08-12T00:00:00Z';
