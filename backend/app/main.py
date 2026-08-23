@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import settings
+from app.core.exceptions import AppError
 from app.core.security import assert_signing_key_usable
 from app.db import check_db_connection
 from app.routers import account, admin, alerts, auth, registry, scan
@@ -65,6 +66,49 @@ app.add_middleware(
 )
 
 
+def _with_cors(request: Request, response: JSONResponse) -> JSONResponse:
+    """Re-attach CORS headers to an error response.
+
+    ServerErrorMiddleware sits OUTSIDE CORSMiddleware, so a response produced by
+    an exception handler at this level does not pass back through it. Without
+    these headers the browser reports a server error as a *CORS* failure and the
+    real cause becomes invisible.
+    """
+    origin = request.headers.get("origin")
+    if origin and origin in settings.cors_origins_list:
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Access-Control-Allow-Credentials"] = "true"
+        response.headers["Vary"] = "Origin"
+    return response
+
+
+@app.exception_handler(AppError)
+async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
+    """Map a deliberate application error to its response (CLAUDE.md §4).
+
+    Services raise `AppError` subclasses and never import `HTTPException`, so
+    business logic stays callable from a script or a test without the web
+    framework. Everything a client is meant to see arrives through here; anything
+    else falls to the handler below and becomes a generic 500.
+
+    Logged at WARNING with no stack trace — these are expected outcomes, and a
+    404 that prints a traceback trains people to ignore tracebacks.
+    """
+    logger.warning(
+        "app_error path=%s method=%s code=%s status=%s",
+        request.url.path,
+        request.method,
+        exc.code,
+        exc.status_code,
+    )
+    response = JSONResponse(status_code=exc.status_code, content=exc.payload())
+    for header, value in exc.headers.items():
+        response.headers[header] = value
+    for cookie in exc.clear_cookies:
+        response.delete_cookie(cookie, path="/", samesite=settings.COOKIE_SAMESITE)
+    return _with_cors(request, response)
+
+
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Turn any unhandled error into a generic JSON 500 (CLAUDE.md §4, §3.11).
@@ -89,14 +133,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
         status_code=500,
         content={"detail": "Something went wrong. Please try again.", "code": "internal_error"},
     )
-    # ServerErrorMiddleware sits OUTSIDE CORSMiddleware, so a handler at this
-    # level has to attach the headers itself or the browser sees a CORS error.
-    origin = request.headers.get("origin")
-    if origin and origin in settings.cors_origins_list:
-        response.headers["Access-Control-Allow-Origin"] = origin
-        response.headers["Access-Control-Allow-Credentials"] = "true"
-        response.headers["Vary"] = "Origin"
-    return response
+    return _with_cors(request, response)
 
 
 # Mount Routers

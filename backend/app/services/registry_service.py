@@ -8,9 +8,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.cdsco_alert import CDSCOAlert
 from app.repositories.alert_repo import AlertRepository
 from app.repositories.batch_repo import BatchRepository
+from app.repositories.monitoring_repo import MonitoringRepository
+from app.repositories.scan_repo import ScanRepository
 from app.repositories.source_repo import SourceRepository
 from app.schemas.registry import RegistryFacets, RegistryStats, SearchResults
-from app.schemas.verification import BatchRecordOut, RecordSource
+from app.schemas.verification import BatchRecordOut, Coverage, RecordSource
 
 
 def _as_datetime(value: date | None) -> datetime | None:
@@ -56,20 +58,39 @@ class RegistryService:
         self.alert_repo = AlertRepository(session)
         self.batch_repo = BatchRepository(session)
         self.source_repo = SourceRepository(session)
+        self.scan_repo = ScanRepository(session)
+        self.monitoring_repo = MonitoringRepository(session)
 
     async def stats(self) -> RegistryStats:
         """Landing-page counters.
 
-        `scans_performed` and `batches_monitored` are 0 until the scan-history
-        and backward-channel tables exist. Returning a real 0 is correct; a
-        fabricated number on the landing page would undercut the whole claim.
+        Every figure here is now a real count. `scans_performed` and
+        `batches_monitored` used to be hardcoded 0 pending the scan-history and
+        backward-channel tables; both exist, so the placeholders are gone. A
+        stale zero on the landing page is worse than an absent number — it reads
+        as "nobody uses this".
         """
         return RegistryStats(
             batch_records=await self.batch_repo.count_all(),
             alerts=await self.alert_repo.count_all(),
-            scans_performed=0,
-            batches_monitored=0,
+            scans_performed=await self.scan_repo.count_all(),
+            batches_monitored=await self.monitoring_repo.count_all(),
             registry_updated_at=await self.source_repo.latest_ingested_at(),
+        )
+
+    async def coverage(self) -> Coverage:
+        """What a search actually covers — the standalone form of Zone 1's line.
+
+        Returned inline by `/scan/verify` as well; this endpoint exists so P11
+        and the "what did you check against" link can state the same numbers
+        without running a verification to get them.
+        """
+        return Coverage(
+            total_batch_records=await self.batch_repo.count_all(),
+            total_alerts_ingested=await self.alert_repo.count_all(),
+            last_ingest_date=await self.source_repo.latest_ingested_at(),
+            earliest_alert_date=_as_datetime(await self.alert_repo.earliest_alert_date()),
+            monitored_batch_count=await self.monitoring_repo.count_all(),
         )
 
     async def recent(self, limit: int = 5) -> list[BatchRecordOut]:

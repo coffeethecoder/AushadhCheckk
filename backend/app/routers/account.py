@@ -7,13 +7,13 @@ this codebase is most exposed to: there is no id to tamper with.
 
 import logging
 
-from fastapi import APIRouter, HTTPException, Request, Response, status
+from fastapi import APIRouter, Request, Response, status
 
 from app.core.deps import ACCESS_COOKIE, REFRESH_COOKIE, CurrentUser, DbSession
+from app.core.exceptions import RateLimitedError
 from app.core.rate_limit import export_limiter
 from app.schemas.account import AccountExport, DeleteAccountRequest
 from app.services.account_service import AccountService
-from app.services.auth_service import AuthError
 
 logger = logging.getLogger("aushadhcheck.account")
 
@@ -30,10 +30,9 @@ async def export_data(user: CurrentUser, db: DbSession) -> AccountExport:
     Excludes password and token digests by construction — see `ExportedProfile`.
     """
     if export_limiter.is_limited(str(user.id)):
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="You have requested your data several times recently. Try again later.",
-            headers={"Retry-After": str(export_limiter.retry_after_seconds(str(user.id)))},
+        raise RateLimitedError(
+            "You have requested your data several times recently. Try again later.",
+            retry_after=export_limiter.retry_after_seconds(str(user.id)),
         )
     export_limiter.record(str(user.id))
 
@@ -58,10 +57,7 @@ async def delete_account(
     says so before this is called; that warning is part of the feature, not
     decoration.
     """
-    try:
-        await AccountService(db).delete(user, payload.password)
-    except AuthError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    await AccountService(db).delete(user, payload.password)
 
     # The account is gone; the cookies must go with it, or the browser keeps
     # presenting a session for a user that no longer exists.

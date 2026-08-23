@@ -117,6 +117,16 @@ class ScanRepository:
         rows = list((await self.session.execute(stmt)).scalars().all())
         return rows[:limit], len(rows) > limit
 
+    async def count_all(self) -> int:
+        """Every verification ever run, for the landing-page counter.
+
+        Not owner-scoped, and deliberately so: this is an aggregate over the
+        whole service with no row or identity exposed. It is the one query in
+        this repository that does not take a `user_id`.
+        """
+        stmt = select(func.count()).select_from(VerificationLog)
+        return int((await self.session.execute(stmt)).scalar_one())
+
     async def verdict_counts(self, user_id: uuid.UUID) -> dict[str, int]:
         """Per-verdict totals for the dashboard tiles, owner-scoped."""
         rows = await self.session.execute(

@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.core.exceptions import AppError
 from app.core.mailer import mailer
 from app.core.security import (
     create_access_token,
@@ -42,13 +43,20 @@ from app.schemas.auth import (
 INVALID_CREDENTIALS = "Invalid email or password"
 
 
-class AuthError(Exception):
-    """Authentication failure carrying the HTTP status the router should use."""
+class AuthError(AppError):
+    """An authentication or account failure that is safe to show the caller.
 
-    def __init__(self, message: str, status_code: int = 401) -> None:
-        super().__init__(message)
+    An `AppError`, so the global handler renders it and the routers no longer
+    catch-and-re-raise it as an `HTTPException` (§4). `message` is kept as an
+    alias for `detail` because call sites and tests read it.
+    """
+
+    status_code = 401
+    code = "auth_failed"
+
+    def __init__(self, message: str, status_code: int = 401, *, code: str | None = None) -> None:
+        super().__init__(message, code=code, status_code=status_code)
         self.message = message
-        self.status_code = status_code
 
 
 @dataclass

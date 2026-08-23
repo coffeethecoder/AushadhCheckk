@@ -8,10 +8,11 @@ exists.
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import CurrentUser, OptionalUser
+from app.core.exceptions import NotFoundError
 from app.db import get_db
 from app.schemas.alerts import UnreadCount, UserAlertOut
 from app.services.alert_service import AlertService
@@ -61,7 +62,7 @@ async def unread_count(user: OptionalUser, db: DbSession) -> UnreadCount:
 async def mark_read(alert_id: uuid.UUID, user: CurrentUser, db: DbSession) -> None:
     """Mark one of your own alerts as read. Repeat calls are also 204."""
     if not await AlertService(db).mark_read(user.id, alert_id):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found")
+        raise NotFoundError("Alert not found")
 
 
 @router.patch(
@@ -72,4 +73,4 @@ async def mark_read(alert_id: uuid.UUID, user: CurrentUser, db: DbSession) -> No
 async def dismiss(alert_id: uuid.UUID, user: CurrentUser, db: DbSession) -> None:
     """Hide one of your own alerts from the inbox. The row is kept."""
     if not await AlertService(db).dismiss(user.id, alert_id):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found")
+        raise NotFoundError("Alert not found")

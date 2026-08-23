@@ -3,10 +3,11 @@
 import logging
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request, Response, status
+from fastapi import APIRouter, Request, Response, status
 
 from app.config import settings
 from app.core.deps import ACCESS_COOKIE, REFRESH_COOKIE, CurrentUser, DbSession
+from app.core.exceptions import RateLimitedError, UnauthorizedError
 from app.core.rate_limit import (
     login_account_limiter,
     login_ip_limiter,
@@ -97,11 +98,7 @@ async def register(payload: RegisterRequest, response: Response, db: DbSession) 
     outright rather than downgrading it, so a client cannot believe it succeeded
     (§3.2). Admin comes from the server-side ADMIN_EMAILS allowlist.
     """
-    try:
-        user, tokens = await AuthService(db).register(payload)
-    except AuthError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
-
+    user, tokens = await AuthService(db).register(payload)
     _set_session_cookies(response, tokens)
     return user
 
@@ -124,19 +121,18 @@ async def login(
 
     for limiter, key in ((login_account_limiter, account_key), (login_ip_limiter, ip_key)):
         if limiter.is_limited(key):
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Too many attempts. Please wait a few minutes and try again.",
-                headers={"Retry-After": str(limiter.retry_after_seconds(key))},
+            raise RateLimitedError(
+                "Too many attempts. Please wait a few minutes and try again.",
+                retry_after=limiter.retry_after_seconds(key),
             )
 
     try:
         user, tokens = await AuthService(db).login(payload.email, payload.password)
-    except AuthError as exc:
-        # Count the failure against both budgets.
+    except AuthError:
+        # Count the failure against both budgets, then let it through unchanged.
         login_account_limiter.record(account_key)
         login_ip_limiter.record(ip_key)
-        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+        raise
 
     # A legitimate user who mistyped twice should not carry those attempts.
     login_account_limiter.reset(account_key)
@@ -153,13 +149,15 @@ async def refresh(request: Request, response: Response, db: DbSession) -> UserOu
     """
     raw = request.cookies.get(REFRESH_COOKIE)
     if not raw:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+        raise UnauthorizedError()
 
     try:
         user, tokens = await AuthService(db).refresh(raw)
     except AuthError as exc:
-        _clear_session_cookies(response)
-        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+        # Expire the cookies on the way out. Writing them to `response` here
+        # looked right but never took effect: raising discards that object.
+        exc.clear_cookies = [ACCESS_COOKIE, REFRESH_COOKIE]
+        raise
 
     _set_session_cookies(response, tokens)
     return user
@@ -214,10 +212,7 @@ async def reset_password(payload: ResetPasswordRequest, response: Response, db: 
     Ends every existing session and invalidates every other outstanding reset
     link for the account (§3.1).
     """
-    try:
-        await AuthService(db).reset_password(payload.token, payload.password)
-    except AuthError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    await AuthService(db).reset_password(payload.token, payload.password)
 
     # If the browser happened to hold a session, it is dead now.
     _clear_session_cookies(response)
@@ -233,10 +228,7 @@ async def update_me(
 
     Role and email are not accepted here (§3.2).
     """
-    try:
-        return await AuthService(db).update_profile(user, payload)
-    except AuthError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    return await AuthService(db).update_profile(user, payload)
 
 
 @router.post(
@@ -251,9 +243,5 @@ async def change_password(
     db: DbSession,
 ) -> None:
     """Change the password, ending every session including this one."""
-    try:
-        await AuthService(db).change_password(user, payload.current_password, payload.new_password)
-    except AuthError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
-
+    await AuthService(db).change_password(user, payload.current_password, payload.new_password)
     _clear_session_cookies(response)

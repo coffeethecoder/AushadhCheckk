@@ -9,10 +9,11 @@ import uuid
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query
 from pydantic import BeforeValidator
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import NotFoundError
 from app.db import get_db
 from app.schemas.registry import (
     RegistryFacets,
@@ -20,7 +21,7 @@ from app.schemas.registry import (
     SearchResults,
     SearchSort,
 )
-from app.schemas.verification import BatchRecordOut, DrugProfile, ManufacturerProfile
+from app.schemas.verification import BatchRecordOut, Coverage, DrugProfile, ManufacturerProfile
 from app.services.profile_service import ProfileService
 from app.services.registry_service import RegistryService
 
@@ -55,6 +56,18 @@ async def recent(
 ) -> list[BatchRecordOut]:
     """Most recently published CDSCO alerts, newest first."""
     return await RegistryService(db).recent(limit)
+
+
+@router.get("/coverage", response_model=Coverage, summary="What a search covers")
+async def coverage(db: DbSession) -> Coverage:
+    """The quantified "we completed a search" line, on its own.
+
+    `/scan/verify` already returns this inline so State B costs no extra round
+    trip. This standalone form exists for P11 and for the "what did you check
+    against?" link, which need the same numbers without running a verification
+    to obtain them.
+    """
+    return await RegistryService(db).coverage()
 
 
 @router.get("/facets", response_model=RegistryFacets, summary="Distinct filter values")
@@ -116,9 +129,7 @@ async def manufacturer_profile(
     """
     profile = await ProfileService(db).manufacturer_profile(name, period_months=months)
     if profile is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Manufacturer not recognised"
-        )
+        raise NotFoundError("Manufacturer not recognised")
     return profile
 
 
@@ -134,7 +145,7 @@ async def drug_profile(
     """Alert history for one medicine across every manufacturer."""
     profile = await ProfileService(db).drug_profile(name)
     if profile is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Medicine not recognised")
+        raise NotFoundError("Medicine not recognised")
     return profile
 
 
@@ -143,5 +154,5 @@ async def get_record(record_id: uuid.UUID, db: DbSession) -> BatchRecordOut:
     """One record with full provenance (P10). Public and shareable."""
     record = await RegistryService(db).get(record_id)
     if record is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Record not found")
+        raise NotFoundError("Record not found")
     return record

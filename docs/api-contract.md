@@ -356,12 +356,33 @@ measured numbers or `null`; never a placeholder.
 Computed from `batch_records`, no new data source. They change only on ingest —
 cache in Redis keyed on ingest run ID.
 
-- `GET /registry/manufacturer/{normalisedName}/profile` → `manufacturerProfile`
-- `GET /registry/drug/{normalisedName}/profile` → `drugProfile`
-- `GET /registry/coverage` → `coverage`
+- `GET /batches/profile/manufacturer?name=…&months=24` → `manufacturerProfile`
+- `GET /batches/profile/drug?name=…` → `drugProfile`
+- `GET /batches/coverage` → `coverage`
 
-The frontend gets these inline from `/scan/verify`; these standalone endpoints
-back the "View all alerts from this manufacturer" link and P11.
+**The name is a query parameter, not a path segment.** An earlier draft of this
+document specified `/registry/manufacturer/{normalisedName}/profile`, and it
+cannot work: CDSCO publishes the manufacturer as one field containing the legal
+entity *and* its full postal address, and those strings routinely contain
+slashes — `M/s.` alone appears in a large share of rows. A slash in a path
+segment has to survive percent-encoding through nginx, which normalises `%2F`
+by default, so the name would arrive truncated or the route would 404. The
+query parameter has no such problem.
+
+These live under `/batches` rather than `/registry` because that is the prefix
+every other registry route already uses and that the frontend client is written
+against — `/batches/stats`, `/recent`, `/search`, `/facets`, `/{id}`. One prefix,
+not two.
+
+The frontend gets all three inline from `/scan/verify`, so State B costs no extra
+round trip; the standalone endpoints back the "View all alerts from this
+manufacturer" link and P11, which need the numbers without running a
+verification to get them.
+
+An unrecognised manufacturer or medicine is a `404` — deliberately distinct from
+a `200` carrying `alertCount: 0`. "We have no record of this maker" and "this
+maker has no published alerts" are different statements, and only the second is
+a signal.
 
 ---
 
@@ -421,5 +442,26 @@ per IP — this is an unauthenticated write endpoint.
 ## Not yet consumed by the frontend
 
 Specified in §5, no UI calling them yet — build when the page lands:
-`GET /batches/search` (P11), `DELETE /scan/{id}` (P8), the inventory endpoints
-(P13–P15), explanation and admin endpoints (P16–P19).
+the inventory endpoints (P13–P15), `POST /reports` (P14), the explanation
+endpoint (P17), and the admin review/ingest endpoints (P18–P19).
+
+`GET /batches/search` (P11) and `DELETE /scan/{id}` (P8) have since been built
+and are in use.
+
+## Error responses
+
+Every deliberate error returns the same shape, from a single handler
+(`app/core/exceptions.py`):
+
+```jsonc
+{ "detail": "Scan not found", "code": "not_found" }
+```
+
+Branch on `code`, never on `detail` — the detail is user-facing copy and will be
+translated. Codes in use: `not_found`, `unauthorized`, `forbidden`,
+`invalid_input`, `conflict`, `rate_limited`, `upstream_unavailable`,
+`auth_failed`, `internal_error`.
+
+`rate_limited` carries a `Retry-After` header. An unexpected failure is always
+`500 internal_error` with a generic detail — the real error goes to the log and
+never to the client.

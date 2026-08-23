@@ -8,9 +8,10 @@ import uuid
 from collections.abc import Callable, Coroutine
 from typing import Annotated, Any
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import ForbiddenError, UnauthorizedError
 from app.core.security import decode_access_token
 from app.db import get_db
 from app.models.user import User, UserRole
@@ -56,11 +57,7 @@ async def get_current_user(
     the guest case rather than an error (api-contract.md).
     """
     if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Not authenticated",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        raise UnauthorizedError(headers={"WWW-Authenticate": "Bearer"})
     return user
 
 
@@ -84,10 +81,7 @@ def require_role(
             # 403, not 404: the caller is authenticated and the route itself is
             # not a secret. Resource *existence* is what a 404 protects, and
             # that is handled by owner-filtered queries.
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="You do not have access to this resource.",
-            )
+            raise ForbiddenError()
         return user
 
     return _guard

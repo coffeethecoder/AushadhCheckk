@@ -8,7 +8,6 @@ from fastapi import (
     APIRouter,
     Depends,
     File,
-    HTTPException,
     Query,
     Request,
     UploadFile,
@@ -18,6 +17,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.ml_client import MLServiceUnavailableError, ml_client
 from app.core.deps import CurrentUser, OptionalUser
+from app.core.exceptions import (
+    InvalidInputError,
+    NotFoundError,
+    RateLimitedError,
+    UpstreamUnavailableError,
+)
 from app.core.rate_limit import upload_limiter
 from app.core.upload import UploadRejectedError, sanitise_image
 from app.db import get_db
@@ -113,18 +118,17 @@ async def scan_image(
     are ours, not the caller's.
     """
     if not images:
-        raise HTTPException(status_code=422, detail="Attach at least one photo.")
+        raise InvalidInputError("Attach at least one photo.")
     if len(images) > 2:
-        raise HTTPException(status_code=422, detail="At most two photos: front and back.")
+        raise InvalidInputError("At most two photos: front and back.")
 
     # Per-user when signed in, per-IP otherwise. The ML pipeline is expensive,
     # which makes this a trivial denial-of-service vector without a limit (§3.4).
     bucket = f"user:{user.id}" if user else f"ip:{_client_ip(request)}"
     if upload_limiter.is_limited(bucket):
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many photos uploaded. Please wait a few minutes.",
-            headers={"Retry-After": str(upload_limiter.retry_after_seconds(bucket))},
+        raise RateLimitedError(
+            "Too many photos uploaded. Please wait a few minutes.",
+            retry_after=upload_limiter.retry_after_seconds(bucket),
         )
     upload_limiter.record(bucket)
 
@@ -134,7 +138,7 @@ async def scan_image(
         try:
             clean = sanitise_image(raw)
         except UploadRejectedError as exc:
-            raise HTTPException(status_code=422, detail=exc.message) from exc
+            raise InvalidInputError(exc.message) from exc
         sanitised.append((clean.filename, clean.content, clean.content_type))
 
     try:
@@ -142,9 +146,7 @@ async def scan_image(
     except MLServiceUnavailableError as exc:
         # 503, not 500: the request was fine, the reader is not available. The
         # UI can offer manual entry instead of showing a generic failure.
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
-        ) from exc
+        raise UpstreamUnavailableError(str(exc)) from exc
 
     return ExtractedFieldsOut(
         # Not a saved scan — nothing is verified or recorded yet (I4). This id
@@ -225,7 +227,7 @@ async def delete_scan(scan_id: uuid.UUID, user: CurrentUser, db: DbSession) -> N
     (§3.2). The owner predicate is part of the DELETE statement itself.
     """
     if not await VerificationService(db).delete_scan(scan_id, user.id):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Scan not found")
+        raise NotFoundError("Scan not found")
 
 
 @router.get(
@@ -249,7 +251,7 @@ async def get_scan(
     service = VerificationService(db)
     result = await service.get_scan(scan_id, user_id=user.id if user else None)
     if result is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Scan not found")
+        raise NotFoundError("Scan not found")
     return result
 
 
@@ -272,5 +274,5 @@ async def monitor_scan(scan_id: uuid.UUID, user: CurrentUser, db: DbSession) -> 
     """
     enrolled = await AlertService(db).enrol_by_scan_id(user.id, scan_id)
     if enrolled is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Scan not found")
+        raise NotFoundError("Scan not found")
     return MonitorEnrolment(enrolled=True)
