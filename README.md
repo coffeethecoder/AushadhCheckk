@@ -172,7 +172,9 @@ http://localhost:8000/batches/stats should report ~6,364 batch records.
 | `Could not establish initial connection to PostgreSQL` | only the root `.env`, so `DATABASE_URL` points at the Docker hostname `postgres` | create `backend/.env` too |
 | `Address already in use` on 8000 or 5173 | a server is already running | `lsof -iTCP:8000 -sTCP:LISTEN -n -P` (Windows: `netstat -ano \| findstr :8000`) |
 | Frontend starts on **5174** | 5173 was taken; CORS is pinned to 5173 | free 5173 and restart — Vite is set to `strictPort` so this should now fail loudly instead |
-| "Could not reach the server" in the UI, backend clearly running | CORS — wrong origin (`127.0.0.1` instead of `localhost`, or a different port) | use `http://localhost:5173`, or add the origin to `CORS_ALLOWED_ORIGINS` |
+| "Could not reach the server" in the UI, backend clearly running, **common on Windows** | `uvicorn` binds `127.0.0.1` (IPv4 only) but the frontend calls `localhost`, which Windows often resolves to `::1` (IPv6) first — nothing is listening there | open `http://127.0.0.1:8000/health` and `http://localhost:8000/health`; if only the first works, set `VITE_API_BASE_URL=http://127.0.0.1:8000` and restart the frontend |
+| "Could not reach the server", and the console names CORS | wrong origin (a different port, or `127.0.0.1` when only `localhost` is allowed) | use `http://localhost:5173`, or add the origin to `CORS_ALLOWED_ORIGINS` |
+| Console shows a CORS error **and** a 500 | not a CORS problem — an unhandled server error carries no CORS headers, so the browser mislabels it. Check the backend terminal for the real traceback | usually a missing `JWT_SECRET` (step 2) or an un-migrated database (step 5) |
 | `JWT_SECRET is still the placeholder` | step 2's secret generation skipped | run it |
 | Every scan returns `no_alert_on_record` | registry empty | step 5's seed |
 | `Refusing to run tests against database 'aushadhcheck'` | `pytest` pointed at the dev DB | `createdb aushadhcheck_test` |
