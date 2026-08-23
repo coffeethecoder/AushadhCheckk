@@ -26,6 +26,9 @@ from app.schemas.verification import (
     ManufacturerProfile,
     Monitoring,
     RecordSource,
+    ScanHistoryItem,
+    ScanHistoryResults,
+    ScanSummary,
     VerificationRequest,
     VerificationResponse,
     VerificationVerdict,
@@ -56,6 +59,7 @@ class VerificationService:
     async def verify(
         self,
         request: VerificationRequest | dict[str, Any] | str,
+        user_id: uuid.UUID | None = None,
     ) -> VerificationResponse:
         """Verify a medicine batch deterministically against official CDSCO records.
 
@@ -100,6 +104,7 @@ class VerificationService:
                 registry_updated_at=registry_updated_at,
                 now=now,
                 start_time=start_time,
+                user_id=user_id,
             )
 
         # 3. Deterministic exact batch lookup.
@@ -123,6 +128,7 @@ class VerificationService:
                 registry_updated_at=registry_updated_at,
                 now=now,
                 start_time=start_time,
+                user_id=user_id,
             )
 
         # 4. Resolve the best matching batch and its published alerts.
@@ -154,6 +160,7 @@ class VerificationService:
                 registry_updated_at=registry_updated_at,
                 now=now,
                 start_time=start_time,
+                user_id=user_id,
             )
 
         # Batch is known but carries no published alert — still State B. Here we
@@ -173,18 +180,22 @@ class VerificationService:
             registry_updated_at=registry_updated_at,
             now=now,
             start_time=start_time,
+            user_id=user_id,
         )
 
-    async def get_scan(self, scan_id: uuid.UUID) -> VerificationResponse | None:
+    async def get_scan(
+        self, scan_id: uuid.UUID, user_id: uuid.UUID | None = None
+    ) -> VerificationResponse | None:
         """Rebuild a stored verification for `GET /scan/{id}`.
 
         The audit log records the verdict that was served, so the result a user
         revisits is the one they were originally shown — it is never recomputed
         against a registry that may have changed since.
 
-        Ownership filtering is not applied yet; see `ScanRepository.get_by_id`.
+        Owner-filtered in the same query (§3.2): another user's scan returns None
+        and the router answers 404, which does not confirm the row exists.
         """
-        log = await self.scan_repo.get_by_id(scan_id)
+        log = await self.scan_repo.get_by_id(scan_id, user_id)
         if log is None:
             return None
 
@@ -228,6 +239,64 @@ class VerificationService:
             drug_profile=drug_profile,
             monitoring=Monitoring(enrolled=False, monitored_batch_count=0),
         )
+
+    async def history(
+        self,
+        user_id: uuid.UUID,
+        *,
+        q: str | None = None,
+        verdict: str | None = None,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        page: int = 1,
+        limit: int = 20,
+    ) -> ScanHistoryResults:
+        """One page of the signed-in user's own scans (P8)."""
+        rows, total = await self.scan_repo.history(
+            user_id,
+            q=q,
+            verdict=verdict,
+            date_from=date_from,
+            date_to=date_to,
+            page=page,
+            limit=limit,
+        )
+        return ScanHistoryResults(
+            results=[
+                ScanHistoryItem(
+                    id=row.id,
+                    verdict=VerificationVerdict(row.verdict),
+                    batch_number=row.batch_input,
+                    drug_name=row.drug_input,
+                    manufacturer=row.manufacturer_input,
+                    verified_at=row.created_at,
+                )
+                for row in rows
+            ],
+            total=total,
+            page=page,
+            limit=limit,
+        )
+
+    async def summary(self, user_id: uuid.UUID) -> ScanSummary:
+        """Owner-scoped dashboard counts.
+
+        `no_alert_on_record` is reported under its own name and never folded
+        into anything that reads as a clean total (Invariant I2).
+        """
+        counts = await self.scan_repo.verdict_counts(user_id)
+        return ScanSummary(
+            total_scans=sum(counts.values()),
+            with_published_alert=counts.get(VerificationVerdict.RECALLED.value, 0),
+            no_alert_on_record=counts.get(VerificationVerdict.NO_ALERT_ON_RECORD.value, 0),
+            not_matched=counts.get(VerificationVerdict.NOT_IN_REGISTRY.value, 0),
+            # Enrolment lands with the backward channel; a real 0 beats a guess.
+            monitored_batches=0,
+        )
+
+    async def delete_scan(self, scan_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+        """Delete one of the user's own scans (P8). Owner-filtered in the query."""
+        return await self.scan_repo.delete_by_id(scan_id, user_id)
 
     @staticmethod
     def _unpack(
@@ -299,6 +368,7 @@ class VerificationService:
         registry_updated_at: datetime | None,
         now: datetime,
         start_time: float,
+        user_id: uuid.UUID | None = None,
         manufacturer_profile: ManufacturerProfile | None = None,
         drug_profile: DrugProfile | None = None,
     ) -> VerificationResponse:
@@ -317,6 +387,9 @@ class VerificationService:
             verdict=verdict.value,
             matched_batch_id=matched_batch_id,
             latency_ms=latency_ms,
+            # None for a guest scan, which is deliberate: guest scans are
+            # session-scoped and not linked to a person (§3.9).
+            user_id=user_id,
         )
         self.session.add(log)
         await self.session.commit()

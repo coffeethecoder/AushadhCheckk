@@ -93,7 +93,9 @@
       "manufacturer": "Manufacturer",
       "drug": "Medicine",
       "viewSource": "View source CDSCO document, page {{page}}",
-      "scanAnother": "Scan another"
+      "scanAnother": "Scan another",
+      "sourceUnavailable": "From the CDSCO NSQ portal feed, which publishes no page-level document link for this record.",
+      "viewSourceNoPage": "View source CDSCO document"
     },
     "stateA": {
       "title": "This batch has a published CDSCO alert",
@@ -385,7 +387,9 @@
       "methodDeterministic": "Parsed directly from the document",
       "methodLlm": "Language-model assisted, then reviewed by a person",
       "reviewed": "Reviewed and approved by an administrator",
-      "checksum": "Document checksum"
+      "checksum": "Document checksum",
+      "sourceUnavailable": "This record came from the CDSCO NSQ portal feed, which publishes no page-level document link. The checksum below identifies the exact data we ingested.",
+      "sourceLinkNoPage": "View source CDSCO document"
     },
     "related": {
       "title": "Other alerts from this manufacturer",

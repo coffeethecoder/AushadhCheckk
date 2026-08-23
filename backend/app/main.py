@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.db import check_db_connection
-from app.routers import auth, registry, scan
+from app.routers import admin, auth, registry, scan
 
 logger = logging.getLogger("aushadhcheck")
 
@@ -57,6 +57,7 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(scan.router)
 app.include_router(registry.router)
+app.include_router(admin.router)
 
 
 @app.get("/health")

@@ -63,16 +63,24 @@ function StateA({ result }: { result: VerificationResult }) {
             />
           </dl>
 
-          {/* Invariant I7: verifiable, not asserted. */}
-          <a
-            href={record.source.pdfUrl}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="mt-4 inline-flex items-center gap-1.5 text-sm text-info underline underline-offset-2 hover:no-underline"
-          >
-            <ExternalLink aria-hidden className="size-4" />
-            {t('result.common.viewSource', { page: record.source.pageNumber })}
-          </a>
+          {/* Invariant I7: verifiable, not asserted. The link renders only when
+              we actually hold a document URL — an anchor with no href, or a
+              "page" with no number, asserts a citation we cannot honour. */}
+          {record.source.pdfUrl ? (
+            <a
+              href={record.source.pdfUrl}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="mt-4 inline-flex items-center gap-1.5 text-sm text-info underline underline-offset-2 hover:no-underline"
+            >
+              <ExternalLink aria-hidden className="size-4" />
+              {record.source.pageNumber !== null
+                ? t('result.common.viewSource', { page: record.source.pageNumber })
+                : t('result.common.viewSourceNoPage')}
+            </a>
+          ) : (
+            <p className="mt-4 text-sm text-slate-600">{t('result.common.sourceUnavailable')}</p>
+          )}
         </Card>
       )}
 

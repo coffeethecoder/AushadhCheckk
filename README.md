@@ -42,60 +42,158 @@ The three that bite hardest:
 ---
 
 ## Quick start
-cp .env.example .env
-No Docker needed. One command:
 
-```bash
-./setup.sh
-```
+Six steps from a fresh clone to a working stack. Do them in order — most setup problems
+are step 2 or step 4 skipped.
 
-That checks prerequisites, creates `.env` with a generated `JWT_SECRET`, installs the
-frontend, and creates a virtualenv per Python service. Safe to re-run.
+### 1. Prerequisites
 
-Prerequisites it will tell you about if missing:
+Node 20+, Python **3.12** specifically (`pandas` needs ≥3.11, `numpy` needs ≥3.12, and the
+pinned wheel set is verified against cp312), and PostgreSQL 15+.
 
 ```bash
 brew install node python@3.12 libmagic postgresql@17
 ```
 
-Python **3.12** specifically — `pandas` needs ≥3.11, `numpy` needs ≥3.12, and the pinned
-wheel set is verified against cp312.
+On Windows: install Node and Python 3.12 from their sites, and PostgreSQL from
+postgresql.org (its installer bundles **pgAdmin**, which is the easiest way to browse the
+tables later). Docker is an alternative to installing Postgres — see step 3 — but it is
+never required.
 
-Then start Postgres and set `DATABASE_URL` in `.env`. Easiest is the container — unlike
-MongoDB, Postgres runs fine on Docker Desktop:
+### 2. Create BOTH `.env` files
+
+**This is the step people miss.** Both are gitignored, so a fresh clone has neither, and
+copying only the root one is not enough.
+
+```bash
+cp .env.example .env && cp backend/.env.example backend/.env
+```
+
+Windows: `copy .env.example .env` then `copy backend\.env.example backend\.env`.
+
+Why two: the root `.env` is shared config and points `DATABASE_URL` at host `postgres` —
+the Docker Compose service name, which only resolves **inside** Docker. `backend/.env`
+overrides it with `localhost` for running natively. With only the root file you get:
+
+```
+[AushadhCheck WARNING] Could not establish initial connection to PostgreSQL.
+```
+
+With neither, the backend refuses to import at all.
+
+Then generate a real `JWT_SECRET` — the example ships a placeholder the code deliberately
+rejects, so auth would fail:
+
+```bash
+python3 -c "import secrets,pathlib,re; p=pathlib.Path('.env'); p.write_text(re.sub(r'^JWT_SECRET=.*$','JWT_SECRET='+secrets.token_urlsafe(48),p.read_text(),flags=re.M))"
+```
+
+To give yourself the admin dashboard, add your address to `ADMIN_EMAILS` in `.env`. It is
+an exact-match allowlist checked server-side, never a domain rule — registration is open,
+so a domain match would let anyone self-promote (CLAUDE.md §3.2).
+
+### 3. Install dependencies
+
+```bash
+./setup.sh
+```
+
+Checks prerequisites, installs the frontend, and creates a virtualenv per Python service.
+Safe to re-run. `./setup.sh --frontend` does frontend only; `./setup.sh --ml` also builds
+`ml-service` (heavy: torch + paddle, several GB) — skipped by default since only the L3
+owner needs it.
+
+On Windows, do it by hand:
+
+```bash
+cd frontend && npm ci && cd ..\backend && python -m venv .venv && .venv\Scripts\pip install -r requirements-dev.txt
+```
+
+### 4. Start Postgres and create the databases
+
+Either the container:
 
 ```bash
 docker compose up -d postgres redis
 ```
 
-Or run Postgres natively with `brew services start postgresql@17` and point `DATABASE_URL`
-at it.
-
-### Running it
+…or a native install (`brew services start postgresql@17`), in which case create the
+database yourself and set `DATABASE_URL` in `backend/.env` to your own role —
+`backend/.env.example` lists the three common forms:
 
 ```bash
-cd frontend && npm run dev
+createdb aushadhcheck && createdb aushadhcheck_test
+```
+
+`aushadhcheck_test` is separate on purpose: the suite commits, and it **refuses to run**
+against a database whose name does not end in `_test` so it can never write into your dev
+data. With Docker, create it inside the container:
+
+```bash
+docker compose exec postgres createdb -U aushadhcheck aushadhcheck_test
+```
+
+### 5. Create the schema and load the registry
+
+```bash
+cd backend && .venv/bin/python -m alembic upgrade head
 ```
 
 ```bash
-cd backend && source .venv/bin/activate && uvicorn app.main:app --reload
+.venv/bin/python scripts/seed_cdsco.py --commit
 ```
 
-Frontend on http://localhost:5173, backend health on http://localhost:8000/health.
+That loads ~6,400 real CDSCO NSQ records. Without it you get a running API over an empty
+registry, and every scan returns `no_alert_on_record`. Windows: `.venv\Scripts\python.exe`
+in place of `.venv/bin/python`.
 
-Other setup modes:
+### 6. Run it
 
 ```bash
-./setup.sh --frontend    # frontend only
-./setup.sh --ml          # also ml-service (heavy: torch + paddle, several GB)
+cd backend && .venv/bin/python -m uvicorn app.main:app --reload
 ```
 
-`ml-service` is skipped by default — only the L3 owner needs it, and it is late in the
-build order.
+```bash
+npm run dev --prefix frontend
+```
 
-**Docker is parked.** The Dockerfiles and compose files are written and verified but are
-not part of the daily loop. See [docs/DOCKER.md](docs/DOCKER.md) — it also records three
-dependency traps worth knowing about.
+Frontend on **http://localhost:5173** — that exact origin, since the backend's CORS
+allowlist is pinned to it and any other port fails as a misleading "could not reach the
+server". Backend health on http://localhost:8000/health, and
+http://localhost:8000/batches/stats should report ~6,364 batch records.
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `PostgreSQL configuration is missing` at startup | no `.env` files | step 2 |
+| `Could not establish initial connection to PostgreSQL` | only the root `.env`, so `DATABASE_URL` points at the Docker hostname `postgres` | create `backend/.env` too |
+| `Address already in use` on 8000 or 5173 | a server is already running | `lsof -iTCP:8000 -sTCP:LISTEN -n -P` (Windows: `netstat -ano \| findstr :8000`) |
+| Frontend starts on **5174** | 5173 was taken; CORS is pinned to 5173 | free 5173 and restart — Vite is set to `strictPort` so this should now fail loudly instead |
+| "Could not reach the server" in the UI, backend clearly running | CORS — wrong origin (`127.0.0.1` instead of `localhost`, or a different port) | use `http://localhost:5173`, or add the origin to `CORS_ALLOWED_ORIGINS` |
+| `JWT_SECRET is still the placeholder` | step 2's secret generation skipped | run it |
+| Every scan returns `no_alert_on_record` | registry empty | step 5's seed |
+| `Refusing to run tests against database 'aushadhcheck'` | `pytest` pointed at the dev DB | `createdb aushadhcheck_test` |
+
+### Browsing the database
+
+```bash
+psql -d aushadhcheck -c "\dt"
+```
+
+`\d users` describes one table, `\q` quits. For a GUI, **pgAdmin** ships with the Windows
+PostgreSQL installer; TablePlus and DBeaver also work. Connect to `localhost:5432`,
+database `aushadhcheck`.
+
+`verification_logs` holds scan history — health-adjacent personal data under the DPDP Act.
+Fine to browse on local dev data; never paste it into a screenshot or a shared channel
+once there are real users (§3.9).
+
+**Docker is parked** as the daily loop — the Dockerfiles and compose files are written and
+verified, but the native path above is what we use. See [docs/DOCKER.md](docs/DOCKER.md),
+which also records three dependency traps worth knowing about.
 
 ---
 

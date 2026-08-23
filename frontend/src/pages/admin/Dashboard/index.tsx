@@ -3,14 +3,22 @@
 //
 // Shows: registry size + growth, last ingest run, review queue depth,
 // scan volume + verdict distribution, alert delivery, parse accuracy.
-// No API wiring yet — every number below is mock data shaped like the
-// eventual GET /admin/stats, /admin/ingest-runs, /registry/coverage
-// responses, so swapping in real fetches later is a drop-in.
+//
+// The four headline stat cards are wired to GET /admin/stats and show REAL
+// numbers. Everything else on this page — the growth sparkline, ingest-run
+// panel, delivery breakdown — is still mock data, and is labelled as such:
+// this is the page whose figures get screenshotted, so an invented number
+// presented as real is worse here than an obvious gap.
+//
+// Anything the backend cannot measure yet comes back null and renders as
+// "Not measured", never as a stand-in figure.
 //
 // No charting or icon library dependency — sparkline and bars are
 // hand-rolled SVG/CSS so this compiles without extra installs.
 
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import * as adminApi from '../../../api/admin';
 
 /* --------------------------------------------------------------------- */
 /* Mock data                                                              */
@@ -127,15 +135,10 @@ const ingestRuns: IngestRun[] = [
 
 const reviewQueue = { depth: 27, deltaThisWeek: 9 };
 
-const alertDelivery = {
-  triggered: 212,
-  inApp: 212,
-  push: 164,
-  email: 198,
-  readRate: 84,
-};
-
-const parseAccuracy = { precision: 96.4, recall: 94.1, testSetSize: 12 };
+// `alertDelivery` and `parseAccuracy` mock constants were removed: those two
+// cards now read from GET /admin/stats, which returns null for both because
+// neither is measurable yet. A 96.4% accuracy that nothing produced is exactly
+// the number that gets repeated in a slide.
 
 /* --------------------------------------------------------------------- */
 /* Verdict token map — Invariant I2: three states, no green, ever.        */
@@ -314,6 +317,12 @@ export default function Dashboard() {
   const [triggering, setTriggering] = useState(false);
   const [lastTriggered, setLastTriggered] = useState<string | null>(null);
 
+  // Real counters. Admin-guarded server-side; a non-admin never gets here.
+  const stats = useQuery({ queryKey: ['admin', 'stats'], queryFn: () => adminApi.stats() });
+  const s = stats.data;
+  const num = (value: number | undefined) =>
+    value === undefined ? '—' : value.toLocaleString('en-IN');
+
   const latestRun: IngestRun | undefined = ingestRuns[0];
   const queueGrowing = reviewQueue.deltaThisWeek > 0;
 
@@ -358,21 +367,34 @@ export default function Dashboard() {
 
       {/* Stat row */}
       <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Registry size" value="14,320" sub="batch records · 38 alerts published" />
         <StatCard
-          label="Scans this month"
-          value={totalScans.toLocaleString('en-IN')}
-          sub="96 recalled · 3,204 no alert · 542 not in registry"
+          label="Registry size"
+          value={num(s?.registrySize)}
+          sub={`batch records · ${num(s?.alertsPublished)} alerts published`}
         />
         <StatCard
+          label="Scans recorded"
+          value={num(s?.totalScans)}
+          sub={
+            s
+              ? `${num(s.scansByVerdict.recalled)} recalled · ${num(s.scansByVerdict.noAlertOnRecord)} no alert · ${num(s.scansByVerdict.notInRegistry)} not in registry`
+              : undefined
+          }
+        />
+        {/* Null means "not measured", and says so. Substituting a plausible
+            figure on the page people screenshot is how invented numbers end up
+            being quoted as results. */}
+        <StatCard
           label="Alerts delivered"
-          value={alertDelivery.triggered.toString()}
-          sub={`${alertDelivery.readRate}% read within 7 days`}
+          value={
+            s?.alertsDelivered === null ? 'Not measured' : num(s?.alertsDelivered ?? undefined)
+          }
+          sub="needs the backward channel"
         />
         <StatCard
           label="Parse accuracy"
-          value={`${parseAccuracy.precision}%`}
-          sub={`precision · ${parseAccuracy.recall}% recall, ${parseAccuracy.testSetSize}-PDF held-out set`}
+          value={s?.parseAccuracy === null ? 'Not measured' : `${String(s?.parseAccuracy ?? '—')}%`}
+          sub="needs the ML pipeline and a labelled held-out set"
         />
       </div>
 

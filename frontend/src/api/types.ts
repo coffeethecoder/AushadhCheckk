@@ -50,9 +50,15 @@ export interface BatchRecord {
    * assertion.
    */
   source: {
-    pdfUrl: string;
-    pageNumber: number;
-    checksum: string;
+    /**
+     * Null when the record came from the CDSCO portal's JSON feed, which
+     * publishes no per-document URL or page. The backend returns null rather
+     * than inventing a citation — a fabricated page number is worse than an
+     * absent one — so every render site must guard these two.
+     */
+    pdfUrl: string | null;
+    pageNumber: number | null;
+    checksum: string | null;
     /** When our pipeline committed this row. */
     ingestedAt: string;
     /**

@@ -72,19 +72,27 @@ function FlaggedCard({ item }: { item: InventoryItem }) {
         </div>
       </dl>
 
-      {/* I7: the citation is what makes this printout usable as evidence. */}
+      {/* I7: the citation is what makes this printout usable as evidence. An
+          inspector reading a dead link is worse served than one reading an
+          honest note about where the record came from. */}
       {record.data && (
         <p className="mt-3 text-sm">
           <span className="text-slate-500">{t('flaggedPage.source')}: </span>
-          <a
-            href={record.data.source.pdfUrl}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="inline-flex items-center gap-1 text-info underline underline-offset-2 print:text-slate-900 print:no-underline"
-          >
-            <ExternalLink aria-hidden className="size-3.5 print:hidden" />
-            {t('result.common.viewSource', { page: record.data.source.pageNumber })}
-          </a>
+          {record.data.source.pdfUrl ? (
+            <a
+              href={record.data.source.pdfUrl}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="inline-flex items-center gap-1 text-info underline underline-offset-2 print:text-slate-900 print:no-underline"
+            >
+              <ExternalLink aria-hidden className="size-3.5 print:hidden" />
+              {record.data.source.pageNumber !== null
+                ? t('result.common.viewSource', { page: record.data.source.pageNumber })
+                : t('result.common.viewSourceNoPage')}
+            </a>
+          ) : (
+            <span className="text-slate-700">{t('result.common.sourceUnavailable')}</span>
+          )}
         </p>
       )}
 

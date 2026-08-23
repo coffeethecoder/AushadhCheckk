@@ -1,15 +1,24 @@
 """Repository for past verification results (the scan audit log)."""
 
 import uuid
+from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import Select, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.verification_log import VerificationLog
 
 
 class ScanRepository:
-    """Data access layer for previously recorded verifications."""
+    """Data access layer for previously recorded verifications.
+
+    Every method here takes `user_id` and applies it inside the SAME query
+    (CLAUDE.md §3.2). Never fetch-then-compare: a query that returns the row and
+    checks ownership afterwards has already leaked whether the row exists, and
+    it is one early `return` away from leaking the row itself.
+    """
+
+    MAX_LIMIT = 100
 
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
@@ -17,26 +26,98 @@ class ScanRepository:
     async def get_by_id(
         self,
         scan_id: uuid.UUID,
-        user_id: uuid.UUID | None = None,
+        user_id: uuid.UUID | None,
     ) -> VerificationLog | None:
-        """Fetch one past verification.
+        """Fetch one past verification belonging to `user_id`.
 
-        SECURITY — INCOMPLETE OWNERSHIP FILTER (CLAUDE.md §3.2).
-
-        `verification_logs` has no `user_id` column yet, because there is no user
-        model or authentication in the codebase at all. The `user_id` parameter
-        exists so the filter can be added in the *same* query the moment auth
-        lands — `.where(VerificationLog.id == scan_id, VerificationLog.user_id ==
-        user_id)` — rather than being bolted on as a fetch-then-compare.
-
-        Until then this endpoint is readable by anyone holding the id. Scan ids
-        are UUIDv4 and therefore unguessable, but that is obscurity, not access
-        control, and scan history is health-adjacent personal data under the DPDP
-        Act (§3.9). **This must not ship to production as-is.**
+        A guest (`user_id=None`) may read only guest scans — rows with no owner.
+        That keeps a signed-out visitor from reading a signed-in user's history
+        by holding an id, while still letting the guest scan flow work.
         """
-        stmt = select(VerificationLog).where(VerificationLog.id == scan_id)
-        if user_id is not None:
-            # Ownership goes in the same query, never a post-fetch comparison.
-            stmt = stmt.where(VerificationLog.user_id == user_id)  # type: ignore[attr-defined]
-        result = await self.session.execute(stmt)
-        return result.scalar_one_or_none()
+        stmt = select(VerificationLog).where(
+            VerificationLog.id == scan_id,
+            VerificationLog.user_id == user_id,
+        )
+        return (await self.session.execute(stmt)).scalar_one_or_none()
+
+    def _history_filter(
+        self,
+        user_id: uuid.UUID,
+        q: str | None,
+        verdict: str | None,
+        date_from: date | None,
+        date_to: date | None,
+    ) -> Select[tuple[VerificationLog]]:
+        """Owner-scoped base query for history and its count."""
+        stmt = select(VerificationLog).where(VerificationLog.user_id == user_id)
+
+        if q:
+            term = f"%{q}%"
+            stmt = stmt.where(
+                or_(
+                    VerificationLog.batch_input.ilike(term),
+                    VerificationLog.drug_input.ilike(term),
+                )
+            )
+        if verdict:
+            stmt = stmt.where(VerificationLog.verdict == verdict)
+        if date_from:
+            stmt = stmt.where(VerificationLog.created_at >= date_from)
+        if date_to:
+            stmt = stmt.where(VerificationLog.created_at <= date_to)
+        return stmt
+
+    async def history(
+        self,
+        user_id: uuid.UUID,
+        *,
+        q: str | None = None,
+        verdict: str | None = None,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        page: int = 1,
+        limit: int = 20,
+    ) -> tuple[list[VerificationLog], int]:
+        """One page of the user's own scans, newest first."""
+        page = max(1, page)
+        limit = min(max(1, limit), self.MAX_LIMIT)
+
+        base = self._history_filter(user_id, q, verdict, date_from, date_to)
+
+        total = int(
+            (
+                await self.session.execute(select(func.count()).select_from(base.subquery()))
+            ).scalar_one()
+        )
+
+        rows = await self.session.execute(
+            base.order_by(VerificationLog.created_at.desc(), VerificationLog.id.desc())
+            .offset((page - 1) * limit)
+            .limit(limit)
+        )
+        return list(rows.scalars().all()), total
+
+    async def verdict_counts(self, user_id: uuid.UUID) -> dict[str, int]:
+        """Per-verdict totals for the dashboard tiles, owner-scoped."""
+        rows = await self.session.execute(
+            select(VerificationLog.verdict, func.count(VerificationLog.id))
+            .where(VerificationLog.user_id == user_id)
+            .group_by(VerificationLog.verdict)
+        )
+        return {verdict: int(n) for verdict, n in rows.all()}
+
+    async def delete_by_id(self, scan_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+        """Delete one of the user's own scans. Returns whether a row went.
+
+        The owner predicate is part of the DELETE itself, so someone else's scan
+        id simply matches nothing — there is no window where the row is loaded
+        and then rejected.
+        """
+        result = await self.session.execute(
+            delete(VerificationLog).where(
+                VerificationLog.id == scan_id,
+                VerificationLog.user_id == user_id,
+            )
+        )
+        await self.session.commit()
+        return bool(result.rowcount)

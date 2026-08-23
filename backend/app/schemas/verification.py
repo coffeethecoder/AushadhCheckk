@@ -177,6 +177,41 @@ class VerificationRequest(CamelModel):
     )
 
 
+class ScanHistoryItem(CamelModel):
+    """One row in the user's scan history (P8)."""
+
+    id: uuid.UUID
+    verdict: VerificationVerdict
+    batch_number: str
+    drug_name: str | None = None
+    manufacturer: str | None = None
+    verified_at: datetime
+
+
+class ScanHistoryResults(CamelModel):
+    """A page of scan history, newest first."""
+
+    results: list[ScanHistoryItem] = Field(default_factory=list)
+    total: int
+    page: int
+    limit: int
+
+
+class ScanSummary(CamelModel):
+    """Owner-scoped counts for the patient dashboard.
+
+    Deliberately no "safe" count. Totalling `no_alert_on_record` into something
+    reassuring is Invariant I2 broken by arithmetic — the tile is labelled for
+    what it is, a count of searches that found no published alert.
+    """
+
+    total_scans: int = 0
+    with_published_alert: int = 0
+    no_alert_on_record: int = 0
+    not_matched: int = 0
+    monitored_batches: int = 0
+
+
 class VerificationResponse(CamelModel):
     """Deterministic verification outcome — the frontend's `VerificationResult`.
 

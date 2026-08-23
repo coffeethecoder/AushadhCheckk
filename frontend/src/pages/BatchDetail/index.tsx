@@ -138,15 +138,25 @@ export default function BatchDetail() {
         <CardTitle>{t('batch.provenance.title')}</CardTitle>
         <p className="mt-2 text-sm text-slate-600">{t('batch.provenance.lead')}</p>
 
-        <a
-          href={data.source.pdfUrl}
-          target="_blank"
-          rel="noreferrer noopener"
-          className="mt-4 inline-flex items-center gap-1.5 text-sm text-info underline underline-offset-2 hover:no-underline"
-        >
-          <ExternalLink aria-hidden className="size-4" />
-          {t('batch.provenance.sourceLink', { page: data.source.pageNumber })}
-        </a>
+        {data.source.pdfUrl ? (
+          <a
+            href={data.source.pdfUrl}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="mt-4 inline-flex items-center gap-1.5 text-sm text-info underline underline-offset-2 hover:no-underline"
+          >
+            <ExternalLink aria-hidden className="size-4" />
+            {data.source.pageNumber !== null
+              ? t('batch.provenance.sourceLink', { page: data.source.pageNumber })
+              : t('batch.provenance.sourceLinkNoPage')}
+          </a>
+        ) : (
+          // No document URL in the feed. Say so plainly — the checksum below is
+          // still a real, checkable identifier for what we ingested.
+          <p className="mt-4 max-w-prose text-sm text-slate-600">
+            {t('batch.provenance.sourceUnavailable')}
+          </p>
+        )}
 
         <dl className="mt-4 divide-y divide-slate-100 border-t border-slate-100">
           <Row label={t('batch.provenance.ingested')} value={formatDate(data.source.ingestedAt)} />
@@ -158,7 +168,9 @@ export default function BatchDetail() {
                 : t('batch.provenance.methodDeterministic')
             }
           />
-          <Row label={t('batch.provenance.checksum')} value={data.source.checksum} />
+          {data.source.checksum && (
+            <Row label={t('batch.provenance.checksum')} value={data.source.checksum} />
+          )}
         </dl>
 
         {data.adminVerified && (
