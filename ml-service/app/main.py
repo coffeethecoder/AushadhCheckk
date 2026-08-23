@@ -1,19 +1,138 @@
 """ML service entrypoint.
 
-Scaffold state: exposes /health only. The real surface is
-/ml/preprocess, /ml/ocr, /ml/reconcile, /ml/anomalies and /ml/pipeline.
-
 This service assists extraction and matching only. No output from it may reach
 a verdict field (Invariant I1), and anomaly endpoints return observations with
 confidence scores, never a counterfeit determination (Invariant I5).
+
+The OCR engine is loaded lazily on first use rather than at import: the model
+weights are large, and a service that cannot answer /health until they load
+looks dead to every orchestrator and healthcheck.
 """
 
-from fastapi import FastAPI
+import logging
+from typing import Annotated, Any
 
-app = FastAPI(title="AushadhCheck ML", docs_url=None, redoc_url=None, openapi_url=None)
+from fastapi import FastAPI, File, HTTPException, UploadFile
+
+logger = logging.getLogger("aushadhcheck.ml")
+
+app = FastAPI(
+    title="AushadhCheck ML",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
+
+# Populated on first OCR call. None until then.
+_engine: Any = None
+_engine_error: str | None = None
+
+
+def _get_extractor() -> Any:
+    """Resolve the OCR entry point once, on first use.
+
+    Importing pulls RapidOCR, spaCy and scispaCy plus their model weights —
+    seconds to minutes, and several GB. Doing it at module scope would mean
+    /health does not answer until it finishes, which reads as "dead" to every
+    healthcheck and orchestrator.
+
+    Import failures are captured rather than raised so /health keeps answering
+    and the caller gets a clear 503 instead of a crashed process.
+    """
+    global _engine, _engine_error
+
+    if _engine is not None:
+        return _engine
+    if _engine_error is not None:
+        raise RuntimeError(_engine_error)
+
+    try:
+        from app.ocr.field_extraction import extract_medicine_info
+
+        _engine = extract_medicine_info
+        return _engine
+    except Exception as exc:
+        _engine_error = f"{type(exc).__name__}: {exc}"
+        logger.exception("ocr.engine_load_failed")
+        raise RuntimeError(_engine_error) from exc
 
 
 @app.get("/health")
 async def health() -> dict[str, str]:
-    """Liveness probe. Model readiness is reported separately once models load."""
+    """Liveness probe. Answers before the models are loaded, by design."""
     return {"status": "ok"}
+
+
+@app.get("/ready")
+async def ready() -> dict[str, Any]:
+    """Readiness: whether the OCR engine can actually load.
+
+    Separate from /health so a container is not killed while several GB of
+    weights are still loading.
+    """
+    try:
+        _get_extractor()
+        return {"status": "ready", "ocr": True}
+    except RuntimeError as exc:
+        return {"status": "degraded", "ocr": False, "reason": str(exc)}
+
+
+@app.post("/ml/ocr")
+async def ocr(images: Annotated[list[UploadFile], File()]) -> dict[str, Any]:
+    """Read medicine packaging and return the fields found.
+
+    **Invariant I4**: the caller shows these to the user for confirmation and
+    verifies against the confirmed values, never against this output directly.
+
+    **Invariant I1**: nothing returned here is a verdict, or an input to one.
+
+    Bytes arriving here have already been validated, re-encoded and stripped of
+    EXIF by the backend (§3.4) — this service never sees a raw client upload.
+    """
+    if not images:
+        raise HTTPException(status_code=422, detail="No image supplied.")
+
+    try:
+        extract = _get_extractor()
+    except RuntimeError as exc:
+        # 503 rather than 500: the request was well-formed, the reader is not
+        # available. The backend turns this into "try manual entry".
+        raise HTTPException(
+            status_code=503, detail=f"OCR engine unavailable. {exc}"
+        ) from exc
+
+    payload = await images[0].read()
+
+    try:
+        result = extract(payload)
+    except Exception as exc:
+        # Never echo the exception text to the caller — it can carry file paths.
+        logger.exception("ocr.extract_failed")
+        raise HTTPException(
+            status_code=422, detail="That image could not be read. Try another photo."
+        ) from exc
+
+    confidence = result.get("confidence") or {}
+    return {
+        "batchNumber": result.get("batch_number"),
+        "drugName": result.get("drug_name"),
+        # The engine calls this `mfg_name`; the API contract calls it
+        # `manufacturer`. Translate here rather than leaking the internal name.
+        "manufacturer": result.get("mfg_name"),
+        "mfgDate": result.get("mfg_date"),
+        "expDate": result.get("exp_date"),
+        # Per-field 0-1. The UI marks low-confidence fields and focuses them
+        # first, so this is load-bearing rather than decorative. Renamed to
+        # match the field names the contract uses.
+        "confidence": {
+            "batchNumber": confidence.get("batch_number", 0.0),
+            "drugName": confidence.get("drug_name", 0.0),
+            "manufacturer": confidence.get("mfg_name", 0.0),
+            "mfgDate": confidence.get("mfg_date", 0.0),
+            "expDate": confidence.get("exp_date", 0.0),
+        },
+        # The engine does not report bounding boxes for final fields yet, so
+        # there is nothing to localise. The contract allows omitting this, and
+        # the UI degrades to fields-only rather than showing invented regions.
+        "regions": {},
+    }

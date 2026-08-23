@@ -53,14 +53,24 @@ rapidfuzz==3.14.5
 # --- logging ---
 structlog==26.1.0
 
-#field_extraction.py
-opencv-python
-#numpy
-spacy
-scispacy
-https://s3-us-west-2.amazonaws.com/ai2-s2-scispacy/releases/v0.5.4/en_ner_bc5cdr_md-0.5.4.tar.gz
-dateparser
-#rapidfuzz
-rapidocr-onnxruntime
-###python -m spacy download en_core_web_sm
-pathlib
+# --- OCR field extraction (app/ocr/field_extraction.py) ---
+# Pinned like everything else here (§3.10). These were previously unpinned,
+# which meant two people installing a week apart got different OCR behaviour
+# and no way to tell why.
+#
+# REMOVED: `pathlib`. That PyPI package is a dead backport of the stdlib module
+# and installing it SHADOWS the real `pathlib` on Python 3.12, breaking imports
+# across the service. `from pathlib import Path` needs nothing installed.
+#
+# REMOVED: `opencv-python`. paddlex already hard-pins opencv-contrib-python
+# above and both provide `cv2`; installing the two means whichever lands last
+# wins, silently.
+#
+# REMOVED: the scispacy model tarball fetched over https from an S3 bucket.
+# A URL requirement bypasses hash pinning and pip-audit, and the engine already
+# treats that model as optional — it catches OSError from `spacy.load` and runs
+# without it. Reinstate it deliberately, from a pinned index, if the NER path
+# proves worth it.
+rapidocr-onnxruntime==1.4.4
+spacy==3.8.7
+dateparser==1.2.2

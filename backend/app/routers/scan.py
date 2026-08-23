@@ -4,15 +4,29 @@ import uuid
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    status,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.clients.ml_client import MLServiceUnavailableError, ml_client
 from app.core.deps import CurrentUser, OptionalUser
+from app.core.rate_limit import upload_limiter
+from app.core.upload import UploadRejectedError, sanitise_image
 from app.db import get_db
 from app.schemas.verification import (
+    ExtractedFieldsOut,
     ManualScanRequest,
     ScanHistoryResults,
     ScanSummary,
+    TextRegion,
     VerificationRequest,
     VerificationResponse,
     VerificationVerdict,
@@ -23,6 +37,14 @@ from app.services.verification_service import VerificationService
 router = APIRouter(prefix="/scan", tags=["scan"])
 
 DbSession = Annotated[AsyncSession, Depends(get_db)]
+
+
+def _client_ip(request: Request) -> str:
+    """Best-effort client address for per-IP upload throttling."""
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
 
 
 @router.post(
@@ -63,6 +85,80 @@ async def verify_scan(
         manufacturer=payload.manufacturer,
     )
     return await service.verify(request, user_id=user.id if user else None)
+
+
+@router.post(
+    "/image",
+    response_model=ExtractedFieldsOut,
+    status_code=status.HTTP_200_OK,
+    summary="Read a strip photo (does NOT verify)",
+)
+async def scan_image(
+    request: Request,
+    user: OptionalUser,
+    images: Annotated[list[UploadFile], File(description="1-2 photos: front and back")],
+) -> ExtractedFieldsOut:
+    """Extract fields from a photo for the user to confirm.
+
+    **Invariant I4: this does not verify.** It returns what OCR read so the user
+    can correct it; `/scan/verify` then takes the confirmed values. We never
+    check machine-read text against the registry.
+
+    **Invariant I1** follows from that: nothing here reaches a verdict field.
+
+    Every file is validated by magic bytes, re-encoded and stripped of EXIF
+    before it leaves this process (§3.4) — the bytes forwarded to the ML service
+    are ours, not the caller's.
+    """
+    if not images:
+        raise HTTPException(status_code=422, detail="Attach at least one photo.")
+    if len(images) > 2:
+        raise HTTPException(
+            status_code=422, detail="At most two photos: front and back."
+        )
+
+    # Per-user when signed in, per-IP otherwise. The ML pipeline is expensive,
+    # which makes this a trivial denial-of-service vector without a limit (§3.4).
+    bucket = f"user:{user.id}" if user else f"ip:{_client_ip(request)}"
+    if upload_limiter.is_limited(bucket):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many photos uploaded. Please wait a few minutes.",
+            headers={"Retry-After": str(upload_limiter.retry_after_seconds(bucket))},
+        )
+    upload_limiter.record(bucket)
+
+    sanitised: list[tuple[str, bytes, str]] = []
+    for upload in images:
+        raw = await upload.read()
+        try:
+            clean = sanitise_image(raw)
+        except UploadRejectedError as exc:
+            raise HTTPException(status_code=422, detail=exc.message) from exc
+        sanitised.append((clean.filename, clean.content, clean.content_type))
+
+    try:
+        fields = await ml_client.extract_fields(sanitised)
+    except MLServiceUnavailableError as exc:
+        # 503, not 500: the request was fine, the reader is not available. The
+        # UI can offer manual entry instead of showing a generic failure.
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
+        ) from exc
+
+    return ExtractedFieldsOut(
+        # Not a saved scan — nothing is verified or recorded yet (I4). This id
+        # only correlates the confirmation step with this upload.
+        scan_id=uuid.uuid4().hex,
+        batch_number=fields.batch_number,
+        drug_name=fields.drug_name,
+        manufacturer=fields.manufacturer,
+        mfg_date=fields.mfg_date,
+        exp_date=fields.exp_date,
+        confidence=fields.confidence,
+        regions={k: TextRegion(**v) for k, v in fields.regions.items()},
+        image_url=None,
+    )
 
 
 @router.get(
@@ -129,7 +225,9 @@ async def delete_scan(scan_id: uuid.UUID, user: CurrentUser, db: DbSession) -> N
     (§3.2). The owner predicate is part of the DELETE statement itself.
     """
     if not await VerificationService(db).delete_scan(scan_id, user.id):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Scan not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Scan not found"
+        )
 
 
 @router.get(
@@ -153,5 +251,7 @@ async def get_scan(
     service = VerificationService(db)
     result = await service.get_scan(scan_id, user_id=user.id if user else None)
     if result is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Scan not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Scan not found"
+        )
     return result

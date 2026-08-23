@@ -160,8 +160,12 @@ class VerifyScanRequest(CamelModel):
     manufacturer: str | None = Field(
         default=None, max_length=NAME_MAX, description="Confirmed manufacturer name"
     )
-    mfg_date: str | None = Field(default=None, description="Confirmed manufacturing date string")
-    exp_date: str | None = Field(default=None, description="Confirmed expiry date string")
+    mfg_date: str | None = Field(
+        default=None, description="Confirmed manufacturing date string"
+    )
+    exp_date: str | None = Field(
+        default=None, description="Confirmed expiry date string"
+    )
 
 
 class VerificationRequest(CamelModel):
@@ -170,11 +174,49 @@ class VerificationRequest(CamelModel):
     batch_number: str = Field(
         ..., description="Batch number extracted from package or entered manually"
     )
-    drug_name: str | None = Field(default=None, description="Optional brand or drug name")
-    manufacturer: str | None = Field(default=None, description="Optional manufacturer name")
+    drug_name: str | None = Field(
+        default=None, description="Optional brand or drug name"
+    )
+    manufacturer: str | None = Field(
+        default=None, description="Optional manufacturer name"
+    )
     ocr_confidence: float | None = Field(
         default=None, description="Optional OCR extraction confidence score"
     )
+
+
+class TextRegion(CamelModel):
+    """Where a field was read from, normalised 0-1 against the image's own
+    dimensions so it survives any display scaling."""
+
+    x: float
+    y: float
+    width: float
+    height: float
+
+
+class ExtractedFieldsOut(CamelModel):
+    """OCR output for the user to confirm (P6).
+
+    Invariant I4: this endpoint does NOT verify. We never check machine-read
+    text against the registry — the user confirms it first, and `/scan/verify`
+    takes only confirmed fields.
+
+    Every field is nullable: OCR failing to find a batch number is an ordinary
+    outcome, not an error.
+    """
+
+    scan_id: str
+    batch_number: str | None = None
+    drug_name: str | None = None
+    manufacturer: str | None = None
+    mfg_date: str | None = None
+    exp_date: str | None = None
+    # Per-field, 0-1. P6 marks the weak ones and focuses them first, so this is
+    # not decorative.
+    confidence: dict[str, float] = Field(default_factory=dict)
+    regions: dict[str, TextRegion] = Field(default_factory=dict)
+    image_url: str | None = None
 
 
 class ScanHistoryItem(CamelModel):

@@ -91,6 +91,18 @@ class Settings(BaseSettings):
     # Where the reset link points. The frontend route is /reset-password/:token.
     FRONTEND_BASE_URL: str = "http://localhost:5173"
 
+    # Image upload (§3.4). Enforced here AND at the reverse proxy.
+    UPLOAD_MAX_BYTES: int = 10 * 1024 * 1024
+    UPLOAD_MAX_IMAGE_PIXELS: int = 40_000_000
+    UPLOAD_MAX_DIMENSION: int = 8000
+    RATE_LIMIT_UPLOAD_PER_USER_PER_HOUR: int = 30
+    RATE_LIMIT_UPLOAD_PER_IP_PER_HOUR: int = 60
+
+    # ml-service. The timeout is a hard cap so a crafted image cannot pin a
+    # worker indefinitely (§3.4).
+    ML_SERVICE_URL: str = "http://localhost:8001"
+    ML_SERVICE_TIMEOUT_SECONDS: int = 20
+
     # Outbound email. Empty SMTP_HOST means "log instead of send", which is the
     # development default — see app/core/mailer.py.
     SMTP_HOST: str = ""
@@ -105,7 +117,9 @@ class Settings(BaseSettings):
     @property
     def admin_emails(self) -> frozenset[str]:
         """Lowercased admin allowlist. Empty means nobody is auto-promoted."""
-        return frozenset(e.strip().lower() for e in self.ADMIN_EMAILS.split(",") if e.strip())
+        return frozenset(
+            e.strip().lower() for e in self.ADMIN_EMAILS.split(",") if e.strip()
+        )
 
     @computed_field
     @property
@@ -125,7 +139,11 @@ class Settings(BaseSettings):
     @property
     def cors_origins_list(self) -> list[str]:
         """Parse comma-separated CORS allowed origins."""
-        return [origin.strip() for origin in self.CORS_ALLOWED_ORIGINS.split(",") if origin.strip()]
+        return [
+            origin.strip()
+            for origin in self.CORS_ALLOWED_ORIGINS.split(",")
+            if origin.strip()
+        ]
 
     @computed_field
     @property
@@ -141,7 +159,11 @@ class Settings(BaseSettings):
 
         if self.POSTGRES_USER:
             user = self.POSTGRES_USER.strip()
-            auth = f"{user}:{self.POSTGRES_PASSWORD.strip()}" if self.POSTGRES_PASSWORD else user
+            auth = (
+                f"{user}:{self.POSTGRES_PASSWORD.strip()}"
+                if self.POSTGRES_PASSWORD
+                else user
+            )
             return f"postgresql+asyncpg://{auth}@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
 
         raise ValueError(

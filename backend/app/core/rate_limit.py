@@ -59,7 +59,9 @@ def _make_limiters() -> tuple[SlidingWindowLimiter, SlidingWindowLimiter]:
         SlidingWindowLimiter(
             max_events=settings.RATE_LIMIT_LOGIN_PER_ACCOUNT, window_seconds=window
         ),
-        SlidingWindowLimiter(max_events=settings.RATE_LIMIT_LOGIN_PER_IP, window_seconds=window),
+        SlidingWindowLimiter(
+            max_events=settings.RATE_LIMIT_LOGIN_PER_IP, window_seconds=window
+        ),
     )
 
 
@@ -81,3 +83,18 @@ def _make_reset_limiter() -> SlidingWindowLimiter:
 
 
 reset_request_limiter = _make_reset_limiter()
+
+
+# Image uploads. The ML pipeline is expensive, so an unthrottled upload endpoint
+# is a trivial denial-of-service vector (§3.4). Keyed per user when signed in
+# and per IP otherwise, so a guest cannot spend a signed-in user's budget.
+def _make_upload_limiter() -> SlidingWindowLimiter:
+    from app.config import settings
+
+    return SlidingWindowLimiter(
+        max_events=settings.RATE_LIMIT_UPLOAD_PER_USER_PER_HOUR,
+        window_seconds=3600,
+    )
+
+
+upload_limiter = _make_upload_limiter()
