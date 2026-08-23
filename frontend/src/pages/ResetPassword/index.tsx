@@ -13,6 +13,7 @@ import { Button } from '../../components/ui/Button';
 import { Card, CardTitle } from '../../components/ui/Card';
 import { cn } from '../../lib/cn';
 import { MIN_PASSWORD_LENGTH, assessPassword } from '../../lib/password';
+import { PasswordInput } from '../../components/ui/PasswordInput';
 
 export default function ResetPassword() {
   const { t } = useTranslation();
@@ -76,12 +77,9 @@ export default function ResetPassword() {
         >
           <label className="block">
             <span className="text-sm font-medium text-slate-800">{t('reset.password')}</span>
-            <input
-              type="password"
+            <PasswordInput
               value={password}
-              onChange={(event) => {
-                setPassword(event.target.value);
-              }}
+              onChange={setPassword}
               autoComplete="new-password"
               className={cn(field, touched && !assessment.acceptable && 'border-danger')}
             />

@@ -23,6 +23,7 @@ import { useOffline } from '../../contexts/OfflineContext';
 import { LANGUAGE_LABELS, SUPPORTED_LANGUAGES, isLanguage } from '../../i18n/config';
 import { formatDate } from '../../lib/format';
 import { MIN_PASSWORD_LENGTH, assessPassword } from '../../lib/password';
+import { PasswordInput } from '../../components/ui/PasswordInput';
 
 const field =
   'mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900';
@@ -234,12 +235,9 @@ export default function Settings() {
             <span className="text-sm font-medium text-slate-800">
               {t('settings.password.current')}
             </span>
-            <input
-              type="password"
+            <PasswordInput
               value={currentPassword}
-              onChange={(event) => {
-                setCurrentPassword(event.target.value);
-              }}
+              onChange={setCurrentPassword}
               autoComplete="current-password"
               className={field}
             />
@@ -249,12 +247,9 @@ export default function Settings() {
             <span className="text-sm font-medium text-slate-800">
               {t('settings.password.next')}
             </span>
-            <input
-              type="password"
+            <PasswordInput
               value={newPassword}
-              onChange={(event) => {
-                setNewPassword(event.target.value);
-              }}
+              onChange={setNewPassword}
               autoComplete="new-password"
               className={field}
             />
@@ -334,12 +329,9 @@ export default function Settings() {
                 <span className="text-sm font-medium text-slate-800">
                   {t('settings.data.deletePassword')}
                 </span>
-                <input
-                  type="password"
+                <PasswordInput
                   value={deletePassword}
-                  onChange={(event) => {
-                    setDeletePassword(event.target.value);
-                  }}
+                  onChange={setDeletePassword}
                   autoComplete="current-password"
                   className={field}
                 />

@@ -12,6 +12,7 @@ import { ApiError } from '../../api/types';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { cn } from '../../lib/cn';
+import { PasswordInput } from '../../components/ui/PasswordInput';
 
 interface LocationState {
   /** Set by RoleGuard when it bounces someone off a protected route. */
@@ -91,12 +92,9 @@ export default function Login() {
 
           <label className="mt-4 block">
             <span className="text-sm font-medium text-slate-800">{t('auth.login.password')}</span>
-            <input
-              type="password"
+            <PasswordInput
               value={password}
-              onChange={(event) => {
-                setPassword(event.target.value);
-              }}
+              onChange={setPassword}
               autoComplete="current-password"
               className={cn(field, missing && password === '' && 'border-danger')}
             />

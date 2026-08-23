@@ -20,6 +20,7 @@ import { LANGUAGE_LABELS, SUPPORTED_LANGUAGES } from '../../i18n/config';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { cn } from '../../lib/cn';
 import { MIN_PASSWORD_LENGTH, assessPassword } from '../../lib/password';
+import { PasswordInput } from '../../components/ui/PasswordInput';
 
 type SignupRole = 'patient' | 'pharmacist';
 
@@ -200,12 +201,9 @@ export default function Register() {
             <span className="text-sm font-medium text-slate-800">
               {t('auth.register.password')}
             </span>
-            <input
-              type="password"
+            <PasswordInput
               value={password}
-              onChange={(event) => {
-                setPassword(event.target.value);
-              }}
+              onChange={setPassword}
               autoComplete="new-password"
               className={cn(field, touched && !assessment.acceptable && 'border-danger')}
             />
