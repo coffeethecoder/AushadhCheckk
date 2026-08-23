@@ -44,9 +44,7 @@ class ExtractedFields:
 class MLClient:
     """Talks to the ml-service over HTTP."""
 
-    def __init__(
-        self, base_url: str | None = None, timeout: float | None = None
-    ) -> None:
+    def __init__(self, base_url: str | None = None, timeout: float | None = None) -> None:
         self.base_url = (base_url or settings.ML_SERVICE_URL).rstrip("/")
         self.timeout = timeout or settings.ML_SERVICE_TIMEOUT_SECONDS
 
@@ -59,9 +57,7 @@ class MLClient:
         except httpx.HTTPError:
             return False
 
-    async def extract_fields(
-        self, images: list[tuple[str, bytes, str]]
-    ) -> ExtractedFields:
+    async def extract_fields(self, images: list[tuple[str, bytes, str]]) -> ExtractedFields:
         """Run OCR over one or two strip photos.
 
         `images` is a list of (filename, content, content_type) — already
@@ -69,8 +65,7 @@ class MLClient:
         re-encoded JPEG, never the bytes the client sent.
         """
         files = [
-            ("images", (name, content, content_type))
-            for name, content, content_type in images
+            ("images", (name, content, content_type)) for name, content, content_type in images
         ]
 
         try:
@@ -80,15 +75,11 @@ class MLClient:
                 payload: dict[str, Any] = response.json()
         except httpx.TimeoutException as exc:
             logger.warning("ml.timeout after %ss", self.timeout)
-            raise MLServiceUnavailableError(
-                "The reader took too long. Try again."
-            ) from exc
+            raise MLServiceUnavailableError("The reader took too long. Try again.") from exc
         except httpx.HTTPError as exc:
             # Log the failure class only — never the image or the response body.
             logger.warning("ml.unreachable: %s", type(exc).__name__)
-            raise MLServiceUnavailableError(
-                "The reader is unavailable right now."
-            ) from exc
+            raise MLServiceUnavailableError("The reader is unavailable right now.") from exc
 
         return ExtractedFields(
             batch_number=payload.get("batchNumber") or payload.get("batch_number"),

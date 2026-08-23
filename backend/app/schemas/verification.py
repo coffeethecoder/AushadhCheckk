@@ -160,12 +160,8 @@ class VerifyScanRequest(CamelModel):
     manufacturer: str | None = Field(
         default=None, max_length=NAME_MAX, description="Confirmed manufacturer name"
     )
-    mfg_date: str | None = Field(
-        default=None, description="Confirmed manufacturing date string"
-    )
-    exp_date: str | None = Field(
-        default=None, description="Confirmed expiry date string"
-    )
+    mfg_date: str | None = Field(default=None, description="Confirmed manufacturing date string")
+    exp_date: str | None = Field(default=None, description="Confirmed expiry date string")
 
 
 class VerificationRequest(CamelModel):
@@ -174,12 +170,8 @@ class VerificationRequest(CamelModel):
     batch_number: str = Field(
         ..., description="Batch number extracted from package or entered manually"
     )
-    drug_name: str | None = Field(
-        default=None, description="Optional brand or drug name"
-    )
-    manufacturer: str | None = Field(
-        default=None, description="Optional manufacturer name"
-    )
+    drug_name: str | None = Field(default=None, description="Optional brand or drug name")
+    manufacturer: str | None = Field(default=None, description="Optional manufacturer name")
     ocr_confidence: float | None = Field(
         default=None, description="Optional OCR extraction confidence score"
     )

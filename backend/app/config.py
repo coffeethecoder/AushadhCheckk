@@ -117,9 +117,7 @@ class Settings(BaseSettings):
     @property
     def admin_emails(self) -> frozenset[str]:
         """Lowercased admin allowlist. Empty means nobody is auto-promoted."""
-        return frozenset(
-            e.strip().lower() for e in self.ADMIN_EMAILS.split(",") if e.strip()
-        )
+        return frozenset(e.strip().lower() for e in self.ADMIN_EMAILS.split(",") if e.strip())
 
     @computed_field
     @property
@@ -139,11 +137,7 @@ class Settings(BaseSettings):
     @property
     def cors_origins_list(self) -> list[str]:
         """Parse comma-separated CORS allowed origins."""
-        return [
-            origin.strip()
-            for origin in self.CORS_ALLOWED_ORIGINS.split(",")
-            if origin.strip()
-        ]
+        return [origin.strip() for origin in self.CORS_ALLOWED_ORIGINS.split(",") if origin.strip()]
 
     @computed_field
     @property
@@ -159,11 +153,7 @@ class Settings(BaseSettings):
 
         if self.POSTGRES_USER:
             user = self.POSTGRES_USER.strip()
-            auth = (
-                f"{user}:{self.POSTGRES_PASSWORD.strip()}"
-                if self.POSTGRES_PASSWORD
-                else user
-            )
+            auth = f"{user}:{self.POSTGRES_PASSWORD.strip()}" if self.POSTGRES_PASSWORD else user
             return f"postgresql+asyncpg://{auth}@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
 
         raise ValueError(

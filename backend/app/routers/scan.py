@@ -113,9 +113,7 @@ async def scan_image(
     if not images:
         raise HTTPException(status_code=422, detail="Attach at least one photo.")
     if len(images) > 2:
-        raise HTTPException(
-            status_code=422, detail="At most two photos: front and back."
-        )
+        raise HTTPException(status_code=422, detail="At most two photos: front and back.")
 
     # Per-user when signed in, per-IP otherwise. The ML pipeline is expensive,
     # which makes this a trivial denial-of-service vector without a limit (§3.4).
@@ -225,9 +223,7 @@ async def delete_scan(scan_id: uuid.UUID, user: CurrentUser, db: DbSession) -> N
     (§3.2). The owner predicate is part of the DELETE statement itself.
     """
     if not await VerificationService(db).delete_scan(scan_id, user.id):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Scan not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Scan not found")
 
 
 @router.get(
@@ -251,7 +247,5 @@ async def get_scan(
     service = VerificationService(db)
     result = await service.get_scan(scan_id, user_id=user.id if user else None)
     if result is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Scan not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Scan not found")
     return result

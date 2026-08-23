@@ -24,13 +24,25 @@ touches a path (§3.4 — path traversal).
 """
 
 import io
+import logging
 import uuid
 from dataclasses import dataclass
 
-import magic
 from PIL import Image, UnidentifiedImageError
 
 from app.config import settings
+
+logger = logging.getLogger("aushadhcheck.upload")
+
+# libmagic is a NATIVE library that python-magic only binds to. It is absent on
+# a stock Windows install, where the import fails outright with "failed to find
+# libmagic". Pillow's own header sniffing covers the same ground for images —
+# it reads the file signature, never the extension or Content-Type — so treat
+# libmagic as an optional cross-check rather than a hard requirement.
+try:
+    import magic as _libmagic
+except (ImportError, OSError):  # OSError: installed, but the .so/.dll is missing
+    _libmagic = None
 
 # Refuse absurd pixel counts before a full decode. Pillow warns above half this
 # and raises above the limit itself.
@@ -71,11 +83,35 @@ class SanitisedImage:
         return len(self.content)
 
 
+# Pillow's format names for the types we accept, used when libmagic is absent.
+_PILLOW_FORMAT_MIME = {
+    "JPEG": "image/jpeg",
+    "PNG": "image/png",
+    "WEBP": "image/webp",
+    "HEIF": "image/heic",
+    "HEIC": "image/heic",
+}
+
+
 def _detect_mime(raw: bytes) -> str:
-    """Identify the file from its leading bytes."""
+    """Identify the file from its leading bytes — never its name or declared type.
+
+    Prefers libmagic where it is installed; otherwise falls back to Pillow,
+    which also decides from the file signature. Both are magic-byte checks, so
+    §3.4 holds either way: a `.jpg` that is really HTML is rejected because the
+    bytes say so.
+    """
+    if _libmagic is not None:
+        try:
+            return _libmagic.from_buffer(raw[:2048], mime=True)
+        except Exception:
+            logger.debug("libmagic sniff failed; falling back to Pillow")
+
     try:
-        return magic.from_buffer(raw[:2048], mime=True)
-    except Exception:  # libmagic missing or unreadable buffer
+        with Image.open(io.BytesIO(raw)) as probe:
+            return _PILLOW_FORMAT_MIME.get(probe.format or "", "application/octet-stream")
+    except Exception:
+        # Not an image Pillow can identify — which is the answer we want.
         return "application/octet-stream"
 
 
@@ -97,33 +133,24 @@ def sanitise_image(raw: bytes, *, max_edge: int = 1600) -> SanitisedImage:
     # 2. Magic bytes. The extension and Content-Type are attacker-controlled.
     mime = _detect_mime(raw)
     if mime not in ALLOWED_MIME:
-        raise UploadRejectedError(
-            "That file type isn't supported. Use JPEG, PNG, WebP or HEIC."
-        )
+        raise UploadRejectedError("That file type isn't supported. Use JPEG, PNG, WebP or HEIC.")
 
     # 3. Dimensions before a full decode — decompression-bomb guard.
     try:
         with Image.open(io.BytesIO(raw)) as probe:
             width, height = probe.size
-            if (
-                width > settings.UPLOAD_MAX_DIMENSION
-                or height > settings.UPLOAD_MAX_DIMENSION
-            ):
+            if width > settings.UPLOAD_MAX_DIMENSION or height > settings.UPLOAD_MAX_DIMENSION:
                 raise UploadRejectedError(
                     f"That image is too large ({width}x{height}). "
                     f"Maximum {settings.UPLOAD_MAX_DIMENSION} pixels on a side."
                 )
             if width * height > settings.UPLOAD_MAX_IMAGE_PIXELS:
-                raise UploadRejectedError(
-                    "That image has too many pixels to process safely."
-                )
+                raise UploadRejectedError("That image has too many pixels to process safely.")
     except UploadRejectedError:
         raise
     except (UnidentifiedImageError, OSError, ValueError) as exc:
         # Includes Pillow's own DecompressionBombError.
-        raise UploadRejectedError(
-            "That image could not be read. Try another photo."
-        ) from exc
+        raise UploadRejectedError("That image could not be read. Try another photo.") from exc
 
     # 4 & 5. Re-encode from decoded pixels. Nothing from the original file
     # survives: no EXIF, no GPS, no appended payload, no ICC profile.
@@ -149,9 +176,7 @@ def sanitise_image(raw: bytes, *, max_edge: int = 1600) -> SanitisedImage:
     except UploadRejectedError:
         raise
     except (UnidentifiedImageError, OSError, ValueError) as exc:
-        raise UploadRejectedError(
-            "That image could not be processed. Try another photo."
-        ) from exc
+        raise UploadRejectedError("That image could not be processed. Try another photo.") from exc
 
     return SanitisedImage(
         # Server-generated name. A client-supplied one never reaches a path.

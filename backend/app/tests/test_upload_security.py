@@ -187,6 +187,4 @@ async def test_endpoint_never_verifies(client: AsyncClient):
         '"no_alert_on_record"',
         '"not_in_registry"',
     ):
-        assert (
-            banned not in body
-        ), f"{banned} must never appear in a /scan/image response"
+        assert banned not in body, f"{banned} must never appear in a /scan/image response"

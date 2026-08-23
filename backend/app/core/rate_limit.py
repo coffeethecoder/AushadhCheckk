@@ -59,9 +59,7 @@ def _make_limiters() -> tuple[SlidingWindowLimiter, SlidingWindowLimiter]:
         SlidingWindowLimiter(
             max_events=settings.RATE_LIMIT_LOGIN_PER_ACCOUNT, window_seconds=window
         ),
-        SlidingWindowLimiter(
-            max_events=settings.RATE_LIMIT_LOGIN_PER_IP, window_seconds=window
-        ),
+        SlidingWindowLimiter(max_events=settings.RATE_LIMIT_LOGIN_PER_IP, window_seconds=window),
     )
 
 
