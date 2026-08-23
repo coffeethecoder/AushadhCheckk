@@ -10,8 +10,8 @@ backend_dir = Path(__file__).resolve().parent.parent
 if str(backend_dir) not in sys.path:
     sys.path.insert(0, str(backend_dir))
 
-from app.db import AsyncSessionLocal  # noqa: E402
-from app.services.ingestion_service import CDSCOIngestionService  # noqa: E402
+from app.db import AsyncSessionLocal
+from app.services.ingestion_service import CDSCOIngestionService
 
 
 def print_stats(stats, mode: str) -> None:

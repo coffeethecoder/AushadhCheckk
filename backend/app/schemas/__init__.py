@@ -1,15 +1,15 @@
 """Pydantic schemas module."""
 
 from app.schemas.verification import (
-    AlertDetail,
-    BatchDetail,
     BatchRecordOut,
     CamelModel,
     Coverage,
+    DrugProfile,
     ManualScanRequest,
+    ManufacturerProfile,
     Monitoring,
+    ProfileAlert,
     RecordSource,
-    SourceDetail,
     VerificationRequest,
     VerificationResponse,
     VerificationVerdict,
@@ -17,15 +17,15 @@ from app.schemas.verification import (
 )
 
 __all__ = [
-    "AlertDetail",
-    "BatchDetail",
     "BatchRecordOut",
     "CamelModel",
     "Coverage",
+    "DrugProfile",
     "ManualScanRequest",
+    "ManufacturerProfile",
     "Monitoring",
+    "ProfileAlert",
     "RecordSource",
-    "SourceDetail",
     "VerificationRequest",
     "VerificationResponse",
     "VerificationVerdict",

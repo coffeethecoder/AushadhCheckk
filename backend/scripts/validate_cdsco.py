@@ -9,7 +9,7 @@ backend_dir = Path(__file__).resolve().parent.parent
 if str(backend_dir) not in sys.path:
     sys.path.insert(0, str(backend_dir))
 
-from app.services.dataset_validator import CDSCODatasetValidator  # noqa: E402
+from app.services.dataset_validator import CDSCODatasetValidator
 
 
 def print_report(report) -> None:

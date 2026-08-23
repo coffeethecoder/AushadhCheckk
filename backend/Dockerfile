@@ -21,6 +21,15 @@ RUN uv pip install --system --no-cache -r requirements.txt
 
 COPY app ./app
 
+# Migrations and the seed/ingest CLIs ship with the image. Without them
+# `docker compose exec backend alembic upgrade head` fails, and the container
+# comes up against a database with no tables — which looks exactly like a
+# credentials problem and sends people hunting in the wrong place.
+COPY alembic ./alembic
+COPY alembic.ini ./alembic.ini
+COPY scripts ./scripts
+COPY data ./data
+
 # Containers run as non-root (CLAUDE.md §3.10).
 RUN useradd --create-home --uid 10001 appuser \
  && mkdir -p /var/lib/aushadhcheck/uploads \

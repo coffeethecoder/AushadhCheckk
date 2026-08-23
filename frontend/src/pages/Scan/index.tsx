@@ -77,7 +77,21 @@ function ProcessingPanel({ stage }: { stage: Stage }) {
 }
 
 /** Manual entry. Batch number is the only required field (P5). */
-function ManualEntry({ onSubmit, busy }: { onSubmit: (batch: string) => void; busy: boolean }) {
+/** What the manual form collects. Drug and manufacturer are optional, but when
+ *  given they unlock the State B history zones, so they must not be dropped. */
+export interface ManualFields {
+  batchNumber: string;
+  drugName?: string;
+  manufacturer?: string;
+}
+
+function ManualEntry({
+  onSubmit,
+  busy,
+}: {
+  onSubmit: (fields: ManualFields) => void;
+  busy: boolean;
+}) {
   const { t } = useTranslation();
   const { isOnline } = useOffline();
   const [batch, setBatch] = useState('');
@@ -101,7 +115,11 @@ function ManualEntry({ onSubmit, busy }: { onSubmit: (batch: string) => void; bu
         event.preventDefault();
         setTouched(true);
         if (batch.trim().length === 0) return;
-        onSubmit(batch.trim());
+        onSubmit({
+          batchNumber: batch.trim(),
+          ...(drugName.trim() ? { drugName: drugName.trim() } : {}),
+          ...(manufacturer.trim() ? { manufacturer: manufacturer.trim() } : {}),
+        });
       }}
     >
       {/* TODO: this tab is specified to work offline against the cached
@@ -196,7 +214,14 @@ export default function Scan() {
   }, [pendingPhoto]);
 
   const verifyManual = useMutation({
-    mutationFn: (batch: string) => scanApi.manual(batch),
+    // A typed batch number alone is /scan/manual, which skips the ML pipeline.
+    // When the user also names the drug or manufacturer, those are confirmed
+    // fields by definition, so /scan/verify is the right endpoint — and it is
+    // what populates the State B manufacturer and drug history zones.
+    mutationFn: (fields: ManualFields) =>
+      fields.drugName || fields.manufacturer
+        ? scanApi.verify(fields)
+        : scanApi.manual(fields.batchNumber),
     onMutate: () => {
       setStage('preprocess');
     },
@@ -351,8 +376,8 @@ export default function Scan() {
             {tab === 'manual' && (
               <ManualEntry
                 busy={busy}
-                onSubmit={(batch) => {
-                  verifyManual.mutate(batch);
+                onSubmit={(fields) => {
+                  verifyManual.mutate(fields);
                 }}
               />
             )}

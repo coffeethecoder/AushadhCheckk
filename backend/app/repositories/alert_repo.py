@@ -9,6 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.batch import Batch
 from app.models.cdsco_alert import CDSCOAlert
+from app.models.manufacturer import Manufacturer
+from app.models.medicine import Medicine
 
 
 class AlertRepository:
@@ -130,6 +132,125 @@ class AlertRepository:
             .where(CDSCOAlert.id == alert_id)
         )
         return (await self.session.execute(stmt)).scalar_one_or_none()
+
+    @staticmethod
+    def _entity_name(column: Any) -> Any:
+        """The legal-entity part of a manufacturer string, without the address.
+
+        CDSCO publishes the maker as one field containing name *and* full postal
+        address, and the same company appears with different address spellings
+        between filings:
+
+            ARGON REMEDIES PVT. LTD., SARVERKHERA. MORADABAD ROAD, KASHIPUR...
+            ARGON REMEDIES PVT. LTD., SARVERKHERA, MORADABAD ROAD, KASHIPUR...
+
+        Matching the whole string means a user who types the company name alone
+        matches nothing. Everything before the first comma is the entity, and it
+        is stable across filings.
+        """
+        return func.btrim(func.split_part(column, ",", 1))
+
+    async def manufacturer_is_known(self, normalised_name: str) -> bool:
+        """Whether this manufacturer appears in the registry at all.
+
+        The caller needs this to tell "known maker, no alerts" — a real and
+        useful signal — from "we could not identify this maker", which is not a
+        signal and must never be shown as a clean record.
+        """
+        stmt = select(Manufacturer.id).where(
+            self._entity_name(Manufacturer.name) == self._entity_name(normalised_name)
+        )
+        return (await self.session.execute(stmt.limit(1))).first() is not None
+
+    async def manufacturer_history(
+        self,
+        normalised_name: str,
+        *,
+        since: date,
+        max_alerts: int = 6,
+    ) -> tuple[int, int, list[CDSCOAlert]]:
+        """Alerts published against one manufacturer since `since`.
+
+        Matched through `manufacturers.name`, which ingestion stores normalised
+        (uppercased, "M/s." stripped), rather than the raw `manufacturer_reported`
+        text — and on the entity portion only, for the reason in `_entity_name`.
+
+        Returns (alert_count, distinct_drugs, newest_alerts).
+        """
+        from sqlalchemy.orm import selectinload
+
+        match = self._entity_name(Manufacturer.name) == self._entity_name(normalised_name)
+
+        base = (
+            select(CDSCOAlert)
+            .join(Batch, CDSCOAlert.batch_id == Batch.id)
+            .join(Manufacturer, Batch.manufacturer_id == Manufacturer.id)
+            .where(match, CDSCOAlert.alert_date >= since)
+        )
+
+        totals = await self.session.execute(
+            select(
+                func.count(CDSCOAlert.id),
+                func.count(func.distinct(CDSCOAlert.drug_name_reported)),
+            )
+            .select_from(CDSCOAlert)
+            .join(Batch, CDSCOAlert.batch_id == Batch.id)
+            .join(Manufacturer, Batch.manufacturer_id == Manufacturer.id)
+            .where(match, CDSCOAlert.alert_date >= since)
+        )
+        alert_count, drugs_affected = totals.one()
+
+        rows = await self.session.execute(
+            base.options(selectinload(CDSCOAlert.batch))
+            .order_by(CDSCOAlert.alert_date.desc(), CDSCOAlert.id.desc())
+            .limit(max_alerts)
+        )
+        return int(alert_count), int(drugs_affected), list(rows.scalars().all())
+
+    async def drug_is_known(self, normalised_brand: str) -> bool:
+        """Whether this medicine appears in the registry at all.
+
+        Same reasoning as `manufacturer_is_known`: an unrecognised medicine must
+        not be reported as one with a clean history.
+        """
+        stmt = select(Medicine.id).where(Medicine.brand_name == normalised_brand).limit(1)
+        return (await self.session.execute(stmt)).first() is not None
+
+    async def drug_history(
+        self, normalised_brand: str
+    ) -> tuple[int, int, date | None, dict[str, int]]:
+        """Alert history for one medicine across all manufacturers.
+
+        Returns (alert_count, manufacturer_count, earliest_date, reason_counts).
+        The reason distribution is what makes this actionable: a molecule failing
+        the same test repeatedly across different makers is a pattern, and it is
+        invisible in the published PDFs.
+        """
+        totals = await self.session.execute(
+            select(
+                func.count(CDSCOAlert.id),
+                func.count(func.distinct(Batch.manufacturer_id)),
+                func.min(CDSCOAlert.alert_date),
+            )
+            .select_from(CDSCOAlert)
+            .join(Batch, CDSCOAlert.batch_id == Batch.id)
+            .join(Medicine, Batch.medicine_id == Medicine.id)
+            .where(Medicine.brand_name == normalised_brand)
+        )
+        alert_count, manufacturer_count, earliest = totals.one()
+
+        reasons = await self.session.execute(
+            select(CDSCOAlert.nsq_reason, func.count(CDSCOAlert.id).label("n"))
+            .select_from(CDSCOAlert)
+            .join(Batch, CDSCOAlert.batch_id == Batch.id)
+            .join(Medicine, Batch.medicine_id == Medicine.id)
+            .where(Medicine.brand_name == normalised_brand)
+            .group_by(CDSCOAlert.nsq_reason)
+            .order_by(func.count(CDSCOAlert.id).desc())
+            .limit(10)
+        )
+        distribution = {reason: int(n) for reason, n in reasons.all() if reason}
+        return int(alert_count), int(manufacturer_count), earliest, distribution
 
     async def facets(self, limit_each: int = 200) -> dict[str, list[str]]:
         """Distinct manufacturers, reasons and labs actually present in the data."""

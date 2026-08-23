@@ -122,6 +122,24 @@ async def test_api_manual_overlong_batch_is_rejected(client: AsyncClient):
 
 
 @pytest.mark.asyncio
+async def test_nonsensical_batch_is_not_in_registry_not_a_completed_search(client: AsyncClient):
+    """`---` is unparseable, not merely unmatched (Work Breakdown §445).
+
+    Returning `no_alert_on_record` here would tell the user we checked 6,000+
+    records for a string of hyphens — claiming a search that never meaningfully
+    ran. Found by scripts/verdict_sweep.py.
+    """
+    for junk in ("---", "...", "///", "  --  "):
+        response = await client.post("/scan/manual", json={"batchNumber": junk})
+        assert response.status_code == 200
+        assert response.json()["verdict"] == "not_in_registry", f"{junk!r} should not search"
+
+    # A batch number with even one alphanumeric character IS searchable.
+    searchable = await client.post("/scan/manual", json={"batchNumber": "A-1"})
+    assert searchable.json()["verdict"] == "no_alert_on_record"
+
+
+@pytest.mark.asyncio
 async def test_api_verdicts_are_exactly_the_three_states(client: AsyncClient):
     """No response may carry a verdict outside the three states (Invariant I2)."""
     allowed = {"recalled", "no_alert_on_record", "not_in_registry"}

@@ -39,6 +39,10 @@ ignore = [
 "**/tests/**" = ["S101", "S105", "S106", "ARG001"]
 # Alembic's env.py template configures sys.path before importing app modules.
 "alembic/env.py" = ["E402"]
+# CLI scripts are meant to be read by a human at a terminal, so print() is the
+# point. The T20 ban targets application code, where structlog is required.
+# E402 covers the sys.path setup these scripts need before importing app.*.
+"scripts/*.py" = ["T201", "E402"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

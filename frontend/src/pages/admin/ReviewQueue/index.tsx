@@ -1,14 +1,9 @@
 // P17 — /admin/review
-// Placeholder. See docs/AushadhCheck_Work_Breakdown.md §8 for the full spec.
-// export default function ReviewQueue() {
-//   return (
-//     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-//       <p className="text-xs font-medium uppercase tracking-wide text-slate-500">P17</p>
-//       <h1 className="mt-1 text-xl font-semibold text-brand-900">ReviewQueue</h1>
-//       <p className="mt-2 text-sm text-slate-600">Not implemented yet.</p>
-//     </div>
-//   );
-// }
+// See docs/AushadhCheck_Work_Breakdown.md §8 for the full spec.
+//
+// Not wired to the API yet: the queue below is local state. Real rows come from
+// the ingestion review queue, where every LLM-extracted row lands before it can
+// reach the registry (Invariant I3).
 import { useState, useEffect, useRef } from 'react';
 import type { CSSProperties, RefObject } from 'react';
 import { Search, Keyboard, Check, X, ChevronRight, RotateCcw } from 'lucide-react';

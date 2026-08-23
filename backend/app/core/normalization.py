@@ -22,6 +22,22 @@ def normalize_batch_number(raw_batch: str) -> str:
     return re.sub(r"\s+", "", stripped)
 
 
+def is_searchable_batch(normalized_batch: str) -> bool:
+    """Whether a normalised batch number is worth searching for.
+
+    A batch number must contain at least one letter or digit. `---`, `...` and
+    `///` are nonsensical rather than merely unmatched, and Work Breakdown §445
+    routes those to `not_in_registry` — "we could not search" — instead of
+    `no_alert_on_record`, which claims a search actually ran.
+
+    Deliberately *not* a character allowlist. CDSCO batch numbers in the live
+    registry legitimately contain commas, parentheses, `+`, `&` and `:` — 50 of
+    them do — so stripping to a tidy character set would silently break lookups
+    for real recalled batches.
+    """
+    return any(ch.isalnum() for ch in normalized_batch)
+
+
 def normalize_manufacturer_name(raw_mfg: str) -> str:
     """Normalize manufacturer name for deterministic canonical matching.
 

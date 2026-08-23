@@ -16,8 +16,8 @@ if str(backend_dir) not in sys.path:
 if str(repo_root) not in sys.path:
     sys.path.insert(1, str(repo_root))
 
-from app.db import AsyncSessionLocal  # noqa: E402
-from app.services.ingestion_service import CDSCOIngestionService  # noqa: E402
+from app.db import AsyncSessionLocal
+from app.services.ingestion_service import CDSCOIngestionService
 
 
 def fetch_scraper_sample(limit: int = 10) -> list[dict[str, Any]]:

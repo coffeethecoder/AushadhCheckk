@@ -1,7 +1,7 @@
 """Pydantic schemas for batch verification and CDSCO recall lookup with camelCase aliases."""
 
 import uuid
-from datetime import date, datetime
+from datetime import datetime
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -36,45 +36,6 @@ class CamelModel(BaseModel):
     )
 
 
-class SourceDetail(CamelModel):
-    """Source publication metadata."""
-
-    id: uuid.UUID
-    authority: str
-    document_name: str
-    pdf_url: str | None = None
-    filename: str | None = None
-    file_hash: str | None = None
-    month_year: str | None = None
-
-
-class AlertDetail(CamelModel):
-    """Detailed CDSCO recall alert information."""
-
-    id: uuid.UUID
-    drug_name_reported: str
-    manufacturer_reported: str
-    nsq_reason: str
-    testing_lab: str | None = None
-    alert_date: date
-    source_page: int | None = None
-    source_reference: str | None = None
-    source: SourceDetail | None = None
-
-
-class BatchDetail(CamelModel):
-    """Details of the matched manufactured batch."""
-
-    id: uuid.UUID
-    batch_number: str
-    brand_name: str
-    generic_name: str | None = None
-    composition: str | None = None
-    manufacturer_name: str
-    manufacturing_date: date | None = None
-    expiry_date: date | None = None
-
-
 class RecordSource(CamelModel):
     """Provenance for a registry record (Invariant I7).
 
@@ -104,6 +65,55 @@ class BatchRecordOut(CamelModel):
     alert_published_at: datetime
     source: RecordSource
     admin_verified: bool = False
+
+
+class ProfileAlert(CamelModel):
+    """One prior alert in a manufacturer or drug history.
+
+    `batch_id` is the registry record id, so the UI can link straight to
+    `/batch/{id}` — the same id `GET /batches/{id}` accepts.
+    """
+
+    batch_id: uuid.UUID
+    date: datetime
+    drug: str
+    reason: str
+
+
+class ManufacturerProfile(CamelModel):
+    """Zone 2 — a manufacturer's published alert history.
+
+    Invariant I2a: counts and dates only. Never a risk score, rating or letter
+    grade — that is an assertion about a named company we cannot defend from
+    incomplete data, and it invites a legal question we do not want. Present the
+    facts and let the pharmacist judge.
+
+    `alert_count: 0` is a valid and useful answer, stated explicitly rather than
+    hiding the zone.
+    """
+
+    canonical_name: str
+    alert_count: int
+    period_months: int
+    drugs_affected: int
+    alerts: list[ProfileAlert] = Field(default_factory=list)
+    # Stated explicitly so the count cannot be misread as all-time.
+    covered_from: datetime
+    covered_to: datetime
+
+
+class DrugProfile(CamelModel):
+    """Zone 3 — recurring quality patterns for one molecule.
+
+    Counts only, no score (Invariant I2a).
+    """
+
+    canonical_name: str
+    alert_count: int
+    manufacturer_count: int
+    most_common_reason: str | None = None
+    reason_distribution: dict[str, int] = Field(default_factory=dict)
+    since: datetime
 
 
 class Coverage(CamelModel):
@@ -192,9 +202,11 @@ class VerificationResponse(CamelModel):
     plain_language_reason: str | None = None
 
     # State B only (zones 2-4). Null in states A and C.
-    manufacturer_profile: None = None
-    drug_profile: None = None
+    manufacturer_profile: ManufacturerProfile | None = None
+    drug_profile: DrugProfile | None = None
     coverage: Coverage | None = None
+    # Zone 4 stays None until the ML service exists. Returning a placeholder
+    # accuracy would be worse than returning nothing (api-contract.md).
     packaging: None = None
 
     # Always present.

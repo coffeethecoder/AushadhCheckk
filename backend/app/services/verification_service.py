@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.normalization import (
+    is_searchable_batch,
     normalize_batch_number,
     normalize_drug_name,
     normalize_manufacturer_name,
@@ -21,12 +22,15 @@ from app.repositories.source_repo import SourceRepository
 from app.schemas.verification import (
     BatchRecordOut,
     Coverage,
+    DrugProfile,
+    ManufacturerProfile,
     Monitoring,
     RecordSource,
     VerificationRequest,
     VerificationResponse,
     VerificationVerdict,
 )
+from app.services.profile_service import ProfileService
 
 
 def _as_datetime(value: date | None) -> datetime | None:
@@ -47,6 +51,7 @@ class VerificationService:
         self.alert_repo = AlertRepository(session)
         self.source_repo = SourceRepository(session)
         self.scan_repo = ScanRepository(session)
+        self.profiles = ProfileService(session)
 
     async def verify(
         self,
@@ -78,8 +83,11 @@ class VerificationService:
         registry_updated_at = await self.source_repo.latest_ingested_at()
 
         # 2. Unusable input — no search was possible, so this is NOT_IN_REGISTRY
-        #    rather than a claim about the medicine.
-        if not norm_batch:
+        #    rather than a claim about the medicine. Covers both an empty batch
+        #    and a nonsensical one like "---" (Work Breakdown §445): reporting
+        #    "checked against 6,364 records" for a string of hyphens would imply
+        #    a search that never meaningfully happened.
+        if not norm_batch or not is_searchable_batch(norm_batch):
             return await self._respond(
                 verdict=VerificationVerdict.NOT_IN_REGISTRY,
                 batch_number=str(raw_batch) if raw_batch is not None else "",
@@ -99,6 +107,8 @@ class VerificationService:
 
         if not matched_batches:
             # Searched and found nothing. State B — enriched, never reassuring.
+            # Zones 2 and 3 come back in the SAME response so the <2s claim
+            # survives the enrichment (Round2 §"Response shape change").
             return await self._respond(
                 verdict=VerificationVerdict.NO_ALERT_ON_RECORD,
                 batch_number=norm_batch,
@@ -108,6 +118,8 @@ class VerificationService:
                 matched_batch_id=None,
                 matched_record=None,
                 coverage=await self._coverage(),
+                manufacturer_profile=await self.profiles.manufacturer_profile(norm_mfg or ""),
+                drug_profile=await self.profiles.drug_profile(norm_drug or ""),
                 registry_updated_at=registry_updated_at,
                 now=now,
                 start_time=start_time,
@@ -144,7 +156,9 @@ class VerificationService:
                 start_time=start_time,
             )
 
-        # Batch is known but carries no published alert — still State B.
+        # Batch is known but carries no published alert — still State B. Here we
+        # know the manufacturer and medicine from the matched batch, so both
+        # history zones can be populated even though this batch is unflagged.
         return await self._respond(
             verdict=VerificationVerdict.NO_ALERT_ON_RECORD,
             batch_number=norm_batch,
@@ -154,6 +168,8 @@ class VerificationService:
             matched_batch_id=primary_batch.id,
             matched_record=None,
             coverage=await self._coverage(),
+            manufacturer_profile=await self.profiles.manufacturer_profile(manufacturer_name or ""),
+            drug_profile=await self.profiles.drug_profile(brand_name or ""),
             registry_updated_at=registry_updated_at,
             now=now,
             start_time=start_time,
@@ -180,8 +196,19 @@ class VerificationService:
             if alerts:
                 matched_record = self._to_record(alerts[0], log.batch_input)
 
-        coverage = (
-            await self._coverage() if verdict is VerificationVerdict.NO_ALERT_ON_RECORD else None
+        is_state_b = verdict is VerificationVerdict.NO_ALERT_ON_RECORD
+        coverage = await self._coverage() if is_state_b else None
+
+        # Rebuild the history zones so revisiting a scan shows the same screen.
+        # These reflect the registry as it stands *now*, which is the honest
+        # reading: a manufacturer's record can grow after your scan.
+        manufacturer_profile = (
+            await self.profiles.manufacturer_profile(log.manufacturer_input or "")
+            if is_state_b
+            else None
+        )
+        drug_profile = (
+            await self.profiles.drug_profile(log.drug_input or "") if is_state_b else None
         )
 
         return VerificationResponse(
@@ -197,6 +224,8 @@ class VerificationService:
             registry_updated_at=await self.source_repo.latest_ingested_at(),
             matched_record=matched_record,
             coverage=coverage,
+            manufacturer_profile=manufacturer_profile,
+            drug_profile=drug_profile,
             monitoring=Monitoring(enrolled=False, monitored_batch_count=0),
         )
 
@@ -270,6 +299,8 @@ class VerificationService:
         registry_updated_at: datetime | None,
         now: datetime,
         start_time: float,
+        manufacturer_profile: ManufacturerProfile | None = None,
+        drug_profile: DrugProfile | None = None,
     ) -> VerificationResponse:
         """Write the audit row and build the response.
 
@@ -301,5 +332,7 @@ class VerificationService:
             registry_updated_at=registry_updated_at,
             matched_record=matched_record,
             coverage=coverage,
+            manufacturer_profile=manufacturer_profile,
+            drug_profile=drug_profile,
             monitoring=Monitoring(enrolled=False, monitored_batch_count=0),
         )

@@ -20,7 +20,8 @@ from app.schemas.registry import (
     SearchResults,
     SearchSort,
 )
-from app.schemas.verification import BatchRecordOut
+from app.schemas.verification import BatchRecordOut, DrugProfile, ManufacturerProfile
+from app.services.profile_service import ProfileService
 from app.services.registry_service import RegistryService
 
 router = APIRouter(prefix="/batches", tags=["registry"])
@@ -93,6 +94,48 @@ async def search(
         page=page,
         limit=limit,
     )
+
+
+@router.get(
+    "/profile/manufacturer",
+    response_model=ManufacturerProfile,
+    summary="Manufacturer alert history (State B, zone 2)",
+)
+async def manufacturer_profile(
+    db: DbSession,
+    name: Annotated[str, Query(min_length=1, max_length=255)],
+    months: Annotated[int, Query(ge=1, le=120)] = 24,
+) -> ManufacturerProfile:
+    """A manufacturer's published alert history.
+
+    The name is a query parameter rather than a path segment: CDSCO publishes
+    manufacturer strings containing slashes, commas and full postal addresses,
+    which do not survive a path cleanly.
+
+    Counts and dates only — never a score or grade (Invariant I2a).
+    """
+    profile = await ProfileService(db).manufacturer_profile(name, period_months=months)
+    if profile is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Manufacturer not recognised"
+        )
+    return profile
+
+
+@router.get(
+    "/profile/drug",
+    response_model=DrugProfile,
+    summary="Drug alert history (State B, zone 3)",
+)
+async def drug_profile(
+    db: DbSession,
+    name: Annotated[str, Query(min_length=1, max_length=255)],
+) -> DrugProfile:
+    """Alert history for one medicine across every manufacturer."""
+    profile = await ProfileService(db).drug_profile(name)
+    if profile is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Medicine not recognised")
+    return profile
 
 
 @router.get("/{record_id}", response_model=BatchRecordOut, summary="One registry record")
