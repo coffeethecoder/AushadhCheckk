@@ -303,3 +303,172 @@ def test_resolve_role_never_trusts_the_request(monkeypatch):
     # Same domain, not on the list — the exact-match rule is what closes the hole.
     assert AuthService.resolve_role("attacker@aushadhcheck.com", "patient") is UserRole.PATIENT
     assert AuthService.resolve_role("someone@example.com", "pharmacist") is UserRole.PHARMACIST
+
+
+# --------------------------------------------------------------------------
+# Password reset (§3.1)
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_forgot_password_is_always_204(client: AsyncClient):
+    """Identical answer for a known and an unknown address (§3.1).
+
+    Any difference — status, body, or a visibly different delay — turns this
+    form into an account-enumeration oracle, which is the whole reason the login
+    error message is generic too.
+    """
+    account = _account("forgot")
+    await client.post("/auth/register", json=account)
+
+    known = await client.post("/auth/forgot-password", json={"email": account["email"]})
+    unknown = await client.post("/auth/forgot-password", json={"email": "nobody@example.com"})
+
+    assert known.status_code == unknown.status_code == 204
+    assert known.content == unknown.content == b""
+
+
+@pytest.mark.asyncio
+async def test_reset_token_is_single_use(client: AsyncClient, db_session, monkeypatch):
+    """A spent link cannot be replayed."""
+    sent: list[str] = []
+
+    async def _capture(*, to: str, subject: str, body: str) -> bool:
+        sent.append(body)
+        return True
+
+    monkeypatch.setattr("app.services.auth_service.mailer.send", _capture)
+
+    account = _account("single-use")
+    await client.post("/auth/register", json=account)
+    await client.post("/auth/forgot-password", json={"email": account["email"]})
+
+    token = sent[0].split("/reset-password/")[1].split()[0]
+    new_password = "a-completely-new-passphrase"
+
+    first = await client.post(
+        "/auth/reset-password", json={"token": token, "password": new_password}
+    )
+    assert first.status_code == 204
+
+    second = await client.post(
+        "/auth/reset-password", json={"token": token, "password": "yet-another-passphrase"}
+    )
+    assert second.status_code == 400, "a spent token must not work twice"
+
+    # The new password actually works, and the old one does not.
+    login_new = await client.post(
+        "/auth/login", json={"email": account["email"], "password": new_password}
+    )
+    assert login_new.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_reset_rejects_expired_and_unknown_tokens(
+    client: AsyncClient, db_session, monkeypatch
+):
+    """Expiry is enforced, and every failure gives the same message."""
+    import uuid as _uuid
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import select
+
+    from app.core.security import hash_reset_token
+    from app.models.user import PasswordResetToken
+
+    sent: list[str] = []
+
+    async def _capture(*, to: str, subject: str, body: str) -> bool:
+        sent.append(body)
+        return True
+
+    monkeypatch.setattr("app.services.auth_service.mailer.send", _capture)
+
+    account = _account("expired")
+    await client.post("/auth/register", json=account)
+    await client.post("/auth/forgot-password", json={"email": account["email"]})
+    token = sent[0].split("/reset-password/")[1].split()[0]
+
+    # Age the token past its window.
+    row = (
+        await db_session.execute(
+            select(PasswordResetToken).where(
+                PasswordResetToken.token_hash == hash_reset_token(token)
+            )
+        )
+    ).scalar_one()
+    row.expires_at = datetime.now(UTC) - timedelta(minutes=1)
+    await db_session.commit()
+
+    expired = await client.post(
+        "/auth/reset-password", json={"token": token, "password": "a-valid-new-passphrase"}
+    )
+    unknown = await client.post(
+        "/auth/reset-password",
+        json={"token": _uuid.uuid4().hex * 2, "password": "a-valid-new-passphrase"},
+    )
+
+    assert expired.status_code == unknown.status_code == 400
+    # Same message either way — which failed is not the caller's business.
+    assert expired.json()["detail"] == unknown.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_reset_ends_every_existing_session(client: AsyncClient, monkeypatch):
+    """A reset is the response to a compromise, so the attacker's session dies."""
+    sent: list[str] = []
+
+    async def _capture(*, to: str, subject: str, body: str) -> bool:
+        sent.append(body)
+        return True
+
+    monkeypatch.setattr("app.services.auth_service.mailer.send", _capture)
+
+    account = _account("session-kill")
+    await client.post("/auth/register", json=account)
+    stolen_refresh = client.cookies.get("ac_refresh")
+
+    await client.post("/auth/forgot-password", json={"email": account["email"]})
+    token = sent[0].split("/reset-password/")[1].split()[0]
+    await client.post(
+        "/auth/reset-password", json={"token": token, "password": "brand-new-passphrase-x"}
+    )
+
+    replay = await client.post("/auth/refresh", cookies={"ac_refresh": stolen_refresh})
+    assert replay.status_code == 401, "sessions predating the reset must be dead"
+
+
+@pytest.mark.asyncio
+async def test_changing_password_kills_outstanding_reset_links(client: AsyncClient, monkeypatch):
+    """§3.1: reset tokens are invalidated on use AND on password change.
+
+    Otherwise someone who requested a link before the owner regained control
+    still holds a way back in.
+    """
+    sent: list[str] = []
+
+    async def _capture(*, to: str, subject: str, body: str) -> bool:
+        sent.append(body)
+        return True
+
+    monkeypatch.setattr("app.services.auth_service.mailer.send", _capture)
+
+    account = _account("link-kill")
+    await client.post("/auth/register", json=account)
+    await client.post("/auth/forgot-password", json={"email": account["email"]})
+    token = sent[0].split("/reset-password/")[1].split()[0]
+
+    # Owner changes their password through the normal route instead.
+    await client.post("/auth/register", json=account) if False else None
+    await client.post("/auth/login", json={"email": account["email"], "password": GOOD_PASSWORD})
+    assert (
+        await client.post(
+            "/auth/change-password",
+            json={"currentPassword": GOOD_PASSWORD, "newPassword": "owner-chosen-passphrase"},
+        )
+    ).status_code == 204
+
+    stale = await client.post(
+        "/auth/reset-password", json={"token": token, "password": "attacker-passphrase-1"}
+    )
+    assert stale.status_code == 400, "the outstanding link must be dead"

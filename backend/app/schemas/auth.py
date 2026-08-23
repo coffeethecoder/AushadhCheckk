@@ -94,3 +94,16 @@ class ChangePasswordRequest(CamelModel):
 
     current_password: str = Field(..., max_length=256)
     new_password: str = Field(..., max_length=256)
+
+
+class ForgotPasswordRequest(CamelModel):
+    """Request a reset link. Always answered identically (§3.1)."""
+
+    email: EmailStr = Field(..., max_length=255)
+
+
+class ResetPasswordRequest(CamelModel):
+    """Complete a reset with the token from the emailed link."""
+
+    token: str = Field(..., min_length=16, max_length=256)
+    password: str = Field(..., max_length=256)

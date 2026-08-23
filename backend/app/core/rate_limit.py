@@ -66,3 +66,18 @@ def _make_limiters() -> tuple[SlidingWindowLimiter, SlidingWindowLimiter]:
 # Per-account stops one account being ground down; per-IP stops one host
 # spraying many accounts. Both are required (§3.1) — either alone leaves a gap.
 login_account_limiter, login_ip_limiter = _make_limiters()
+
+
+# Password-reset requests, per address. Unthrottled, this endpoint is a free
+# way to send mail to any address on our behalf, and a way to flood someone's
+# inbox. A hit still returns 204 so it cannot be used to probe for accounts.
+def _make_reset_limiter() -> SlidingWindowLimiter:
+    from app.config import settings
+
+    return SlidingWindowLimiter(
+        max_events=settings.RATE_LIMIT_RESET_PER_ACCOUNT,
+        window_seconds=settings.RATE_LIMIT_RESET_WINDOW_MINUTES * 60,
+    )
+
+
+reset_request_limiter = _make_reset_limiter()

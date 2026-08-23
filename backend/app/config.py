@@ -81,6 +81,26 @@ class Settings(BaseSettings):
     RATE_LIMIT_LOGIN_PER_IP: int = 20
     RATE_LIMIT_LOGIN_WINDOW_MINUTES: int = 15
 
+    # Password reset (§3.1). Short-lived and single-use.
+    PASSWORD_RESET_TOKEN_EXPIRE_MINUTES: int = 15
+    # Reset requests are throttled too: without a limit, the endpoint is a free
+    # way to send mail to any address on our behalf.
+    RATE_LIMIT_RESET_PER_ACCOUNT: int = 3
+    RATE_LIMIT_RESET_WINDOW_MINUTES: int = 60
+
+    # Where the reset link points. The frontend route is /reset-password/:token.
+    FRONTEND_BASE_URL: str = "http://localhost:5173"
+
+    # Outbound email. Empty SMTP_HOST means "log instead of send", which is the
+    # development default — see app/core/mailer.py.
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM_EMAIL: str = "alerts@example.invalid"
+    SMTP_FROM_NAME: str = "AushadhCheck"
+    SMTP_USE_TLS: bool = True
+
     @computed_field
     @property
     def admin_emails(self) -> frozenset[str]:

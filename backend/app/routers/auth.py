@@ -1,20 +1,29 @@
 """Authentication API router (CLAUDE.md §3.1, §3.2)."""
 
+import logging
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
 
 from app.config import settings
 from app.core.deps import ACCESS_COOKIE, REFRESH_COOKIE, CurrentUser, DbSession
-from app.core.rate_limit import login_account_limiter, login_ip_limiter
+from app.core.rate_limit import (
+    login_account_limiter,
+    login_ip_limiter,
+    reset_request_limiter,
+)
 from app.schemas.auth import (
     ChangePasswordRequest,
+    ForgotPasswordRequest,
     LoginRequest,
     ProfilePatch,
     RegisterRequest,
+    ResetPasswordRequest,
     UserOut,
 )
 from app.services.auth_service import AuthError, AuthService, SessionTokens, to_user_out
+
+logger = logging.getLogger("aushadhcheck.auth")
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -163,6 +172,54 @@ async def logout(request: Request, response: Response, db: DbSession) -> None:
     Deleting the cookie alone is not logout — the token would stay valid.
     """
     await AuthService(db).logout(request.cookies.get(REFRESH_COOKIE))
+    _clear_session_cookies(response)
+
+
+@router.post(
+    "/forgot-password",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Request a password reset link",
+)
+async def forgot_password(
+    payload: ForgotPasswordRequest,
+    request: Request,
+    db: DbSession,
+) -> None:
+    """Send a reset link, if that address has an account.
+
+    **Always 204**, whatever the address. Responding differently for a known
+    email — a different status, a different message, or a visibly different
+    delay — makes this form an account-enumeration oracle (§3.1).
+
+    Throttled per address: without a limit this endpoint is a free way to send
+    mail to anyone on our behalf. The limiter is checked but a hit still returns
+    204, so it cannot be used to probe which addresses exist either.
+    """
+    key = payload.email.strip().lower()
+    if not reset_request_limiter.is_limited(key):
+        reset_request_limiter.record(key)
+        await AuthService(db).request_password_reset(payload.email)
+    else:
+        logger.info("password_reset.throttled", extra={"ip": _client_ip(request)})
+
+
+@router.post(
+    "/reset-password",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Complete a password reset",
+)
+async def reset_password(payload: ResetPasswordRequest, response: Response, db: DbSession) -> None:
+    """Set a new password using a reset token.
+
+    Ends every existing session and invalidates every other outstanding reset
+    link for the account (§3.1).
+    """
+    try:
+        await AuthService(db).reset_password(payload.token, payload.password)
+    except AuthError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+    # If the browser happened to hold a session, it is dead now.
     _clear_session_cookies(response)
 
 

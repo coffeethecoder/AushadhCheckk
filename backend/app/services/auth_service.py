@@ -8,19 +8,27 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.core.mailer import mailer
 from app.core.security import (
     create_access_token,
     generate_refresh_token,
+    generate_reset_token,
     hash_password,
     hash_refresh_token,
+    hash_reset_token,
     needs_rehash,
     password_problem,
     refresh_expiry,
+    reset_expiry,
     verify_password,
     verify_password_constant_time,
 )
 from app.models.user import User, UserRole
-from app.repositories.user_repo import RefreshTokenRepository, UserRepository
+from app.repositories.user_repo import (
+    PasswordResetRepository,
+    RefreshTokenRepository,
+    UserRepository,
+)
 from app.schemas.auth import (
     NotificationPreferences,
     PharmacyDetails,
@@ -78,6 +86,7 @@ class AuthService:
         self.session = session
         self.users = UserRepository(session)
         self.tokens = RefreshTokenRepository(session)
+        self.resets = PasswordResetRepository(session)
 
     @staticmethod
     def resolve_role(email: str, requested: str) -> UserRole:
@@ -222,7 +231,84 @@ class AuthService:
 
         user.password_hash = hash_password(new)
         # A password change is the standard response to a suspected compromise,
-        # so every existing session must die with it (§3.1).
+        # so every existing session must die with it (§3.1) — and so must any
+        # outstanding reset link, which would otherwise still work.
+        await self.tokens.revoke_all_for_user(user.id)
+        await self.resets.invalidate_all_for_user(user.id)
+        await self.session.commit()
+
+    async def request_password_reset(self, email: str) -> None:
+        """Start a password reset. **Always succeeds, from the caller's view.**
+
+        The endpoint returns 204 whether or not the address is registered. Doing
+        anything else — a different status, a different message, or even a
+        noticeably different response time — turns the form into an
+        account-enumeration oracle (§3.1).
+
+        So: no exception is raised for an unknown address, and delivery failure
+        is swallowed by the mailer rather than surfacing.
+        """
+        user = await self.users.get_by_email(email)
+        if user is None:
+            return
+
+        raw = generate_reset_token()
+        await self.resets.create(
+            user_id=user.id,
+            token_hash=hash_reset_token(raw),
+            expires_at=reset_expiry(),
+        )
+        await self.session.commit()
+
+        minutes = settings.PASSWORD_RESET_TOKEN_EXPIRE_MINUTES
+        link = f"{settings.FRONTEND_BASE_URL.rstrip('/')}/reset-password/{raw}"
+        await mailer.send(
+            to=user.email,
+            subject="Reset your AushadhCheck password",
+            body=(
+                f"Hello {user.name},\n\n"
+                "Someone asked to reset the password for your AushadhCheck account.\n"
+                f"Open this link within {minutes} minutes to choose a new one:\n\n"
+                f"{link}\n\n"
+                "The link can be used once. If you did not ask for this, you can "
+                "ignore this email — your password has not changed.\n"
+            ),
+        )
+
+    async def reset_password(self, raw_token: str, new_password: str) -> None:
+        """Complete a reset.
+
+        The token must exist, be unused, and be unexpired. Every failure gives
+        the same message: which of the three failed is not the user's business
+        and telling them narrows a guess.
+        """
+        invalid = AuthError("This reset link is no longer valid.", status_code=400)
+
+        stored = await self.resets.get_by_hash(hash_reset_token(raw_token))
+        if stored is None or stored.used_at is not None:
+            raise invalid
+
+        expires_at = stored.expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=UTC)
+        if expires_at <= datetime.now(UTC):
+            raise invalid
+
+        user = await self.users.get_by_id(stored.user_id)
+        if user is None:
+            raise invalid
+
+        problem = password_problem(new_password, email=user.email, name=user.name)
+        if problem:
+            raise AuthError(problem, status_code=422)
+
+        user.password_hash = hash_password(new_password)
+        await self.resets.mark_used(stored)
+        # Any OTHER outstanding link dies too — whoever triggered an earlier
+        # request must not keep a way back in after the owner recovers.
+        await self.resets.invalidate_all_for_user(user.id)
+        # And every existing session: a reset is the standard response to a
+        # suspected compromise, so the attacker's session must end with it.
         await self.tokens.revoke_all_for_user(user.id)
         await self.session.commit()
 

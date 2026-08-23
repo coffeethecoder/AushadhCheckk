@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.user import RefreshToken, User, UserRole
+from app.models.user import PasswordResetToken, RefreshToken, User, UserRole
 
 
 class UserRepository:
@@ -119,6 +119,58 @@ class RefreshTokenRepository:
             update(RefreshToken)
             .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
             .values(revoked_at=datetime.now(UTC))
+        )
+        result = await self.session.execute(stmt)
+        await self.session.flush()
+        return int(result.rowcount or 0)
+
+
+class PasswordResetRepository:
+    """Data access layer for password reset tokens (§3.1)."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def create(
+        self,
+        *,
+        user_id: uuid.UUID,
+        token_hash: str,
+        expires_at: datetime,
+    ) -> PasswordResetToken:
+        """Store a newly issued reset token."""
+        token = PasswordResetToken(
+            user_id=user_id,
+            token_hash=token_hash,
+            expires_at=expires_at,
+        )
+        self.session.add(token)
+        await self.session.flush()
+        return token
+
+    async def get_by_hash(self, token_hash: str) -> PasswordResetToken | None:
+        """Look a reset token up by its stored digest."""
+        stmt = select(PasswordResetToken).where(PasswordResetToken.token_hash == token_hash)
+        return (await self.session.execute(stmt)).scalar_one_or_none()
+
+    async def mark_used(self, token: PasswordResetToken) -> None:
+        """Spend a token. Single-use is the whole point (§3.1)."""
+        token.used_at = datetime.now(UTC)
+        await self.session.flush()
+
+    async def invalidate_all_for_user(self, user_id: uuid.UUID) -> int:
+        """Kill every outstanding reset token for an account.
+
+        Called on any password change, so a link requested by whoever previously
+        had access cannot still be redeemed after the owner recovers.
+        """
+        stmt = (
+            update(PasswordResetToken)
+            .where(
+                PasswordResetToken.user_id == user_id,
+                PasswordResetToken.used_at.is_(None),
+            )
+            .values(used_at=datetime.now(UTC))
         )
         result = await self.session.execute(stmt)
         await self.session.flush()

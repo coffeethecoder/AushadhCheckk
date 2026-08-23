@@ -113,12 +113,30 @@ def _secret() -> str:
     secret = settings.JWT_SECRET
     if not secret or len(secret) < 32:
         raise RuntimeError(
-            "JWT_SECRET must be set to at least 32 bytes of random data. "
-            "Generate one with: python -c 'import secrets; print(secrets.token_urlsafe(48))'"
+            "JWT_SECRET must be set to at least 32 bytes of random data.\n"
+            "Generate one and write it into .env with:\n"
+            "  python3 -c \"import secrets,pathlib,re; p=pathlib.Path('.env'); "
+            "p.write_text(re.sub(r'^JWT_SECRET=.*$','JWT_SECRET='+secrets.token_urlsafe(48),"
+            'p.read_text(),flags=re.M))"'
         )
     if secret.startswith("replace-me"):
-        raise RuntimeError("JWT_SECRET is still the placeholder from .env.example. Replace it.")
+        raise RuntimeError(
+            "JWT_SECRET is still the placeholder from .env.example.\n"
+            "Every sign-in will fail with a 500 until it is replaced. Generate one with:\n"
+            "  python3 -c \"import secrets,pathlib,re; p=pathlib.Path('.env'); "
+            "p.write_text(re.sub(r'^JWT_SECRET=.*$','JWT_SECRET='+secrets.token_urlsafe(48),"
+            'p.read_text(),flags=re.M))"'
+        )
     return secret
+
+
+def assert_signing_key_usable() -> None:
+    """Raise at startup if the signing key is unusable.
+
+    Called from the app lifespan so a placeholder secret is a loud boot-time
+    error rather than a 500 on whoever first tries to register.
+    """
+    _secret()
 
 
 def create_access_token(user_id: uuid.UUID, role: str) -> str:
@@ -171,3 +189,28 @@ def hash_refresh_token(token: str) -> str:
 def refresh_expiry() -> datetime:
     """Absolute expiry for a newly issued refresh token."""
     return datetime.now(UTC) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
+
+
+def generate_reset_token() -> str:
+    """A cryptographically random password-reset token (§3.1).
+
+    `secrets.token_urlsafe`, not `random` — this value is the sole credential
+    for taking over an account until it expires, so a predictable generator
+    would be a full account-takeover primitive.
+    """
+    return secrets.token_urlsafe(32)
+
+
+def hash_reset_token(token: str) -> str:
+    """Hash a reset token for storage.
+
+    Same reasoning as refresh tokens: SHA-256 is right for a high-entropy random
+    value, and storing only the digest means a database leak yields no usable
+    reset links.
+    """
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def reset_expiry() -> datetime:
+    """Absolute expiry for a reset token — 15 minutes by default (§3.1)."""
+    return datetime.now(UTC) + timedelta(minutes=settings.PASSWORD_RESET_TOKEN_EXPIRE_MINUTES)
