@@ -63,6 +63,76 @@ async def test_search_finds_record_and_returns_contract_shape(
 
 
 @pytest.mark.asyncio
+async def test_manufacturer_filter_matches_across_cdsco_spellings(
+    client: AsyncClient, db_session: AsyncSession
+):
+    """The maker filter must survive CDSCO's inconsistent spelling of one company.
+
+    CDSCO packs the company name and its full postal address into a single
+    field, and spells the same company differently between filings:
+
+        Argon Remedies Pvt Ltd, Sarvarkhera, Moradabad Road, ...
+        Argon Remedies Pvt. Ltd., Sarverkhera, Moradabad Road, ...
+        M/s.Argon Remedies Pvt. Ltd., Sarverkhera. Moradabad Road, ...
+
+    The batch-detail page passes one stored value straight back in to ask for
+    "other alerts from this manufacturer". Under a plain substring match that
+    returned only the single filing the string came from, so a manufacturer with
+    21 published alerts was rendered as having none — a false clean record,
+    which is the failure mode §2 cares most about.
+    """
+    uniq = uuid.uuid4().hex[:8].upper()
+    med, _ = await MedicineRepository(db_session).get_or_create(f"Spelling Drug {uniq}")
+    mfg, _ = await ManufacturerRepository(db_session).get_or_create(f"Spelling Pharma {uniq}")
+    source, _ = await SourceRepository(db_session).get_or_create(
+        authority="CDSCO",
+        document_name=f"Spelling Doc {uniq}.pdf",
+        file_hash=f"spelling-hash-{uniq}",
+    )
+
+    # The same company, as three different filings would record it.
+    spellings = [
+        f"Spelling Pharma {uniq} Pvt Ltd, Sarvarkhera, Moradabad Road, Kashipur-244713.",
+        f"Spelling Pharma {uniq} Pvt. Ltd., Sarverkhera, Moradabad Road, Kashipur (UK)",
+        f"M/s.Spelling Pharma {uniq} Pvt. Ltd., Sarverkhera. Kashipur, U S Nagar",
+    ]
+    for index, reported in enumerate(spellings):
+        batch, _ = await BatchRepository(db_session).get_or_create(
+            batch_number=f"SPELL-{uniq}-{index}",
+            medicine_id=med.id,
+            manufacturer_id=mfg.id,
+        )
+        await AlertRepository(db_session).get_or_create(
+            batch_id=batch.id,
+            source_id=source.id,
+            drug_name_reported=med.brand_name,
+            manufacturer_reported=reported,
+            nsq_reason="Failed dissolution",
+            alert_date=date(2025, 6, 1),
+            testing_lab=f"Lab {uniq}",
+        )
+    await db_session.commit()
+
+    # Every spelling — including a whole stored value handed back verbatim —
+    # must find all three filings, not just its own.
+    for reported in spellings:
+        response = await client.get("/batches/search", params={"manufacturer": reported})
+        assert response.status_code == 200
+        assert response.json()["total"] == 3, f"missed siblings for: {reported}"
+
+    # The bare entity name works too — that is what a person types into P11.
+    response = await client.get(
+        "/batches/search", params={"manufacturer": f"Spelling Pharma {uniq}"}
+    )
+    assert response.json()["total"] == 3
+
+    # The filter must still discriminate: a different company is not swept in
+    # just because punctuation was normalised away.
+    response = await client.get("/batches/search", params={"manufacturer": f"Unrelated {uniq}"})
+    assert response.json()["total"] == 0
+
+
+@pytest.mark.asyncio
 async def test_search_rejects_sort_outside_the_allowlist(client: AsyncClient):
     """A sort value from the client must never reach SQL as a string (§3.3).
 

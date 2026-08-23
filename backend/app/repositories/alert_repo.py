@@ -1,5 +1,6 @@
 """Repository for CDSCO Recall Alert entities."""
 
+import re
 import uuid
 from datetime import date
 from typing import Any, ClassVar
@@ -63,7 +64,33 @@ class AlertRepository:
                 )
             )
         if manufacturer:
-            stmt = stmt.where(CDSCOAlert.manufacturer_reported.ilike(f"%{manufacturer}%"))
+            # CDSCO stores the company name AND its full postal address in one
+            # field, and the same company appears with different punctuation and
+            # spelling between filings:
+            #
+            #   Argon Remedies Pvt Ltd, Sarvarkhera, Moradabad Road, ...
+            #   Argon Remedies Pvt. Ltd., Sarverkhera, Moradabad Road, ...
+            #   M/s.Argon Remedies Pvt. Ltd., Sarverkhera. Moradabad Road, ...
+            #
+            # So take the entity part (before the first comma) and compare with
+            # all punctuation and spacing removed on BOTH sides. A plain
+            # substring match fails here — "Pvt Ltd" does not occur in
+            # "Pvt. Ltd." — which made the batch-detail page report a
+            # manufacturer with 21 alerts as having none.
+            # "M/s." (Messrs) is a courtesy prefix CDSCO applies inconsistently
+            # to the same company. It is dropped only in that literal form — a
+            # blanket "leading ms" strip would mangle real makers like MSN
+            # Laboratories.
+            entity = re.sub(r"^\s*M/s\.?\s*", "", manufacturer.split(",")[0], flags=re.I)
+            entity_key = re.sub(r"[^A-Za-z0-9]", "", entity).lower()
+            if entity_key:
+                stmt = stmt.where(
+                    func.lower(
+                        func.regexp_replace(
+                            CDSCOAlert.manufacturer_reported, "[^a-zA-Z0-9]", "", "g"
+                        )
+                    ).like(f"%{entity_key}%")
+                )
         if reason:
             stmt = stmt.where(CDSCOAlert.nsq_reason.ilike(f"%{reason}%"))
         if lab:
