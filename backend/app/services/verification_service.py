@@ -24,7 +24,6 @@ from app.schemas.verification import (
     Coverage,
     DrugProfile,
     ManufacturerProfile,
-    Monitoring,
     RecordSource,
     ScanHistoryItem,
     ScanHistoryResults,
@@ -33,6 +32,7 @@ from app.schemas.verification import (
     VerificationResponse,
     VerificationVerdict,
 )
+from app.services.alert_service import AlertService
 from app.services.profile_service import ProfileService
 
 
@@ -55,6 +55,7 @@ class VerificationService:
         self.source_repo = SourceRepository(session)
         self.scan_repo = ScanRepository(session)
         self.profiles = ProfileService(session)
+        self.alerts = AlertService(session)
 
     async def verify(
         self,
@@ -237,7 +238,7 @@ class VerificationService:
             coverage=coverage,
             manufacturer_profile=manufacturer_profile,
             drug_profile=drug_profile,
-            monitoring=Monitoring(enrolled=False, monitored_batch_count=0),
+            monitoring=await self.alerts.monitoring_state(user_id, log.batch_input),
         )
 
     async def history(
@@ -290,8 +291,10 @@ class VerificationService:
             with_published_alert=counts.get(VerificationVerdict.RECALLED.value, 0),
             no_alert_on_record=counts.get(VerificationVerdict.NO_ALERT_ON_RECORD.value, 0),
             not_matched=counts.get(VerificationVerdict.NOT_IN_REGISTRY.value, 0),
-            # Enrolment lands with the backward channel; a real 0 beats a guess.
-            monitored_batches=0,
+            # This one IS the user's own count, unlike the global figure Zone 5
+            # shows: the dashboard tile is answering "how many of my batches are
+            # being watched", which is only meaningful about them.
+            monitored_batches=await self.alerts.monitoring.count_for_user(user_id),
         )
 
     async def delete_scan(self, scan_id: uuid.UUID, user_id: uuid.UUID) -> bool:
@@ -352,6 +355,7 @@ class VerificationService:
             total_alerts_ingested=await self.alert_repo.count_all(),
             last_ingest_date=await self.source_repo.latest_ingested_at(),
             earliest_alert_date=_as_datetime(await self.alert_repo.earliest_alert_date()),
+            monitored_batch_count=await self.alerts.monitoring.count_all(),
         )
 
     async def _respond(
@@ -394,6 +398,22 @@ class VerificationService:
         self.session.add(log)
         await self.session.commit()
 
+        # Enrol the batch in the backward channel. Round2 §Zone 5: for a
+        # signed-in user this is automatic, and the card says so. A guest is not
+        # enrolled — there would be nobody to notify, and a guest scan is
+        # deliberately not linked to a person (§3.9).
+        if user_id is not None:
+            await self.alerts.enrol_from_scan(
+                user_id=user_id,
+                scan_id=log.id,
+                batch_number=batch_number,
+                drug_name=drug_name,
+                manufacturer=manufacturer,
+            )
+            await self.session.commit()
+
+        monitoring = await self.alerts.monitoring_state(user_id, batch_number)
+
         return VerificationResponse(
             id=log.id,
             verdict=verdict,
@@ -407,5 +427,5 @@ class VerificationService:
             coverage=coverage,
             manufacturer_profile=manufacturer_profile,
             drug_profile=drug_profile,
-            monitoring=Monitoring(enrolled=False, monitored_batch_count=0),
+            monitoring=monitoring,
         )

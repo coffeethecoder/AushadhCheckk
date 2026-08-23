@@ -26,6 +26,7 @@ from app.models import (  # noqa: F401
     cdsco_alert,
     manufacturer,
     medicine,
+    monitoring,
     source,
     user,
     verification_log,

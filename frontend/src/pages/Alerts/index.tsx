@@ -1,66 +1,25 @@
-// pages/Alerts/index.tsx
-// P9 — /alerts
-// See docs/AushadhCheck_Work_Breakdown.md §8 for full spec.
+// P9 — Alerts · /alerts
+//
+// The backward channel, made visible. Every row here is a batch this user
+// checked in the past that CDSCO has since flagged — the notification that
+// exists nowhere else in the Indian recall pathway today.
+//
+// Reads GET /alerts (owner-filtered server-side) and writes through
+// PATCH /alerts/{id}/read and /dismiss. Both mutations invalidate the ['alerts']
+// key, which is also what the header bell queries, so the unread badge and this
+// list can never disagree.
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Bell, ChevronRight, X } from 'lucide-react';
-
-// Mirrors the `alerts` collection status enum from §3/L2. 'pending' means
-// not yet delivered to the user (e.g. queued for the next notification
-// batch) — not shown in this list, since it isn't a notification the user
-// has received yet.
-type AlertStatus = 'pending' | 'sent' | 'read' | 'dismissed';
-
-interface AlertItem {
-  id: string;
-  scanId: string;
-  batchRecordId: string;
-  status: AlertStatus;
-  createdAt: string;
-  // Enriched fields — see ASSUMPTION above.
-  drugName: string;
-  batchNumber: string;
-  nsqReason: string;
-}
-
-const MOCK_ALERTS: AlertItem[] = [
-  {
-    id: 'a1',
-    scanId: 's101',
-    batchRecordId: 'b1',
-    status: 'sent',
-    createdAt: '2026-05-12T09:30:00Z',
-    drugName: 'Amoxicillin 500mg',
-    batchNumber: 'AM00478',
-    nsqReason: 'Failed dissolution test',
-  },
-  {
-    id: 'a2',
-    scanId: 's087',
-    batchRecordId: 'b2',
-    status: 'sent',
-    createdAt: '2026-05-10T14:05:00Z',
-    drugName: 'Cefixime 200mg',
-    batchNumber: 'CFX2201',
-    nsqReason: 'Assay out of specification',
-  },
-  {
-    id: 'a3',
-    scanId: 's042',
-    batchRecordId: 'b3',
-    status: 'read',
-    createdAt: '2026-04-22T11:15:00Z',
-    drugName: 'Ibuprofen 400mg',
-    batchNumber: 'IBU5678',
-    nsqReason: 'Label claim mismatch',
-  },
-];
+import * as alertsApi from '../../api/alerts';
+import type { UserAlert } from '../../api/alerts';
+import { Button } from '../../components/ui/Button';
+import { Card } from '../../components/ui/Card';
+import { useOffline } from '../../contexts/OfflineContext';
 
 type Filter = 'all' | 'unread' | 'read';
-
-function isUnread(status: AlertStatus): boolean {
-  return status === 'sent';
-}
 
 function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString('en-IN', {
@@ -73,165 +32,274 @@ function formatDateTime(iso: string): string {
 }
 
 export default function Alerts() {
-  const [alerts, setAlerts] = useState<AlertItem[]>(MOCK_ALERTS);
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const { isOnline } = useOffline();
   const [filter, setFilter] = useState<Filter>('all');
 
-  // Dismissed alerts drop out of the list entirely — §8 only specifies a
-  // read/unread filter, not a dismissed view, so dismissal is treated as
-  // "remove from my list" rather than a third visible state.
-  const active = useMemo(() => alerts.filter((a) => a.status !== 'dismissed'), [alerts]);
+  const alerts = useQuery({
+    queryKey: ['alerts', 'list'],
+    queryFn: () => alertsApi.list(),
+  });
 
-  // Unread-first, per spec — sort before filtering so "all" always shows
-  // unread at the top regardless of createdAt order.
-  const sorted = useMemo(
-    () =>
-      [...active].sort((a, b) => {
-        const aUnread = isUnread(a.status) ? 0 : 1;
-        const bUnread = isUnread(b.status) ? 0 : 1;
-        if (aUnread !== bUnread) return aUnread - bUnread;
-        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-      }),
-    [active],
-  );
+  // Invalidating the whole ['alerts'] key rather than just the list: the header
+  // bell reads ['alerts', 'unread-count'], and a badge that still shows 1 after
+  // the user has read the alert is the kind of small wrongness that makes
+  // people stop trusting the notification entirely.
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['alerts'] });
+
+  const markRead = useMutation({
+    mutationFn: (id: string) => alertsApi.markRead(id),
+    onSuccess: refresh,
+  });
+
+  const dismiss = useMutation({
+    mutationFn: (id: string) => alertsApi.dismiss(id),
+    onSuccess: refresh,
+  });
+
+  const markAllRead = useMutation({
+    // Sequential, like the bulk delete in P8: a burst against a rate-limited
+    // endpoint is a self-inflicted 429. There is no bulk endpoint by design —
+    // §5 does not specify one, and fanning out here keeps the server surface
+    // smaller.
+    mutationFn: async (ids: string[]) => {
+      for (const id of ids) await alertsApi.markRead(id);
+    },
+    onSuccess: refresh,
+  });
+
+  const rows = useMemo(() => alerts.data ?? [], [alerts.data]);
+  const unread = useMemo(() => rows.filter((row) => !row.read), [rows]);
 
   const visible = useMemo(() => {
-    if (filter === 'unread') return sorted.filter((a) => isUnread(a.status));
-    if (filter === 'read') return sorted.filter((a) => a.status === 'read');
-    return sorted;
-  }, [filter, sorted]);
+    if (filter === 'unread') return rows.filter((row) => !row.read);
+    if (filter === 'read') return rows.filter((row) => row.read);
+    return rows;
+  }, [filter, rows]);
 
-  const unreadCount = useMemo(() => active.filter((a) => isUnread(a.status)).length, [active]);
-
-  function markRead(id: string) {
-    // TODO(api-integration): PATCH /alerts/{id}/read
-    setAlerts((prev) => prev.map((a) => (a.id === id ? { ...a, status: 'read' } : a)));
-  }
-
-  function dismiss(id: string) {
-    // TODO(api-integration): PATCH /alerts/{id}/dismiss
-    setAlerts((prev) => prev.map((a) => (a.id === id ? { ...a, status: 'dismissed' } : a)));
-  }
-
-  function markAllRead() {
-    // TODO(api-integration): no bulk endpoint in §5 — fan out over
-    // markRead per alert once wired to react-query, same as here.
-    setAlerts((prev) => prev.map((a) => (isUnread(a.status) ? { ...a, status: 'read' } : a)));
-  }
+  const busy = markAllRead.isPending;
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">P9</p>
-      <h1 className="mt-1 text-xl font-semibold text-brand-900">Alerts</h1>
-      <p className="mt-2 text-sm text-slate-600">
-        Batches you've scanned before that have since been flagged in a CDSCO alert.
-      </p>
+    <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
+      <h1 className="text-xl font-semibold text-brand-900">{t('alertsPage.title')}</h1>
+      <p className="mt-2 max-w-prose text-sm text-slate-600">{t('alertsPage.lead')}</p>
 
       <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
-          <FilterButton label="All" active={filter === 'all'} onClick={() => setFilter('all')} />
+        <div
+          className="inline-flex rounded-lg border border-slate-200 bg-white p-1"
+          role="group"
+          aria-label={t('alertsPage.filterLabel')}
+        >
           <FilterButton
-            label="Unread"
-            active={filter === 'unread'}
-            onClick={() => setFilter('unread')}
+            label={t('alertsPage.filters.all')}
+            active={filter === 'all'}
+            onClick={() => {
+              setFilter('all');
+            }}
           />
-          <FilterButton label="Read" active={filter === 'read'} onClick={() => setFilter('read')} />
+          <FilterButton
+            label={t('alertsPage.filters.unread')}
+            active={filter === 'unread'}
+            onClick={() => {
+              setFilter('unread');
+            }}
+          />
+          <FilterButton
+            label={t('alertsPage.filters.read')}
+            active={filter === 'read'}
+            onClick={() => {
+              setFilter('read');
+            }}
+          />
         </div>
 
-        <div className="flex items-center gap-2 text-sm text-slate-500">
-          <Bell size={16} className="text-brand-600" aria-hidden="true" />
-          <span>
-            <span className="font-semibold text-slate-700">{unreadCount}</span> unread
+        <div className="flex items-center gap-3 text-sm text-slate-500">
+          <span className="flex items-center gap-2">
+            <Bell aria-hidden className="size-4 text-brand-900" />
+            {t('alertsPage.unread', { count: unread.length })}
           </span>
-          <button
-            type="button"
-            onClick={markAllRead}
-            disabled={unreadCount === 0}
-            className="ml-2 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-500 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={unread.length === 0 || busy || !isOnline}
+            onClick={() => {
+              markAllRead.mutate(unread.map((row) => row.id));
+            }}
           >
-            Mark all as read
-          </button>
+            {busy ? t('alertsPage.markingAll') : t('alertsPage.markAll')}
+          </Button>
         </div>
       </div>
 
-      {/* TODO(api-integration): loading skeleton + error state go here,
-          before the empty-state check, once this reads from useQuery. */}
-      <div className="mt-4 flex flex-col gap-3">
-        {visible.length === 0 && (
-          <div className="rounded-xl border border-slate-200 bg-white px-4 py-10 text-center text-sm text-slate-400">
-            {active.length === 0 ? (
-              <>
-                No alerts yet. Every batch you scan is checked again automatically whenever CDSCO
-                publishes new data — if one is ever flagged, it'll show up here, even months later.
-              </>
-            ) : (
-              'Nothing in this view right now.'
-            )}
-          </div>
-        )}
+      {/* Offline. Stated before the error state: a failed fetch with no network
+          is not a server problem, and saying "something went wrong" would send
+          the user looking for a fault that isn't there. */}
+      {!isOnline && (
+        <Card className="mt-6">
+          <p className="text-sm text-slate-600">{t('alertsPage.offline')}</p>
+        </Card>
+      )}
 
-        {visible.map((alert) => {
-          const unread = isUnread(alert.status);
-          return (
-            <div
+      {isOnline && alerts.isError && (
+        <Card className="mt-6">
+          <p className="text-sm text-slate-600">{t('alertsPage.error')}</p>
+          <Button
+            variant="secondary"
+            className="mt-4"
+            onClick={() => {
+              void alerts.refetch();
+            }}
+          >
+            {t('common.retry')}
+          </Button>
+        </Card>
+      )}
+
+      {alerts.isPending && isOnline && (
+        <div className="mt-6 space-y-3" role="status" aria-busy="true">
+          {[0, 1, 2].map((row) => (
+            <div key={row} className="h-28 animate-pulse rounded-xl bg-slate-100" />
+          ))}
+        </div>
+      )}
+
+      {alerts.data && visible.length === 0 && (
+        <Card className="mt-6">
+          {rows.length === 0 ? (
+            <>
+              <h2 className="font-semibold text-brand-900">{t('alertsPage.empty.title')}</h2>
+              {/* Not a clean bill of health, and worded so it cannot be read as
+                  one: nothing has been flagged *yet*, and we keep watching. */}
+              <p className="mt-2 max-w-prose text-sm text-slate-600">
+                {t('alertsPage.empty.body')}
+              </p>
+              <Link to="/history" className="mt-4 inline-block">
+                <Button variant="secondary">{t('alertsPage.empty.cta')}</Button>
+              </Link>
+            </>
+          ) : (
+            <p className="text-sm text-slate-600">{t('alertsPage.emptyFiltered')}</p>
+          )}
+        </Card>
+      )}
+
+      {visible.length > 0 && (
+        <ul className="mt-4 flex flex-col gap-3">
+          {visible.map((alert) => (
+            <AlertRow
               key={alert.id}
-              className={`flex items-start gap-4 rounded-xl border bg-white px-4 py-4 shadow-sm ${
-                unread ? 'border-brand-100' : 'border-slate-200'
-              }`}
-            >
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-verdict-recalled-bg text-verdict-recalled">
-                <AlertTriangle size={18} aria-hidden="true" />
-              </span>
-
-              <div className="flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-sm font-semibold text-slate-800">
-                    {alert.drugName} — now flagged
-                  </h3>
-                  {unread && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-brand-600" aria-label="Unread" />
-                  )}
-                </div>
-                <p className="mt-1 text-sm text-slate-500">Reason: {alert.nsqReason}</p>
-                <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-400">
-                  <span>Batch No: {alert.batchNumber}</span>
-                  <span>{formatDateTime(alert.createdAt)}</span>
-                </div>
-
-                {/* Both links required by §8 — the batch record and the
-                    original scan are two different destinations. */}
-                <div className="mt-3 flex flex-wrap items-center gap-4 text-xs">
-                  <Link
-                    to={`/batch/${alert.batchRecordId}`}
-                    onClick={() => unread && markRead(alert.id)}
-                    className="inline-flex items-center gap-1 text-info underline underline-offset-2 hover:no-underline"
-                  >
-                    View batch record
-                    <ChevronRight size={12} aria-hidden="true" />
-                  </Link>
-                  <Link
-                    to={`/scan/result/${alert.scanId}`}
-                    onClick={() => unread && markRead(alert.id)}
-                    className="inline-flex items-center gap-1 text-info underline underline-offset-2 hover:no-underline"
-                  >
-                    View your original scan
-                    <ChevronRight size={12} aria-hidden="true" />
-                  </Link>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => dismiss(alert.id)}
-                aria-label="Dismiss alert"
-                className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-slate-50 hover:text-slate-600"
-              >
-                <X size={16} aria-hidden="true" />
-              </button>
-            </div>
-          );
-        })}
-      </div>
+              alert={alert}
+              disabled={!isOnline}
+              onRead={() => {
+                if (!alert.read) markRead.mutate(alert.id);
+              }}
+              onDismiss={() => {
+                dismiss.mutate(alert.id);
+              }}
+            />
+          ))}
+        </ul>
+      )}
     </div>
+  );
+}
+
+function AlertRow({
+  alert,
+  disabled,
+  onRead,
+  onDismiss,
+}: {
+  alert: UserAlert;
+  disabled: boolean;
+  onRead: () => void;
+  onDismiss: () => void;
+}) {
+  const { t } = useTranslation();
+  const unread = !alert.read;
+
+  return (
+    <li
+      className={`flex items-start gap-4 rounded-xl border bg-white px-4 py-4 shadow-sm ${
+        unread ? 'border-brand-100' : 'border-slate-200'
+      }`}
+    >
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-verdict-recalled-bg text-verdict-recalled">
+        <AlertTriangle aria-hidden className="size-[18px]" />
+      </span>
+
+      <div className="flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-sm font-semibold text-slate-800">
+            {t('alertsPage.flagged', { drug: alert.drugName })}
+          </h2>
+          {unread && (
+            <span
+              className="size-1.5 rounded-full bg-brand-900"
+              aria-label={t('alertsPage.unreadMarker')}
+            />
+          )}
+        </div>
+
+        <p className="mt-1 text-sm text-slate-600">
+          {t('alertsPage.reason', { reason: alert.nsqReason })}
+        </p>
+
+        <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-500">
+          <span>{t('alertsPage.batch', { batch: alert.batchNumber })}</span>
+          <span>{alert.manufacturer}</span>
+          <span>{formatDateTime(alert.notifiedAt)}</span>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-4 text-xs">
+          {/* The registry record, with its source document — the user can check
+              our claim against the original CDSCO publication (Invariant I7). */}
+          <Link
+            to={`/batch/${alert.batchId}`}
+            onClick={onRead}
+            className="inline-flex items-center gap-1 text-info underline underline-offset-2 hover:no-underline"
+          >
+            {t('alertsPage.viewRecord')}
+            <ChevronRight aria-hidden className="size-3" />
+          </Link>
+
+          {/* Null when the original scan has since been deleted. The alert
+              survives that in the API contract, so the link has to cope. */}
+          {alert.scanId && (
+            <Link
+              to={`/scan/result/${alert.scanId}`}
+              onClick={onRead}
+              className="inline-flex items-center gap-1 text-info underline underline-offset-2 hover:no-underline"
+            >
+              {t('alertsPage.viewScan')}
+              <ChevronRight aria-hidden className="size-3" />
+            </Link>
+          )}
+
+          {unread && (
+            <button
+              type="button"
+              onClick={onRead}
+              disabled={disabled}
+              className="text-slate-500 underline underline-offset-2 hover:no-underline disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {t('alertsPage.markRead')}
+            </button>
+          )}
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={onDismiss}
+        disabled={disabled}
+        aria-label={t('alertsPage.dismiss')}
+        className="shrink-0 rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-50 hover:text-slate-600 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <X aria-hidden className="size-4" />
+      </button>
+    </li>
   );
 }
 
@@ -248,8 +316,9 @@ function FilterButton({
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={active}
       className={`rounded-md px-4 py-1.5 text-sm font-medium transition-colors ${
-        active ? 'bg-brand-600 text-white' : 'text-slate-500 hover:text-slate-700'
+        active ? 'bg-brand-900 text-white' : 'text-slate-500 hover:text-slate-700'
       }`}
     >
       {label}

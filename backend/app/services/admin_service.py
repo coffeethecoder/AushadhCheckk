@@ -8,6 +8,7 @@ from app.models.verification_log import VerificationLog
 from app.repositories.alert_repo import AlertRepository
 from app.repositories.batch_repo import BatchRepository
 from app.repositories.source_repo import SourceRepository
+from app.repositories.user_alert_repo import UserAlertRepository
 from app.schemas.admin import AdminStats, VerdictSplit
 from app.schemas.verification import VerificationVerdict
 
@@ -20,6 +21,7 @@ class AdminService:
         self.batches = BatchRepository(session)
         self.alerts = AlertRepository(session)
         self.sources = SourceRepository(session)
+        self.user_alerts = UserAlertRepository(session)
 
     async def stats(self) -> AdminStats:
         """Everything the dashboard can honestly report.
@@ -50,6 +52,9 @@ class AdminService:
             ),
             accounts=accounts,
             parse_accuracy=None,
-            alerts_delivered=None,
+            # Now measurable: the backward channel writes a row per delivery.
+            # The other two stay None until there is something real to count —
+            # a plausible number on this page is how it ends up in a slide.
+            alerts_delivered=await self.user_alerts.count_delivered(),
             review_queue_depth=None,
         )

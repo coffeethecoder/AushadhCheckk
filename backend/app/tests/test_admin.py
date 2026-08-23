@@ -88,12 +88,16 @@ async def test_admin_stats_reports_nulls_not_invented_numbers(client: AsyncClien
     body = (await client.get("/admin/stats")).json()
 
     assert body["parseAccuracy"] is None, "no measured accuracy exists — must not be a number"
-    assert body["alertsDelivered"] is None, "backward channel does not exist yet"
-    assert body["reviewQueueDepth"] is None
+    assert body["reviewQueueDepth"] is None, "no review queue exists yet"
 
     # What we CAN measure is a real count.
     assert isinstance(body["registrySize"], int)
     assert isinstance(body["alertsPublished"], int)
+    # The backward channel writes a row per delivery, so this became measurable.
+    # A real 0 and a null mean different things on this page and must not be
+    # allowed to drift back into each other: 0 is "nothing has been delivered",
+    # null is "we do not know".
+    assert isinstance(body["alertsDelivered"], int)
     assert set(body["scansByVerdict"]) == {
         "recalled",
         "noAlertOnRecord",

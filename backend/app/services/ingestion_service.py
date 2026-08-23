@@ -16,6 +16,7 @@ from app.repositories.batch_repo import BatchRepository
 from app.repositories.manufacturer_repo import ManufacturerRepository
 from app.repositories.medicine_repo import MedicineRepository
 from app.repositories.source_repo import SourceRepository
+from app.services.alert_service import AlertService
 
 
 @dataclass
@@ -36,6 +37,8 @@ class IngestionStats:
     sources_existing: int = 0
     alerts_created: int = 0
     alerts_existing: int = 0
+    # Backward-channel notifications written by the post-ingest sweep.
+    alerts_delivered: int = 0
     date_anomalies: int = 0
     missing_mfg_dates: int = 0
     missing_exp_dates: int = 0
@@ -307,6 +310,16 @@ class CDSCOIngestionService:
         if dry_run:
             await self.session.rollback()
         else:
+            await self.session.commit()
+            # The backward channel. Newly ingested alerts are matched against
+            # every monitored batch and notifications are written for affected
+            # users. This runs on every ingest, is idempotent, and is the reason
+            # a patient who scanned two months ago hears about a recall at all.
+            #
+            # After the commit, deliberately: a fan-out failure must not roll
+            # back a successful registry ingest. An un-notified user is
+            # recoverable by re-running the sweep; a lost alert row is not.
+            stats.alerts_delivered = await AlertService(self.session).sweep()
             await self.session.commit()
 
         return stats

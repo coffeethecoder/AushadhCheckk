@@ -3,7 +3,8 @@ import { request } from './client';
 
 export interface UserAlert {
   id: string;
-  scanId: string;
+  /** Null when the originating scan has been deleted from history. */
+  scanId: string | null;
   batchId: string;
   drugName: string;
   batchNumber: string;

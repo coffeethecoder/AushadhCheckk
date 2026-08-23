@@ -502,6 +502,35 @@
     "monitoringNote": "Deleting a scan removes it from monitoring. You won't be alerted about that batch again.",
     "error": "Could not load your history."
   },
+  "alertsPage": {
+    "title": "Alerts",
+    "lead": "Batches you checked earlier that CDSCO has since flagged. We keep watching every batch you check, so this can reach you months later.",
+    "filterLabel": "Filter alerts",
+    "filters": {
+      "all": "All",
+      "unread": "Unread",
+      "read": "Read"
+    },
+    "unread": "{{count}} unread",
+    "unreadMarker": "Unread",
+    "markAll": "Mark all as read",
+    "markingAll": "Marking…",
+    "markRead": "Mark as read",
+    "dismiss": "Dismiss alert",
+    "flagged": "{{drug}} — now flagged",
+    "reason": "Reason: {{reason}}",
+    "batch": "Batch {{batch}}",
+    "viewRecord": "View the CDSCO record",
+    "viewScan": "View your original check",
+    "empty": {
+      "title": "No alerts",
+      "body": "Nothing you have checked has been flagged so far. We keep checking every batch you scan against each new CDSCO publication, so an alert can still arrive months from now.",
+      "cta": "See what's being monitored"
+    },
+    "emptyFiltered": "Nothing in this view right now.",
+    "offline": "You are offline, so alerts cannot be loaded right now. They will be here when you reconnect.",
+    "error": "Could not load your alerts."
+  },
   "settings": {
     "title": "Settings",
     "profile": {

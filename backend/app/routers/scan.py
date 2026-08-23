@@ -21,6 +21,7 @@ from app.core.deps import CurrentUser, OptionalUser
 from app.core.rate_limit import upload_limiter
 from app.core.upload import UploadRejectedError, sanitise_image
 from app.db import get_db
+from app.schemas.alerts import MonitorEnrolment
 from app.schemas.verification import (
     ExtractedFieldsOut,
     ManualScanRequest,
@@ -32,6 +33,7 @@ from app.schemas.verification import (
     VerificationVerdict,
     VerifyScanRequest,
 )
+from app.services.alert_service import AlertService
 from app.services.verification_service import VerificationService
 
 router = APIRouter(prefix="/scan", tags=["scan"])
@@ -249,3 +251,26 @@ async def get_scan(
     if result is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Scan not found")
     return result
+
+
+@router.post(
+    "/{scan_id}/monitor",
+    response_model=MonitorEnrolment,
+    status_code=status.HTTP_200_OK,
+    summary="Watch this batch for future alerts",
+)
+async def monitor_scan(scan_id: uuid.UUID, user: CurrentUser, db: DbSession) -> MonitorEnrolment:
+    """Enrol the batch behind this scan in the backward channel (Zone 5).
+
+    Signing in already enrols every scan automatically, so this endpoint exists
+    for the explicit CTA and for a guest who scanned first and created an account
+    afterwards. It is idempotent — enrolling twice is a success, not a conflict.
+
+    Requires an account: there is nobody to notify otherwise. The scan is fetched
+    owner-filtered in the same query, so another user's scan id is a 404 and does
+    not confirm the row exists (§3.2).
+    """
+    enrolled = await AlertService(db).enrol_by_scan_id(user.id, scan_id)
+    if enrolled is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Scan not found")
+    return MonitorEnrolment(enrolled=True)
