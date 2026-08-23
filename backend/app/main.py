@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from app.config import settings
 from app.core.security import assert_signing_key_usable
 from app.db import check_db_connection
-from app.routers import admin, alerts, auth, registry, scan
+from app.routers import account, admin, alerts, auth, registry, scan
 
 logger = logging.getLogger("aushadhcheck")
 
@@ -104,6 +104,7 @@ app.include_router(auth.router)
 app.include_router(scan.router)
 app.include_router(registry.router)
 app.include_router(alerts.router)
+app.include_router(account.router)
 app.include_router(admin.router)
 
 

@@ -97,6 +97,26 @@ class ScanRepository:
         )
         return list(rows.scalars().all()), total
 
+    async def all_for_export(
+        self, user_id: uuid.UUID, *, limit: int
+    ) -> tuple[list[VerificationLog], bool]:
+        """Every scan the user has, for the DPDP export. Returns (rows, truncated).
+
+        Bounded, unlike the rest of the export's intent, and the tension is
+        deliberate: the obligation is to hand over everything, but an unbounded
+        SELECT is a denial of service against ourselves. So we take `limit + 1`
+        rows and report honestly whether more exist, rather than silently
+        capping and presenting a partial file as a complete one.
+        """
+        stmt = (
+            select(VerificationLog)
+            .where(VerificationLog.user_id == user_id)
+            .order_by(VerificationLog.created_at.desc(), VerificationLog.id.desc())
+            .limit(limit + 1)
+        )
+        rows = list((await self.session.execute(stmt)).scalars().all())
+        return rows[:limit], len(rows) > limit
+
     async def verdict_counts(self, user_id: uuid.UUID) -> dict[str, int]:
         """Per-verdict totals for the dashboard tiles, owner-scoped."""
         rows = await self.session.execute(

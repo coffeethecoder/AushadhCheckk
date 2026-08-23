@@ -96,3 +96,10 @@ def _make_upload_limiter() -> SlidingWindowLimiter:
 
 
 upload_limiter = _make_upload_limiter()
+
+
+# DPDP data export. The most expensive read a single user can trigger — it walks
+# their entire scan history, enrolments and alerts — and there is no legitimate
+# reason to run it repeatedly. Keyed per account rather than per IP: this is a
+# cost control on an authenticated action, not an anti-abuse measure.
+export_limiter = SlidingWindowLimiter(max_events=5, window_seconds=3600)

@@ -3,7 +3,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.user import PasswordResetToken, RefreshToken, User, UserRole
@@ -59,6 +59,25 @@ class UserRepository:
         self.session.add(user)
         await self.session.flush()
         return user
+
+    async def delete(self, user_id: uuid.UUID) -> bool:
+        """Erase an account and everything hanging off it (§3.9, DPDP).
+
+        A real delete, not a soft one. Every table referencing `users.id` is
+        declared ON DELETE CASCADE, so this one statement takes the scan
+        history, monitored batches, delivered alerts, refresh tokens and reset
+        tokens with it. That is the point: a "deleted" flag on a row that still
+        holds someone's medicine history is not deletion, and would not be one
+        under the Act either.
+
+        Nothing anonymised is retained. There is a real argument for keeping
+        aggregate scan counts, but a verification row carries the batch number
+        and timestamp, and that is re-identifiable against a person's own
+        records. If aggregates are wanted later they must be computed and stored
+        as aggregates, never as retained rows.
+        """
+        result = await self.session.execute(delete(User).where(User.id == user_id))
+        return bool(result.rowcount)
 
 
 class RefreshTokenRepository:

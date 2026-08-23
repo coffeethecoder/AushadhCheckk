@@ -72,7 +72,12 @@ async def test_api_manual_recalled_batch(client: AsyncClient, db_session: AsyncS
     assert data["id"]
     assert "verifiedAt" in data
     assert "latencyMs" in data
-    assert data["monitoring"] == {"enrolled": False, "monitoredBatchCount": 0}
+    # A guest is never enrolled — there would be nobody to notify. The count
+    # beside it is the GLOBAL "N batches currently monitored" figure from Zone 5,
+    # not this caller's, so it moves with the database and must not be asserted
+    # as a literal.
+    assert data["monitoring"]["enrolled"] is False
+    assert isinstance(data["monitoring"]["monitoredBatchCount"], int)
 
 
 @pytest.mark.asyncio

@@ -78,6 +78,19 @@ class MonitoringRepository:
         stmt = select(func.count(func.distinct(MonitoredBatch.batch_number)))
         return int((await self.session.execute(stmt)).scalar_one())
 
+    async def all_for_export(
+        self, user_id: uuid.UUID, *, limit: int
+    ) -> tuple[list[MonitoredBatch], bool]:
+        """Every enrolment the user holds, for the DPDP export."""
+        stmt = (
+            select(MonitoredBatch)
+            .where(MonitoredBatch.user_id == user_id)
+            .order_by(MonitoredBatch.created_at.desc())
+            .limit(limit + 1)
+        )
+        rows = list((await self.session.execute(stmt)).scalars().all())
+        return rows[:limit], len(rows) > limit
+
     async def get_for_scan(self, user_id: uuid.UUID, scan_id: uuid.UUID) -> MonitoredBatch | None:
         """The enrolment created by one of the user's own scans."""
         stmt = select(MonitoredBatch).where(

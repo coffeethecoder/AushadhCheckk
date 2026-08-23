@@ -53,6 +53,28 @@ class UserAlertRepository:
         )
         return list((await self.session.execute(stmt)).scalars().all())
 
+    async def all_for_export(
+        self, user_id: uuid.UUID, *, limit: int
+    ) -> tuple[list[UserAlert], bool]:
+        """Every alert delivered to the user, for the DPDP export.
+
+        Dismissed alerts included, unlike `inbox`. Dismissing hides a row from
+        the user's view; it does not mean we stopped holding it, and an export
+        that omitted them would misstate what we store.
+        """
+        stmt = (
+            select(UserAlert)
+            .options(
+                selectinload(UserAlert.alert),
+                selectinload(UserAlert.monitored_batch),
+            )
+            .where(UserAlert.user_id == user_id)
+            .order_by(UserAlert.notified_at.desc())
+            .limit(limit + 1)
+        )
+        rows = list((await self.session.execute(stmt)).scalars().all())
+        return rows[:limit], len(rows) > limit
+
     async def unread_count(self, user_id: uuid.UUID) -> int:
         """Header-bell count. Called on every authenticated page, so keep it cheap."""
         stmt = (
