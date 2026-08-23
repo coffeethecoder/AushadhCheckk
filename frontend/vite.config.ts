@@ -12,6 +12,12 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
+    // Fail loudly if 5173 is taken instead of sliding to 5174. The backend's
+    // CORS allowlist is pinned to this exact origin (CLAUDE.md §3.7), so a
+    // silent port change means every API call is blocked by the browser and
+    // surfaces as "could not reach the server" — which points at the backend
+    // rather than at the port. Better to refuse to start and say so.
+    strictPort: true,
     // Camera capture (getUserMedia) needs a secure context. localhost counts as
     // secure; testing on a phone over LAN does not — use HTTPS there. CLAUDE.md §3.7.
     host: true,

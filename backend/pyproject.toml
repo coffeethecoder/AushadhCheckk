@@ -4,11 +4,14 @@
 [tool.black]
 line-length = 100
 target-version = ["py312"]
+# Migration bodies are written by `alembic revision --autogenerate`, not by hand.
+# Formatting them only means the next generated revision fails the check again.
+extend-exclude = "alembic/versions/"
 
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-extend-exclude = [".venv", "__pycache__"]
+extend-exclude = [".venv", "__pycache__", "alembic/versions"]
 
 [tool.ruff.lint]
 select = [
@@ -34,6 +37,8 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 # Tests may use assert and hardcoded throwaway secrets.
 "**/tests/**" = ["S101", "S105", "S106", "ARG001"]
+# Alembic's env.py template configures sys.path before importing app modules.
+"alembic/env.py" = ["E402"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

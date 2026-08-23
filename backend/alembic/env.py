@@ -1,6 +1,6 @@
 import asyncio
-from logging.config import fileConfig
 import sys
+from logging.config import fileConfig
 from pathlib import Path
 
 # Add backend directory to sys.path
@@ -29,7 +29,6 @@ if config.config_file_name is not None:
 
 # Model metadata for autogenerate support
 target_metadata = Base.metadata
-
 
 
 def run_migrations_offline() -> None:

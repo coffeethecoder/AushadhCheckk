@@ -3,7 +3,7 @@
 import uuid
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.normalization import normalize_batch_number
@@ -15,6 +15,11 @@ class BatchRepository:
 
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
+
+    async def count_all(self) -> int:
+        """Total batch records in the registry, for the State B coverage line."""
+        result = await self.session.execute(select(func.count()).select_from(Batch))
+        return int(result.scalar_one())
 
     async def get_by_id(self, batch_id: uuid.UUID) -> Batch | None:
         """Retrieve batch by primary key UUID."""

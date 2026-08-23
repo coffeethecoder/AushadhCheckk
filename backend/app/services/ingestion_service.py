@@ -118,9 +118,9 @@ class CDSCOIngestionService:
                         "nsq_reason": nsq_list[i],
                         "tested_by": reported_by_list[i] if i < len(reported_by_list) else None,
                         "source_reference": rep_lab_list[i] if i < len(rep_lab_list) else None,
-                        "source_month": source_month_list[i]
-                        if i < len(source_month_list)
-                        else None,
+                        "source_month": (
+                            source_month_list[i] if i < len(source_month_list) else None
+                        ),
                         "alert_date": source_month_list[i] if i < len(source_month_list) else None,
                     }
                 )

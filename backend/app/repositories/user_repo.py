@@ -1,2 +1,125 @@
-# Placeholder — all database access for user — every by-id query filters by owner
-# TODO: implement. See docs/AushadhCheck_Work_Breakdown.md
+"""Repository for user accounts and refresh tokens."""
+
+import uuid
+from datetime import UTC, datetime
+
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.user import RefreshToken, User, UserRole
+
+
+class UserRepository:
+    """Data access layer for accounts."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    @staticmethod
+    def normalise_email(email: str) -> str:
+        """Emails are stored and compared lowercased, so uniqueness is
+        case-insensitive without a citext extension."""
+        return email.strip().lower()
+
+    async def get_by_id(self, user_id: uuid.UUID) -> User | None:
+        """Fetch an account by primary key."""
+        result = await self.session.execute(select(User).where(User.id == user_id))
+        return result.scalar_one_or_none()
+
+    async def get_by_email(self, email: str) -> User | None:
+        """Fetch an account by address. Returns None rather than raising, so the
+        caller can give one generic failure message either way (§3.1)."""
+        stmt = select(User).where(User.email == self.normalise_email(email))
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def create(
+        self,
+        *,
+        name: str,
+        email: str,
+        password_hash: str,
+        role: UserRole,
+        language: str = "en",
+        pharmacy_name: str | None = None,
+        drug_license_number: str | None = None,
+        pharmacy_address: str | None = None,
+    ) -> User:
+        """Persist a new account."""
+        user = User(
+            name=name.strip(),
+            email=self.normalise_email(email),
+            password_hash=password_hash,
+            role=role,
+            language=language,
+            pharmacy_name=pharmacy_name,
+            drug_license_number=drug_license_number,
+            pharmacy_address=pharmacy_address,
+        )
+        self.session.add(user)
+        await self.session.flush()
+        return user
+
+
+class RefreshTokenRepository:
+    """Data access layer for server-side refresh tokens (§3.1)."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def create(
+        self,
+        *,
+        user_id: uuid.UUID,
+        token_hash: str,
+        family_id: uuid.UUID,
+        expires_at: datetime,
+    ) -> RefreshToken:
+        """Store a newly issued token."""
+        token = RefreshToken(
+            user_id=user_id,
+            token_hash=token_hash,
+            family_id=family_id,
+            expires_at=expires_at,
+        )
+        self.session.add(token)
+        await self.session.flush()
+        return token
+
+    async def get_by_hash(self, token_hash: str) -> RefreshToken | None:
+        """Look a token up by its stored digest."""
+        stmt = select(RefreshToken).where(RefreshToken.token_hash == token_hash)
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def revoke(self, token: RefreshToken) -> None:
+        """Mark one token spent."""
+        token.revoked_at = datetime.now(UTC)
+        await self.session.flush()
+
+    async def revoke_family(self, family_id: uuid.UUID) -> int:
+        """Revoke every token descended from one login.
+
+        Called when an already-revoked token is presented again — the signature
+        of a stolen token being replayed. Both the thief's and the victim's
+        sessions die, and the victim must sign in again (§3.1).
+        """
+        stmt = (
+            update(RefreshToken)
+            .where(RefreshToken.family_id == family_id, RefreshToken.revoked_at.is_(None))
+            .values(revoked_at=datetime.now(UTC))
+        )
+        result = await self.session.execute(stmt)
+        await self.session.flush()
+        return int(result.rowcount or 0)
+
+    async def revoke_all_for_user(self, user_id: uuid.UUID) -> int:
+        """Revoke every live session for an account, e.g. on password change."""
+        stmt = (
+            update(RefreshToken)
+            .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
+            .values(revoked_at=datetime.now(UTC))
+        )
+        result = await self.session.execute(stmt)
+        await self.session.flush()
+        return int(result.rowcount or 0)

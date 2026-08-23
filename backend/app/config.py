@@ -1,16 +1,30 @@
 """Application configuration using Pydantic Settings."""
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import computed_field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Anchored to this file, not the working directory: the backend is started from
+# the repo root (uvicorn --app-dir backend), from backend/ (setup.sh), and from
+# scripts/. Relative paths silently resolve to a different .env in each case,
+# which shows up as a confusing "could not connect to PostgreSQL" instead of a
+# config error.
+_BACKEND_DIR = Path(__file__).resolve().parents[1]
+_REPO_ROOT = _BACKEND_DIR.parent
 
 
 class Settings(BaseSettings):
     """Central application settings loaded strictly from environment and .env files."""
 
     model_config = SettingsConfigDict(
-        env_file=(".env", "../.env"),
+        # Later files win in pydantic-settings, so the repo-root .env (shared
+        # defaults, Docker hostnames) is listed FIRST and backend/.env second —
+        # the per-service file is the more specific one and must be able to
+        # override it. With the order reversed, backend/.env was silently
+        # ignored even though .env.example and the error below both point at it.
+        env_file=(_REPO_ROOT / ".env", _BACKEND_DIR / ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -38,6 +52,54 @@ class Settings(BaseSettings):
     SQL_ECHO: bool = False
     DATABASE_POOL_SIZE: int = 20
     DATABASE_MAX_OVERFLOW: int = 10
+
+    # Auth (CLAUDE.md §3.1). Names match the documented surface in .env.example
+    # rather than introducing a parallel set.
+    JWT_SECRET: str = ""
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 30
+    MIN_PASSWORD_LENGTH: int = 12
+
+    # Exact addresses promoted to admin, server-side only. A *domain* rule would
+    # be self-assignable: registration is open, so anyone posting
+    # attacker@ourdomain.com would receive an admin dashboard. That is §3.2's
+    # "never accept a role from client input" with extra steps.
+    ADMIN_EMAILS: str = ""
+
+    # Session cookies (§3.1, §3.7).
+    COOKIE_SECURE: bool = False
+    COOKIE_SAMESITE: str = "strict"
+
+    # Argon2id parameters. Raise, never lower.
+    ARGON2_TIME_COST: int = 3
+    ARGON2_MEMORY_COST: int = 65536
+    ARGON2_PARALLELISM: int = 4
+
+    # Login throttling (§3.1): per-account and a separate per-IP budget.
+    RATE_LIMIT_LOGIN_PER_ACCOUNT: int = 5
+    RATE_LIMIT_LOGIN_PER_IP: int = 20
+    RATE_LIMIT_LOGIN_WINDOW_MINUTES: int = 15
+
+    @computed_field
+    @property
+    def admin_emails(self) -> frozenset[str]:
+        """Lowercased admin allowlist. Empty means nobody is auto-promoted."""
+        return frozenset(e.strip().lower() for e in self.ADMIN_EMAILS.split(",") if e.strip())
+
+    @computed_field
+    @property
+    def cookies_secure(self) -> bool:
+        """Whether to set the `Secure` cookie flag.
+
+        Honours COOKIE_SECURE, but force-enables it outside development: a
+        Secure cookie is dropped over plain HTTP (so localhost would break), yet
+        shipping without it anywhere real is exactly the mistake §3.7 forbids.
+        Explicitly setting COOKIE_SECURE=false in production cannot silently win.
+        """
+        if self.APP_ENV.lower() in {"development", "dev", "test", "local"}:
+            return self.COOKIE_SECURE
+        return True
 
     @computed_field
     @property

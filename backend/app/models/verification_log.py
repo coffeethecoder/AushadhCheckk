@@ -41,6 +41,13 @@ class VerificationLog(Base):
         Float,
         nullable=True,
     )
+    # Recorded at verification time so `GET /scan/{id}` can report the real
+    # measurement instead of re-timing a replay. The "verified in 1.4s" line is
+    # the evidence for the <2s claim, so it has to be the original number.
+    latency_ms: Mapped[float | None] = mapped_column(
+        Float,
+        nullable=True,
+    )
     verdict: Mapped[str] = mapped_column(
         String(50),
         nullable=False,

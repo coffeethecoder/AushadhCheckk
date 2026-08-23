@@ -1,8 +1,9 @@
 """Repository for Source publication entities."""
 
 import uuid
+from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.source import Source
@@ -13,6 +14,15 @@ class SourceRepository:
 
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
+
+    async def latest_ingested_at(self) -> datetime | None:
+        """When the registry was last updated by an ingest run.
+
+        Drives `registryUpdatedAt`, which State B quotes verbatim — "no alert on
+        record *as of* this date" is only honest if the date is real.
+        """
+        result = await self.session.execute(select(func.max(Source.ingested_at)))
+        return result.scalar_one_or_none()
 
     async def get_by_id(self, source_id: uuid.UUID) -> Source | None:
         """Retrieve source by primary key UUID."""

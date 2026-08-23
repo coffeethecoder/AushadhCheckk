@@ -1,2 +1,104 @@
-# Placeholder — HTTP layer only — no SQL or ORM queries here (registry)
-# TODO: implement. See docs/AushadhCheck_Work_Breakdown.md
+"""Public registry API router — the queryable interface CDSCO does not provide.
+
+All endpoints here are public and unauthenticated by design (P11): the alert
+data is already published by a regulator, and putting a login in front of it
+would defeat the point of the product.
+"""
+
+import uuid
+from datetime import date
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BeforeValidator
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db import get_db
+from app.schemas.registry import (
+    RegistryFacets,
+    RegistryStats,
+    SearchResults,
+    SearchSort,
+)
+from app.schemas.verification import BatchRecordOut
+from app.services.registry_service import RegistryService
+
+router = APIRouter(prefix="/batches", tags=["registry"])
+
+DbSession = Annotated[AsyncSession, Depends(get_db)]
+
+
+def _blank_to_none(value: object) -> object:
+    """Treat an empty query parameter as absent.
+
+    `?from=` conventionally means "no filter", but a bare `date | None` rejects
+    the empty string with a 422. Cleared filters and hand-built URLs both hit
+    this, so normalise it rather than making every caller strip the key.
+    """
+    return None if isinstance(value, str) and not value.strip() else value
+
+
+OptionalDate = Annotated[date | None, BeforeValidator(_blank_to_none)]
+
+
+@router.get("/stats", response_model=RegistryStats, summary="Landing-page counters")
+async def stats(db: DbSession) -> RegistryStats:
+    """Registry size and freshness."""
+    return await RegistryService(db).stats()
+
+
+@router.get("/recent", response_model=list[BatchRecordOut], summary="Newest alerts")
+async def recent(
+    db: DbSession,
+    limit: Annotated[int, Query(ge=1, le=100)] = 5,
+) -> list[BatchRecordOut]:
+    """Most recently published CDSCO alerts, newest first."""
+    return await RegistryService(db).recent(limit)
+
+
+@router.get("/facets", response_model=RegistryFacets, summary="Distinct filter values")
+async def facets(db: DbSession) -> RegistryFacets:
+    """Values for the P11 filter dropdowns. Changes only on ingest."""
+    return await RegistryService(db).facets()
+
+
+@router.get("/search", response_model=SearchResults, summary="Search published alerts")
+async def search(
+    db: DbSession,
+    q: Annotated[str | None, Query(max_length=200)] = None,
+    manufacturer: Annotated[str | None, Query(max_length=255)] = None,
+    reason: Annotated[str | None, Query(max_length=255)] = None,
+    lab: Annotated[str | None, Query(max_length=255)] = None,
+    date_from: Annotated[OptionalDate, Query(alias="from")] = None,
+    date_to: Annotated[OptionalDate, Query(alias="to")] = None,
+    sort: SearchSort = SearchSort.PUBLISHED_DESC,
+    page: Annotated[int, Query(ge=1)] = 1,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> SearchResults:
+    """Full-text search over published alerts.
+
+    `sort` is an enum, so an unknown value is a 422 before any SQL is built, and
+    the repository maps it to a hard-coded column object rather than passing a
+    string through (CLAUDE.md §3.3). `limit` is bounded here *and* clamped in the
+    repository — an unbounded limit is a denial of service on its own.
+    """
+    return await RegistryService(db).search(
+        q=q,
+        manufacturer=manufacturer,
+        reason=reason,
+        lab=lab,
+        date_from=date_from,
+        date_to=date_to,
+        sort=sort.value,
+        page=page,
+        limit=limit,
+    )
+
+
+@router.get("/{record_id}", response_model=BatchRecordOut, summary="One registry record")
+async def get_record(record_id: uuid.UUID, db: DbSession) -> BatchRecordOut:
+    """One record with full provenance (P10). Public and shareable."""
+    record = await RegistryService(db).get(record_id)
+    if record is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Record not found")
+    return record

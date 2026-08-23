@@ -1,2 +1,241 @@
-# Placeholder — auth business logic
-# TODO: implement. See docs/AushadhCheck_Work_Breakdown.md
+"""Authentication and session management (CLAUDE.md §3.1, §3.2)."""
+
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import settings
+from app.core.security import (
+    create_access_token,
+    generate_refresh_token,
+    hash_password,
+    hash_refresh_token,
+    needs_rehash,
+    password_problem,
+    refresh_expiry,
+    verify_password,
+    verify_password_constant_time,
+)
+from app.models.user import User, UserRole
+from app.repositories.user_repo import RefreshTokenRepository, UserRepository
+from app.schemas.auth import (
+    NotificationPreferences,
+    PharmacyDetails,
+    ProfilePatch,
+    RegisterRequest,
+    UserOut,
+)
+
+# One message for every credential failure. Saying "no such account" would turn
+# the login form into an account-enumeration oracle (§3.1).
+INVALID_CREDENTIALS = "Invalid email or password"
+
+
+class AuthError(Exception):
+    """Authentication failure carrying the HTTP status the router should use."""
+
+    def __init__(self, message: str, status_code: int = 401) -> None:
+        super().__init__(message)
+        self.message = message
+        self.status_code = status_code
+
+
+@dataclass
+class SessionTokens:
+    """A freshly issued token pair, for the router to set as cookies."""
+
+    access_token: str
+    refresh_token: str
+
+
+def to_user_out(user: User) -> UserOut:
+    """Map the ORM row to the session payload the frontend consumes."""
+    pharmacy = None
+    if user.role is UserRole.PHARMACIST and user.pharmacy_name:
+        pharmacy = PharmacyDetails(
+            name=user.pharmacy_name,
+            license_number=user.drug_license_number or "",
+            address=user.pharmacy_address,
+        )
+    return UserOut(
+        id=user.id,
+        name=user.name,
+        email=user.email,
+        role=user.role,
+        language=user.language,
+        notifications=NotificationPreferences(email=user.notify_email, sms=user.notify_sms),
+        pharmacy=pharmacy,
+    )
+
+
+class AuthService:
+    """Registration, login, refresh rotation and profile updates."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+        self.users = UserRepository(session)
+        self.tokens = RefreshTokenRepository(session)
+
+    @staticmethod
+    def resolve_role(email: str, requested: str) -> UserRole:
+        """Decide the account role. **Server-side only.**
+
+        The request may ask for `patient` or `pharmacist` (the schema rejects
+        anything else). Admin is never taken from the request: it is granted
+        only when the address appears in the ADMIN_EMAILS allowlist.
+
+        A domain-suffix rule was considered and rejected — registration is open,
+        so `attacker@ourdomain.com` would self-promote. An exact allowlist cannot
+        be satisfied by choosing your own address.
+        """
+        if email.strip().lower() in settings.admin_emails:
+            return UserRole.ADMIN
+        return UserRole.PHARMACIST if requested == "pharmacist" else UserRole.PATIENT
+
+    async def register(self, payload: RegisterRequest) -> tuple[UserOut, SessionTokens]:
+        """Create an account and start a session."""
+        problem = password_problem(payload.password, email=payload.email, name=payload.name)
+        if problem:
+            raise AuthError(problem, status_code=422)
+
+        email = self.users.normalise_email(payload.email)
+        role = self.resolve_role(email, payload.role)
+
+        try:
+            user = await self.users.create(
+                name=payload.name,
+                email=email,
+                password_hash=hash_password(payload.password),
+                role=role,
+                language=payload.language,
+                pharmacy_name=payload.pharmacy_name,
+                drug_license_number=payload.drug_license_number,
+                pharmacy_address=payload.pharmacy_address,
+            )
+            await self.session.flush()
+        except IntegrityError:
+            await self.session.rollback()
+            # Deliberately vague, and deliberately the same shape of answer a
+            # successful-looking flow would give: a precise "email already
+            # registered" confirms an account exists (§3.1).
+            raise AuthError(
+                "Could not create that account. Try signing in instead.", status_code=409
+            ) from None
+
+        tokens = await self._issue_session(user, family_id=uuid.uuid4())
+        await self.session.commit()
+        return to_user_out(user), tokens
+
+    async def login(self, email: str, password: str) -> tuple[UserOut, SessionTokens]:
+        """Verify credentials and start a session."""
+        user = await self.users.get_by_email(email)
+
+        # Evaluated unconditionally, before the branch: always spending the
+        # Argon2 work keeps a missing account and a wrong password the same
+        # cost. Short-circuiting makes response time an enumeration oracle,
+        # which would defeat the generic message below.
+        verified = verify_password_constant_time(password, user.password_hash if user else None)
+        if user is None or not verified:
+            raise AuthError(INVALID_CREDENTIALS, status_code=401)
+
+        # Transparently upgrade a digest made with older Argon2 parameters.
+        if needs_rehash(user.password_hash):
+            user.password_hash = hash_password(password)
+
+        tokens = await self._issue_session(user, family_id=uuid.uuid4())
+        await self.session.commit()
+        return to_user_out(user), tokens
+
+    async def refresh(self, raw_token: str) -> tuple[UserOut, SessionTokens]:
+        """Rotate a refresh token.
+
+        Every use issues a new token and revokes the presented one. Replaying an
+        already-revoked token revokes the entire family, on the assumption that
+        a token was stolen and we cannot tell which holder is legitimate (§3.1).
+        """
+        stored = await self.tokens.get_by_hash(hash_refresh_token(raw_token))
+        if stored is None:
+            raise AuthError("Session expired. Please sign in again.", status_code=401)
+
+        if stored.revoked_at is not None:
+            await self.tokens.revoke_family(stored.family_id)
+            await self.session.commit()
+            raise AuthError("Session expired. Please sign in again.", status_code=401)
+
+        expires_at = stored.expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=UTC)
+        if expires_at <= datetime.now(UTC):
+            raise AuthError("Session expired. Please sign in again.", status_code=401)
+
+        user = await self.users.get_by_id(stored.user_id)
+        if user is None:
+            raise AuthError("Session expired. Please sign in again.", status_code=401)
+
+        await self.tokens.revoke(stored)
+        tokens = await self._issue_session(user, family_id=stored.family_id)
+        await self.session.commit()
+        return to_user_out(user), tokens
+
+    async def logout(self, raw_token: str | None) -> None:
+        """End a session server-side.
+
+        Clearing the cookie alone is not logout (§3.1) — the refresh token stays
+        valid until it is revoked here.
+        """
+        if not raw_token:
+            return
+        stored = await self.tokens.get_by_hash(hash_refresh_token(raw_token))
+        if stored is not None:
+            await self.tokens.revoke_family(stored.family_id)
+            await self.session.commit()
+
+    async def update_profile(self, user: User, patch: ProfilePatch) -> UserOut:
+        """Apply a profile change. Role and email are not editable here (§3.2)."""
+        if patch.name is not None:
+            user.name = patch.name.strip()
+        if patch.language is not None:
+            user.language = patch.language
+        if patch.notifications is not None:
+            user.notify_email = patch.notifications.email
+            user.notify_sms = patch.notifications.sms
+        if patch.pharmacy is not None:
+            if user.role is not UserRole.PHARMACIST:
+                raise AuthError("Only a pharmacist account has pharmacy details.", status_code=403)
+            user.pharmacy_name = patch.pharmacy.name
+            user.drug_license_number = patch.pharmacy.license_number
+            user.pharmacy_address = patch.pharmacy.address
+        await self.session.commit()
+        return to_user_out(user)
+
+    async def change_password(self, user: User, current: str, new: str) -> None:
+        """Change a password and end every other session."""
+        if not verify_password(current, user.password_hash):
+            raise AuthError("Current password is incorrect.", status_code=401)
+
+        problem = password_problem(new, email=user.email, name=user.name)
+        if problem:
+            raise AuthError(problem, status_code=422)
+
+        user.password_hash = hash_password(new)
+        # A password change is the standard response to a suspected compromise,
+        # so every existing session must die with it (§3.1).
+        await self.tokens.revoke_all_for_user(user.id)
+        await self.session.commit()
+
+    async def _issue_session(self, user: User, *, family_id: uuid.UUID) -> SessionTokens:
+        """Mint an access/refresh pair and record the refresh token server-side."""
+        raw_refresh = generate_refresh_token()
+        await self.tokens.create(
+            user_id=user.id,
+            token_hash=hash_refresh_token(raw_refresh),
+            family_id=family_id,
+            expires_at=refresh_expiry(),
+        )
+        return SessionTokens(
+            access_token=create_access_token(user.id, user.role.value),
+            refresh_token=raw_refresh,
+        )

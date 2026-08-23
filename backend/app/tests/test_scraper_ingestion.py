@@ -189,7 +189,6 @@ async def test_4_verification_engine_works_on_scraper_ingested_records(db_sessio
 
     assert response.verdict == VerificationVerdict.RECALLED
     assert response.batch_number == batch_num
-    assert len(response.alerts) == 1
-    assert response.alerts[0].nsq_reason == "Assay of Amoxicillin fails specification (71%)"
-    assert response.alerts[0].testing_lab == "Central Drugs Laboratory, Kolkata"
-    assert response.alerts[0].source_reference == "CDSCO lab"
+    assert response.matched_record is not None
+    assert response.matched_record.nsq_reason == "Assay of Amoxicillin fails specification (71%)"
+    assert response.matched_record.testing_lab == "Central Drugs Laboratory, Kolkata"

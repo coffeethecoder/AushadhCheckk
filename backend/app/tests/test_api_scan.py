@@ -16,7 +16,7 @@ from app.repositories.source_repo import SourceRepository
 
 @pytest.mark.asyncio
 async def test_api_manual_recalled_batch(client: AsyncClient, db_session: AsyncSession):
-    """Test POST /scan/manual with an existing recalled batch returns RECALLED."""
+    """POST /scan/manual on a batch with a published alert returns `recalled`."""
     uniq = uuid.uuid4().hex[:6].upper()
     batch_num = f"APIMAN-REC-{uniq}"
 
@@ -55,22 +55,33 @@ async def test_api_manual_recalled_batch(client: AsyncClient, db_session: AsyncS
     assert response.status_code == 200
     data = response.json()
 
-    assert data["verdict"] == "RECALLED"
+    # Exactly the three states the frontend switches on (Invariant I2).
+    assert data["verdict"] == "recalled"
     assert data["batchNumber"] == batch_num
     assert data["drugName"] == med.brand_name
     assert data["manufacturer"] == mfg.name
-    assert "alerts" in data
-    assert len(data["alerts"]) == 1
-    assert data["alerts"][0]["nsqReason"] == "Failed disintegration test"
-    assert data["alerts"][0]["testingLab"] == "Central Drugs Testing Laboratory, Mumbai"
-    assert data["alerts"][0]["source"]["documentName"] == f"API Recall Doc {uniq}.pdf"
+
+    # State A carries the matched record the P7 banner renders.
+    record = data["matchedRecord"]
+    assert record is not None
+    assert record["nsqReason"] == "Failed disintegration test"
+    assert record["testingLab"] == "Central Drugs Testing Laboratory, Mumbai"
+    assert record["source"]["checksum"] == f"api-hash-{uniq}"
+
+    # Fields the frontend reads unconditionally.
+    assert data["id"]
     assert "verifiedAt" in data
     assert "latencyMs" in data
+    assert data["monitoring"] == {"enrolled": False, "monitoredBatchCount": 0}
 
 
 @pytest.mark.asyncio
-async def test_api_manual_fake_batch_unverified(client: AsyncClient):
-    """Test POST /scan/manual with unknown batch returns UNVERIFIED."""
+async def test_api_manual_unmatched_batch_is_no_alert_on_record(client: AsyncClient):
+    """An unmatched batch is `no_alert_on_record` — the common case, not an error.
+
+    There is deliberately no "safe" or "clean" verdict: we found no published
+    alert, which is not the same as the medicine being fine (Invariant I2).
+    """
     uniq = uuid.uuid4().hex[:8].upper()
     fake_batch = f"FAKE-{uniq}"
 
@@ -79,23 +90,46 @@ async def test_api_manual_fake_batch_unverified(client: AsyncClient):
     assert response.status_code == 200
     data = response.json()
 
-    assert data["verdict"] == "UNVERIFIED"
+    assert data["verdict"] == "no_alert_on_record"
     assert data["batchNumber"] == fake_batch
-    assert data["alerts"] == []
-    assert data["batch"] is None
-    assert "not found" in data["disclaimer"].lower()
+    assert data["matchedRecord"] is None
+    # State B quantifies the search so "we found nothing" reads as "we looked".
+    assert data["coverage"] is not None
+    assert data["coverage"]["totalBatchRecords"] >= 0
 
 
 @pytest.mark.asyncio
-async def test_api_manual_empty_batch_invalid_input(client: AsyncClient):
-    """Test POST /scan/manual with empty/whitespace batch returns INVALID_INPUT."""
+async def test_api_manual_empty_batch_is_not_in_registry(client: AsyncClient):
+    """An unusable batch number is `not_in_registry` — no search was possible."""
     response = await client.post("/scan/manual", json={"batchNumber": "   "})
 
     assert response.status_code == 200
     data = response.json()
 
-    assert data["verdict"] == "INVALID_INPUT"
-    assert "Invalid or empty batch number" in data["disclaimer"]
+    assert data["verdict"] == "not_in_registry"
+    assert data["matchedRecord"] is None
+
+
+@pytest.mark.asyncio
+async def test_api_manual_overlong_batch_is_rejected(client: AsyncClient):
+    """An overlong batch number is refused at the edge, not at the database.
+
+    `verification_logs.batch_input` is String(100); without the cap this reached
+    Postgres and raised a truncation error as a 500 (CLAUDE.md §3.3).
+    """
+    response = await client.post("/scan/manual", json={"batchNumber": "A" * 5000})
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_api_verdicts_are_exactly_the_three_states(client: AsyncClient):
+    """No response may carry a verdict outside the three states (Invariant I2)."""
+    allowed = {"recalled", "no_alert_on_record", "not_in_registry"}
+
+    for payload in ({"batchNumber": "   "}, {"batchNumber": "ZZZ-NOT-REAL-0001"}):
+        response = await client.post("/scan/manual", json=payload)
+        assert response.status_code == 200
+        assert response.json()["verdict"] in allowed
 
 
 @pytest.mark.asyncio
@@ -147,8 +181,7 @@ async def test_api_verify_with_frontend_payload(client: AsyncClient, db_session:
     assert response.status_code == 200
     data = response.json()
 
-    assert data["verdict"] == "RECALLED"
+    assert data["verdict"] == "recalled"
     assert data["batchNumber"] == batch_num
-    assert len(data["alerts"]) == 1
-    assert data["alerts"][0]["nsqReason"] == "Failed assay of paracetamol"
-    assert data["alerts"][0]["testingLab"] == "CDL Kolkata"
+    assert data["matchedRecord"]["nsqReason"] == "Failed assay of paracetamol"
+    assert data["matchedRecord"]["testingLab"] == "CDL Kolkata"

@@ -1,7 +1,8 @@
 """Deterministic CDSCO batch verification service."""
 
 import time
-from datetime import UTC, datetime
+import uuid
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,17 +12,30 @@ from app.core.normalization import (
     normalize_drug_name,
     normalize_manufacturer_name,
 )
+from app.models.cdsco_alert import CDSCOAlert
 from app.models.verification_log import VerificationLog
 from app.repositories.alert_repo import AlertRepository
 from app.repositories.batch_repo import BatchRepository
+from app.repositories.scan_repo import ScanRepository
+from app.repositories.source_repo import SourceRepository
 from app.schemas.verification import (
-    AlertDetail,
-    BatchDetail,
-    SourceDetail,
+    BatchRecordOut,
+    Coverage,
+    Monitoring,
+    RecordSource,
     VerificationRequest,
     VerificationResponse,
     VerificationVerdict,
 )
+
+
+def _as_datetime(value: date | None) -> datetime | None:
+    """Widen a date column to the ISO-8601 UTC datetime the API contract uses."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=UTC)
+    return datetime(value.year, value.month, value.day, tzinfo=UTC)
 
 
 class VerificationService:
@@ -31,6 +45,8 @@ class VerificationService:
         self.session = session
         self.batch_repo = BatchRepository(session)
         self.alert_repo = AlertRepository(session)
+        self.source_repo = SourceRepository(session)
+        self.scan_repo = ScanRepository(session)
 
     async def verify(
         self,
@@ -38,94 +54,66 @@ class VerificationService:
     ) -> VerificationResponse:
         """Verify a medicine batch deterministically against official CDSCO records.
 
-        Verdicts:
-        - RECALLED: Batch exists and has active CDSCO NSQ recall alert(s).
-        - NO_RECALL_FOUND: Batch exists in registry with no published alerts on record.
-        - UNVERIFIED: Batch is not present in the CDSCO registry.
-        - INVALID_INPUT: Batch number is empty, missing, or malformed.
+        Invariant I1: the verdict is an exact registry lookup. No model output,
+        similarity score or LLM result reaches it.
+
+        Verdicts (Invariant I2, Work Breakdown §444-445):
+        - `recalled`: exact batch match carrying one or more published alerts.
+        - `no_alert_on_record`: search completed, no published alert found. This
+          covers both "batch is in the registry with no alerts" and "batch not
+          matched" — neither is a statement that the medicine is safe.
+        - `not_in_registry`: batch number empty or unparseable, so no search
+          was possible.
         """
         start_time = time.perf_counter()
         now = datetime.now(UTC)
 
-        # Parse request inputs
-        if isinstance(request, str):
-            raw_batch = request
-            raw_drug = None
-            raw_mfg = None
-            ocr_conf = None
-        elif isinstance(request, dict):
-            raw_batch = request.get("batch_number", "")
-            raw_drug = request.get("drug_name")
-            raw_mfg = request.get("manufacturer")
-            ocr_conf = request.get("ocr_confidence")
-        else:
-            raw_batch = request.batch_number
-            raw_drug = request.drug_name
-            raw_mfg = request.manufacturer
-            ocr_conf = request.ocr_confidence
+        raw_batch, raw_drug, raw_mfg, ocr_conf = self._unpack(request)
 
-        # 1. Input Normalization
+        # 1. Input normalisation.
         norm_batch = normalize_batch_number(str(raw_batch) if raw_batch else "")
         norm_drug = normalize_drug_name(str(raw_drug)) if raw_drug else None
         norm_mfg = normalize_manufacturer_name(str(raw_mfg)) if raw_mfg else None
 
-        # 2. Check for INVALID_INPUT
-        if not norm_batch:
-            latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
-            log = VerificationLog(
-                batch_input=str(raw_batch) if raw_batch is not None else "",
-                drug_input=norm_drug,
-                manufacturer_input=norm_mfg,
-                ocr_confidence=ocr_conf,
-                verdict=VerificationVerdict.INVALID_INPUT.value,
-                matched_batch_id=None,
-            )
-            self.session.add(log)
-            await self.session.commit()
+        registry_updated_at = await self.source_repo.latest_ingested_at()
 
-            return VerificationResponse(
-                verdict=VerificationVerdict.INVALID_INPUT,
+        # 2. Unusable input — no search was possible, so this is NOT_IN_REGISTRY
+        #    rather than a claim about the medicine.
+        if not norm_batch:
+            return await self._respond(
+                verdict=VerificationVerdict.NOT_IN_REGISTRY,
                 batch_number=str(raw_batch) if raw_batch is not None else "",
                 drug_name=norm_drug,
                 manufacturer=norm_mfg,
-                batch=None,
-                alerts=[],
-                disclaimer="Invalid or empty batch number provided for verification.",
-                verified_at=now,
-                latency_ms=latency_ms,
-                log_id=log.id,
+                ocr_confidence=ocr_conf,
+                matched_batch_id=None,
+                matched_record=None,
+                coverage=None,
+                registry_updated_at=registry_updated_at,
+                now=now,
+                start_time=start_time,
             )
 
-        # 3. Deterministic Exact Batch Lookup (BatchRepository)
+        # 3. Deterministic exact batch lookup.
         matched_batches = await self.batch_repo.find_by_batch_number(norm_batch)
 
         if not matched_batches:
-            latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
-            log = VerificationLog(
-                batch_input=norm_batch,
-                drug_input=norm_drug,
-                manufacturer_input=norm_mfg,
-                ocr_confidence=ocr_conf,
-                verdict=VerificationVerdict.UNVERIFIED.value,
-                matched_batch_id=None,
-            )
-            self.session.add(log)
-            await self.session.commit()
-
-            return VerificationResponse(
-                verdict=VerificationVerdict.UNVERIFIED,
+            # Searched and found nothing. State B — enriched, never reassuring.
+            return await self._respond(
+                verdict=VerificationVerdict.NO_ALERT_ON_RECORD,
                 batch_number=norm_batch,
                 drug_name=norm_drug,
                 manufacturer=norm_mfg,
-                batch=None,
-                alerts=[],
-                disclaimer="Batch not found in CDSCO regulatory database. This does not certify that the product is genuine or safe.",
-                verified_at=now,
-                latency_ms=latency_ms,
-                log_id=log.id,
+                ocr_confidence=ocr_conf,
+                matched_batch_id=None,
+                matched_record=None,
+                coverage=await self._coverage(),
+                registry_updated_at=registry_updated_at,
+                now=now,
+                start_time=start_time,
             )
 
-        # 4. Resolve Best Matching Batch and Associated CDSCO Alerts
+        # 4. Resolve the best matching batch and its published alerts.
         primary_batch = matched_batches[0]
         if len(matched_batches) > 1:
             for b in matched_batches:
@@ -136,83 +124,182 @@ class VerificationService:
                     primary_batch = b
                     break
 
-        # Collect all alerts for the batch(es)
         alerts = await self.alert_repo.find_alerts_for_batch(primary_batch.id)
 
-        # Construct BatchDetail schema
-        batch_detail = BatchDetail(
-            id=primary_batch.id,
-            batch_number=primary_batch.batch_number,
-            brand_name=primary_batch.medicine.brand_name if primary_batch.medicine else "",
-            generic_name=primary_batch.medicine.generic_name if primary_batch.medicine else None,
-            composition=primary_batch.medicine.composition if primary_batch.medicine else None,
-            manufacturer_name=primary_batch.manufacturer.name if primary_batch.manufacturer else "",
-            manufacturing_date=primary_batch.manufacturing_date,
-            expiry_date=primary_batch.expiry_date,
-        )
-
-        # 5. Build Verdict
-        latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
+        brand_name = primary_batch.medicine.brand_name if primary_batch.medicine else None
+        manufacturer_name = primary_batch.manufacturer.name if primary_batch.manufacturer else None
 
         if alerts:
-            verdict = VerificationVerdict.RECALLED
-            disclaimer = (
-                "WARNING: CDSCO has issued a Not-of-Standard-Quality (NSQ) recall alert for this batch. "
-                "Do not dispense or consume."
+            return await self._respond(
+                verdict=VerificationVerdict.RECALLED,
+                batch_number=norm_batch,
+                drug_name=brand_name,
+                manufacturer=manufacturer_name,
+                ocr_confidence=ocr_conf,
+                matched_batch_id=primary_batch.id,
+                matched_record=self._to_record(alerts[0], norm_batch),
+                coverage=None,
+                registry_updated_at=registry_updated_at,
+                now=now,
+                start_time=start_time,
             )
-            alert_details = [
-                AlertDetail(
-                    id=a.id,
-                    drug_name_reported=a.drug_name_reported,
-                    manufacturer_reported=a.manufacturer_reported,
-                    nsq_reason=a.nsq_reason,
-                    testing_lab=a.testing_lab,
-                    alert_date=a.alert_date,
-                    source_page=a.source_page,
-                    source_reference=a.source_reference,
-                    source=SourceDetail(
-                        id=a.source.id,
-                        authority=a.source.authority,
-                        document_name=a.source.document_name,
-                        pdf_url=a.source.pdf_url,
-                        filename=a.source.filename,
-                        file_hash=a.source.file_hash,
-                        month_year=a.source.month_year,
-                    )
-                    if a.source
-                    else None,
-                )
-                for a in alerts
-            ]
-        else:
-            verdict = VerificationVerdict.NO_RECALL_FOUND
-            disclaimer = (
-                "No CDSCO recall alert on record for this batch. "
-                "IMPORTANT: No alert on record does not guarantee that the product is genuine or safe."
-            )
-            alert_details = []
 
-        # 6. Audit Logging into verification_logs
-        log = VerificationLog(
-            batch_input=norm_batch,
-            drug_input=norm_drug or batch_detail.brand_name,
-            manufacturer_input=norm_mfg or batch_detail.manufacturer_name,
+        # Batch is known but carries no published alert — still State B.
+        return await self._respond(
+            verdict=VerificationVerdict.NO_ALERT_ON_RECORD,
+            batch_number=norm_batch,
+            drug_name=brand_name,
+            manufacturer=manufacturer_name,
             ocr_confidence=ocr_conf,
-            verdict=verdict.value,
             matched_batch_id=primary_batch.id,
+            matched_record=None,
+            coverage=await self._coverage(),
+            registry_updated_at=registry_updated_at,
+            now=now,
+            start_time=start_time,
+        )
+
+    async def get_scan(self, scan_id: uuid.UUID) -> VerificationResponse | None:
+        """Rebuild a stored verification for `GET /scan/{id}`.
+
+        The audit log records the verdict that was served, so the result a user
+        revisits is the one they were originally shown — it is never recomputed
+        against a registry that may have changed since.
+
+        Ownership filtering is not applied yet; see `ScanRepository.get_by_id`.
+        """
+        log = await self.scan_repo.get_by_id(scan_id)
+        if log is None:
+            return None
+
+        verdict = VerificationVerdict(log.verdict)
+
+        matched_record = None
+        if log.matched_batch_id is not None and verdict is VerificationVerdict.RECALLED:
+            alerts = await self.alert_repo.find_alerts_for_batch(log.matched_batch_id)
+            if alerts:
+                matched_record = self._to_record(alerts[0], log.batch_input)
+
+        coverage = (
+            await self._coverage() if verdict is VerificationVerdict.NO_ALERT_ON_RECORD else None
+        )
+
+        return VerificationResponse(
+            id=log.id,
+            verdict=verdict,
+            batch_number=log.batch_input,
+            drug_name=log.drug_input,
+            manufacturer=log.manufacturer_input,
+            verified_at=log.created_at,
+            # The measurement taken when this scan actually ran — not a re-timing
+            # of the replay, which would be meaningless.
+            latency_ms=log.latency_ms or 0.0,
+            registry_updated_at=await self.source_repo.latest_ingested_at(),
+            matched_record=matched_record,
+            coverage=coverage,
+            monitoring=Monitoring(enrolled=False, monitored_batch_count=0),
+        )
+
+    @staticmethod
+    def _unpack(
+        request: VerificationRequest | dict[str, Any] | str,
+    ) -> tuple[Any, Any, Any, float | None]:
+        """Accept the schema object, a plain dict, or a bare batch number."""
+        if isinstance(request, str):
+            return request, None, None, None
+        if isinstance(request, dict):
+            return (
+                request.get("batch_number", ""),
+                request.get("drug_name"),
+                request.get("manufacturer"),
+                request.get("ocr_confidence"),
+            )
+        return (
+            request.batch_number,
+            request.drug_name,
+            request.manufacturer,
+            request.ocr_confidence,
+        )
+
+    @staticmethod
+    def _to_record(alert: CDSCOAlert, batch_number: str) -> BatchRecordOut:
+        """Map a published alert to the frontend's `BatchRecord`.
+
+        Invariant I7: every record carries its provenance. `pdf_url` and
+        `page_number` stay null when the source feed genuinely lacks them — a
+        fabricated citation is worse than a missing one.
+        """
+        source = alert.source
+        return BatchRecordOut(
+            id=alert.id,
+            drug_name=alert.drug_name_reported,
+            batch_number=batch_number,
+            manufacturer=alert.manufacturer_reported,
+            nsq_reason=alert.nsq_reason,
+            testing_lab=alert.testing_lab,
+            alert_published_at=_as_datetime(alert.alert_date) or datetime.now(UTC),
+            source=RecordSource(
+                pdf_url=source.pdf_url if source else None,
+                page_number=alert.source_page,
+                checksum=source.file_hash if source else None,
+                ingested_at=source.ingested_at if source else None,
+            ),
+        )
+
+    async def _coverage(self) -> Coverage:
+        """Quantify what the search covered — turns "we found nothing" into
+        "we completed a search over N records"."""
+        return Coverage(
+            total_batch_records=await self.batch_repo.count_all(),
+            total_alerts_ingested=await self.alert_repo.count_all(),
+            last_ingest_date=await self.source_repo.latest_ingested_at(),
+            earliest_alert_date=_as_datetime(await self.alert_repo.earliest_alert_date()),
+        )
+
+    async def _respond(
+        self,
+        *,
+        verdict: VerificationVerdict,
+        batch_number: str,
+        drug_name: str | None,
+        manufacturer: str | None,
+        ocr_confidence: float | None,
+        matched_batch_id: Any,
+        matched_record: BatchRecordOut | None,
+        coverage: Coverage | None,
+        registry_updated_at: datetime | None,
+        now: datetime,
+        start_time: float,
+    ) -> VerificationResponse:
+        """Write the audit row and build the response.
+
+        The log id is the scan id the client gets back, so a result is always
+        traceable to the query that produced it.
+        """
+        latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
+
+        log = VerificationLog(
+            batch_input=batch_number[:100],
+            drug_input=drug_name[:255] if drug_name else None,
+            manufacturer_input=manufacturer[:255] if manufacturer else None,
+            ocr_confidence=ocr_confidence,
+            verdict=verdict.value,
+            matched_batch_id=matched_batch_id,
+            latency_ms=latency_ms,
         )
         self.session.add(log)
         await self.session.commit()
 
         return VerificationResponse(
+            id=log.id,
             verdict=verdict,
-            batch_number=norm_batch,
-            drug_name=batch_detail.brand_name,
-            manufacturer=batch_detail.manufacturer_name,
-            batch=batch_detail,
-            alerts=alert_details,
-            disclaimer=disclaimer,
+            batch_number=batch_number,
+            drug_name=drug_name,
+            manufacturer=manufacturer,
             verified_at=now,
             latency_ms=latency_ms,
-            log_id=log.id,
+            registry_updated_at=registry_updated_at,
+            matched_record=matched_record,
+            coverage=coverage,
+            monitoring=Monitoring(enrolled=False, monitored_batch_count=0),
         )

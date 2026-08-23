@@ -63,38 +63,40 @@ async def test_1_recalled_batch_returns_recalled_verdict(db_session: AsyncSessio
 
     assert response.verdict == VerificationVerdict.RECALLED
     assert response.batch_number == batch_num
-    assert response.batch is not None
-    assert response.batch.brand_name == med.brand_name
-    assert response.batch.manufacturer_name == mfg.name
-    assert len(response.alerts) == 1
-    assert response.alerts[0].nsq_reason == "Failed active ingredient dissolution test"
-    assert response.alerts[0].testing_lab == "Central Drugs Laboratory, Kolkata"
-    assert response.alerts[0].alert_date == date(2025, 1, 31)
-    assert response.alerts[0].source is not None
-    assert response.alerts[0].source.document_name == f"Recall Document {uniq}.pdf"
-    assert "WARNING" in (response.disclaimer or "")
-    assert response.log_id is not None
+    assert response.drug_name == med.brand_name
+    assert response.manufacturer == mfg.name
+    # State A carries the matched registry record, with its provenance (I7).
+    assert response.matched_record is not None
+    assert response.matched_record.nsq_reason == "Failed active ingredient dissolution test"
+    assert response.matched_record.testing_lab == "Central Drugs Laboratory, Kolkata"
+    assert response.matched_record.alert_published_at.date() == date(2025, 1, 31)
+    assert response.matched_record.source.page_number == 4
+    assert response.id is not None
 
 
 @pytest.mark.asyncio
-async def test_2_unknown_batch_returns_unverified(db_session: AsyncSession):
-    """Test 2: Unknown batch returns UNVERIFIED."""
+async def test_2_unknown_batch_returns_no_alert_on_record(db_session: AsyncSession):
+    """Test 2: An unmatched batch is `no_alert_on_record`, not a fourth state.
+
+    Work Breakdown §444: no exact batch match -> `no_alert_on_record`. This is
+    the common case, and it must never read as a safety guarantee (I2).
+    """
     uniq = uuid.uuid4().hex[:8].upper()
     unknown_batch = f"UNKNOWN-{uniq}"
 
     service = VerificationService(db_session)
     response = await service.verify(VerificationRequest(batch_number=unknown_batch))
 
-    assert response.verdict == VerificationVerdict.UNVERIFIED
+    assert response.verdict == VerificationVerdict.NO_ALERT_ON_RECORD
     assert response.batch_number == unknown_batch
-    assert response.batch is None
-    assert len(response.alerts) == 0
-    assert "not found" in (response.disclaimer or "").lower()
+    assert response.matched_record is None
+    # State B quantifies the search that was performed.
+    assert response.coverage is not None
 
 
 @pytest.mark.asyncio
-async def test_3_existing_batch_without_alert_returns_no_recall_found(db_session: AsyncSession):
-    """Test 3: Existing batch without alert returns NO_RECALL_FOUND with disclaimer."""
+async def test_3_existing_batch_without_alert_returns_no_alert_on_record(db_session: AsyncSession):
+    """Test 3: A known batch carrying no published alert is also `no_alert_on_record`."""
     uniq = uuid.uuid4().hex[:6].upper()
     batch_num = f"CLEAN-{uniq}"
 
@@ -116,32 +118,34 @@ async def test_3_existing_batch_without_alert_returns_no_recall_found(db_session
     service = VerificationService(db_session)
     response = await service.verify(VerificationRequest(batch_number=batch_num))
 
-    assert response.verdict == VerificationVerdict.NO_RECALL_FOUND
+    assert response.verdict == VerificationVerdict.NO_ALERT_ON_RECORD
     assert response.batch_number == batch_num
-    assert response.batch is not None
-    assert response.batch.brand_name == med.brand_name
-    assert len(response.alerts) == 0
-    assert "No CDSCO recall alert on record" in (response.disclaimer or "")
-    assert "does not guarantee" in (response.disclaimer or "")
+    assert response.drug_name == med.brand_name
+    assert response.matched_record is None
+    assert response.coverage is not None
 
 
 @pytest.mark.asyncio
-async def test_4_missing_or_empty_batch_returns_invalid_input(db_session: AsyncSession):
-    """Test 4: Missing or whitespace-only batch returns INVALID_INPUT."""
+async def test_4_missing_or_empty_batch_returns_not_in_registry(db_session: AsyncSession):
+    """Test 4: An unusable batch number is `not_in_registry` — no search happened.
+
+    Work Breakdown §445. This is distinct from `no_alert_on_record`, which means
+    a search ran and returned nothing.
+    """
     service = VerificationService(db_session)
 
     # Empty string
     res1 = await service.verify(VerificationRequest(batch_number=""))
-    assert res1.verdict == VerificationVerdict.INVALID_INPUT
-    assert res1.batch is None
+    assert res1.verdict == VerificationVerdict.NOT_IN_REGISTRY
+    assert res1.matched_record is None
 
     # Spaces only
     res2 = await service.verify(VerificationRequest(batch_number="   "))
-    assert res2.verdict == VerificationVerdict.INVALID_INPUT
+    assert res2.verdict == VerificationVerdict.NOT_IN_REGISTRY
 
     # Direct dict invocation with empty
     res3 = await service.verify({"batch_number": ""})
-    assert res3.verdict == VerificationVerdict.INVALID_INPUT
+    assert res3.verdict == VerificationVerdict.NOT_IN_REGISTRY
 
 
 @pytest.mark.asyncio
@@ -202,13 +206,15 @@ async def test_6_audit_logging_recorded_in_database(db_session: AsyncSession):
         )
     )
 
-    assert response.log_id is not None
+    # The response id IS the audit-log id, so a result is always traceable to
+    # the query that produced it.
+    assert response.id is not None
 
-    stmt = select(VerificationLog).where(VerificationLog.id == response.log_id)
+    stmt = select(VerificationLog).where(VerificationLog.id == response.id)
     res = await db_session.execute(stmt)
     log = res.scalar_one_or_none()
 
     assert log is not None
     assert log.batch_input == batch_num
-    assert log.verdict == VerificationVerdict.UNVERIFIED.value
+    assert log.verdict == VerificationVerdict.NO_ALERT_ON_RECORD.value
     assert log.ocr_confidence == 0.95

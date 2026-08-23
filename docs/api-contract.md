@@ -13,30 +13,22 @@ You can run the frontend against your real API at any time by setting
 
 ---
 
-## OPEN DECISION — field casing
+## SETTLED — field casing
 
-**This needs settling before more endpoints are written.** Everything below is
-shown in `camelCase`, which is what the frontend consumes today.
-`docs/Round2_Response.md` specifies `snake_case`.
-
-Two ways to resolve it, pick one:
-
-1. **FastAPI serialises camelCase** via a Pydantic alias generator on the
-   response models. Python stays snake_case internally; only the JSON changes.
-   Recommended — the conversion lives in one place.
-2. **Frontend converts** in `client.ts`. One function, but every response pays
-   for it and typos surface at runtime rather than compile time.
-
-Until this is decided, assume option 1.
+**Option 1.** FastAPI serialises camelCase via a Pydantic alias generator;
+Python stays snake_case internally and only the JSON changes. Implemented as
+`CamelModel` in `backend/app/schemas/verification.py` — every response model
+inherits from it, so the conversion lives in exactly one place.
 
 ```python
-# Option 1, once, in a shared base model
-from pydantic import BaseModel, ConfigDict
-from pydantic.alias_generators import to_camel
-
-class ApiModel(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+class CamelModel(BaseModel):
+    model_config = ConfigDict(
+        alias_generator=to_camel, populate_by_name=True, from_attributes=True
+    )
 ```
+
+`populate_by_name=True` means request bodies accept either casing, so the
+frontend's `{ "batchNumber": … }` and Python's `batch_number` both bind.
 
 ---
 
@@ -63,6 +55,21 @@ strings.
 
 **Verdicts** are exactly `recalled` | `no_alert_on_record` | `not_in_registry`
 (Invariant I2). There is no fourth value and no boolean. Use a Postgres enum.
+
+How the registry lookup maps onto them (Work Breakdown §444-445) — implemented
+in `VerificationService.verify`:
+
+| Lookup outcome | Verdict |
+| --- | --- |
+| Exact batch match carrying published alerts | `recalled` |
+| Exact batch match with no alerts | `no_alert_on_record` |
+| **No** exact batch match | `no_alert_on_record` |
+| Batch number empty or unparseable | `not_in_registry` |
+
+The third row is the one worth reading twice. An unmatched batch is *not* a
+fourth state and *not* an error — it is the common case, and it means "we
+completed a search and found no published alert". `not_in_registry` is reserved
+for input we could not search with at all.
 
 ---
 
@@ -157,6 +164,26 @@ source link with page number, ingest date, extraction method and checksum — wh
 is what makes that page a citable artefact rather than an assertion. Without it
 the "View source CDSCO document, page 4" link disappears and our claim becomes
 uncheckable.
+
+> **OPEN — `pdfUrl` and `pageNumber` are currently null.** The live feed is the
+> CDSCO portal's `filteredNsqDrugTable` JSON endpoint, not the monthly PDFs, and
+> it carries no document URL or page number. The backend returns `null` for both
+> rather than inventing a citation — a fabricated page number is worse than an
+> absent one.
+>
+> `types.ts` still declares them non-nullable, so this is the one place the two
+> sides disagree. Resolve it one of three ways, and it is a product decision, not
+> a typing one:
+>
+> 1. Make both nullable in `types.ts` and have State A / P10 render the source
+>    link only when `pdfUrl` is present. Honest; costs the link on JSON-sourced rows.
+> 2. Ingest the monthly PDFs as well, so real page-level citations exist. Most
+>    faithful to I7, and the largest piece of work.
+> 3. Return the portal's own NSQ page as `pdfUrl` with a null `pageNumber` —
+>    a real, citable destination, just not page-specific.
+>
+> Until this is settled, do not render `pageNumber` unguarded: it prints
+> "page null".
 
 `extractionMethod` and `adminVerified` belong together. Invariant I3: an
 `llm_fallback` row never reaches the registry without passing the human review
