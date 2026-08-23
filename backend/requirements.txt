@@ -27,7 +27,19 @@ pyjwt==2.13.0
 
 # --- image handling (magic bytes, re-encode, EXIF strip) ---
 pillow==12.3.0
-python-magic==0.4.27
+# python-magic is only a BINDING to libmagic, a native library. macOS and Linux
+# have it (brew install libmagic); Windows does not, where the import fails with
+# "failed to find libmagic". python-magic-bin bundles the DLL, so Windows gets a
+# working install from the same requirements file.
+#
+# The marker matters: the only non-Windows wheel python-magic-bin publishes is
+# macosx_10_6_intel, which does not match Apple Silicon — installing it
+# unconditionally would break Mac setups instead.
+#
+# app/core/upload.py treats libmagic as optional either way and falls back to
+# Pillow's header sniffing, so a failed install here degrades rather than breaks.
+python-magic==0.4.27; sys_platform != "win32"
+python-magic-bin==0.4.14; sys_platform == "win32"
 
 # --- outbound HTTP (ml-service, OpenRouter) ---
 httpx==0.28.1
