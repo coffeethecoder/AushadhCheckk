@@ -228,6 +228,11 @@ export_limiter = RateLimiter("account_export", max_events=5, window_seconds=3600
 report_limiter = RateLimiter("report", max_events=10, window_seconds=3600)
 
 
+# Explanations. Every cache miss costs a model call, so an unthrottled endpoint
+# here is a billing denial-of-service as much as a load one (§3.6).
+explain_limiter = RateLimiter("explain", max_events=30, window_seconds=3600)
+
+
 ALL_LIMITERS = (
     login_account_limiter,
     login_ip_limiter,
@@ -235,6 +240,7 @@ ALL_LIMITERS = (
     upload_limiter,
     export_limiter,
     report_limiter,
+    explain_limiter,
 )
 
 

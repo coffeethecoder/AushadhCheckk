@@ -114,6 +114,28 @@ class Settings(BaseSettings):
     ML_SERVICE_URL: str = "http://localhost:8001"
     ML_SERVICE_TIMEOUT_SECONDS: int = 20
 
+    # OpenRouter, for the plain-language explanation of an NSQ reason (P17).
+    #
+    # EMPTY KEY MEANS DISABLED, and that is the safe default: with no key the
+    # explanation is simply absent and every other part of the result screen is
+    # unchanged. Nothing here ever reaches the browser — the key is server-side
+    # only, and there is no proxy endpoint that forwards arbitrary prompts
+    # (CLAUDE.md §3.6).
+    OPENROUTER_API_KEY: str = ""
+    OPENROUTER_BASE_URL: str = "https://openrouter.ai/api/v1"
+    OPENROUTER_MODEL: str = "anthropic/claude-3.5-haiku"
+    # Hard caps. An explanation is two sentences; anything longer is a model
+    # ignoring instructions, which is exactly when we want to stop paying.
+    OPENROUTER_MAX_TOKENS: int = 220
+    OPENROUTER_TIMEOUT_SECONDS: float = 8.0
+    # The budget the verification path will wait inline. Deliberately far below
+    # the timeout above: a recalled result must stay under the 2s claim, so a
+    # slow explanation is dropped rather than allowed to delay the verdict.
+    EXPLAIN_INLINE_BUDGET_SECONDS: float = 1.2
+    # Explanations are cached by (reason, language) and change only when the
+    # prompt does, so they can live far longer than the aggregation cache.
+    EXPLAIN_CACHE_TTL_SECONDS: int = 30 * 24 * 60 * 60
+
     # Outbound email. Empty SMTP_HOST means "log instead of send", which is the
     # development default — see app/core/mailer.py.
     SMTP_HOST: str = ""

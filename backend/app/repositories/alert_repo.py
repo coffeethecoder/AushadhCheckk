@@ -335,6 +335,19 @@ class AlertRepository:
             "labs": await _distinct(CDSCOAlert.testing_lab),
         }
 
+    async def reason_exists(self, reason: str) -> bool:
+        """Whether this exact text is a published NSQ reason in the registry.
+
+        The constraint behind the explanation endpoint (§3.6). It is what makes
+        the input a value we already hold rather than free text from a caller,
+        so there is no path by which a user's own words reach an LLM prompt.
+
+        Bound parameter, exact match, no pattern — a `LIKE` here would let a
+        caller probe the registry one character at a time.
+        """
+        stmt = select(CDSCOAlert.id).where(CDSCOAlert.nsq_reason == reason).limit(1)
+        return (await self.session.execute(stmt)).first() is not None
+
     async def earliest_alert_date(self) -> date | None:
         """Oldest published alert date, so coverage can state how far back we go."""
         result = await self.session.execute(select(func.min(CDSCOAlert.alert_date)))

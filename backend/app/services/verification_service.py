@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.core.normalization import (
     is_searchable_batch,
     normalize_batch_number,
@@ -33,6 +34,7 @@ from app.schemas.verification import (
     VerificationVerdict,
 )
 from app.services.alert_service import AlertService
+from app.services.explain_service import ExplainService
 from app.services.profile_service import ProfileService
 
 
@@ -56,6 +58,7 @@ class VerificationService:
         self.scan_repo = ScanRepository(session)
         self.profiles = ProfileService(session)
         self.alerts = AlertService(session)
+        self.explanations = ExplainService(session)
 
     async def verify(
         self,
@@ -157,6 +160,7 @@ class VerificationService:
                 ocr_confidence=ocr_conf,
                 matched_batch_id=primary_batch.id,
                 matched_record=self._to_record(alerts[0], norm_batch),
+                plain_language_reason=await self._explain(alerts[0].nsq_reason),
                 coverage=None,
                 registry_updated_at=registry_updated_at,
                 now=now,
@@ -203,10 +207,12 @@ class VerificationService:
         verdict = VerificationVerdict(log.verdict)
 
         matched_record = None
+        plain_language_reason = None
         if log.matched_batch_id is not None and verdict is VerificationVerdict.RECALLED:
             alerts = await self.alert_repo.find_alerts_for_batch(log.matched_batch_id)
             if alerts:
                 matched_record = self._to_record(alerts[0], log.batch_input)
+                plain_language_reason = await self._explain(alerts[0].nsq_reason)
 
         is_state_b = verdict is VerificationVerdict.NO_ALERT_ON_RECORD
         coverage = await self._coverage() if is_state_b else None
@@ -235,6 +241,7 @@ class VerificationService:
             latency_ms=log.latency_ms or 0.0,
             registry_updated_at=await self.source_repo.latest_ingested_at(),
             matched_record=matched_record,
+            plain_language_reason=plain_language_reason,
             coverage=coverage,
             manufacturer_profile=manufacturer_profile,
             drug_profile=drug_profile,
@@ -347,6 +354,30 @@ class VerificationService:
             ),
         )
 
+    async def _explain(self, reason: str | None) -> str | None:
+        """A plain-language gloss of the finding, if one is available in time.
+
+        Bounded by `EXPLAIN_INLINE_BUDGET_SECONDS`, well below the client
+        timeout: a recalled verdict must stay inside the two-second claim, so a
+        slow explanation is dropped rather than allowed to delay the answer the
+        user actually needs. Cached responses return immediately, and reasons
+        repeat heavily across the registry, so most scans hit the cache.
+
+        Invariant I1 is untouched: this decorates a verdict that has already
+        been decided by an exact registry lookup. Nothing here can change it.
+
+        `require_known=False` because the reason came from a row we just read —
+        re-checking it against the registry would be a second query to confirm
+        something we already know.
+        """
+        if not reason:
+            return None
+        return await self.explanations.explain(
+            reason,
+            require_known=False,
+            budget_seconds=settings.EXPLAIN_INLINE_BUDGET_SECONDS,
+        )
+
     async def _coverage(self) -> Coverage:
         """Quantify what the search covered — turns "we found nothing" into
         "we completed a search over N records"."""
@@ -375,6 +406,7 @@ class VerificationService:
         user_id: uuid.UUID | None = None,
         manufacturer_profile: ManufacturerProfile | None = None,
         drug_profile: DrugProfile | None = None,
+        plain_language_reason: str | None = None,
     ) -> VerificationResponse:
         """Write the audit row and build the response.
 
@@ -424,6 +456,7 @@ class VerificationService:
             latency_ms=latency_ms,
             registry_updated_at=registry_updated_at,
             matched_record=matched_record,
+            plain_language_reason=plain_language_reason,
             coverage=coverage,
             manufacturer_profile=manufacturer_profile,
             drug_profile=drug_profile,
