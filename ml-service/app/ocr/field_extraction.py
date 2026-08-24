@@ -3,10 +3,7 @@ import re
 import os
 import statistics
 import numpy as np
-try:
-    import spacy
-except ImportError:
-    spacy = None
+import spacy
 import dateparser
 from pathlib import Path
 from rapidfuzz import process, fuzz
@@ -26,18 +23,14 @@ class MedicineOCREngine:
             cls._instance = super(MedicineOCREngine, cls).__new__(cls)
             cls._instance.ocr = RapidOCR()
             
-            if spacy is not None:
-                try:
-                    cls._instance.nlp_chem = spacy.load("en_ner_bc5cdr_md")
-                except Exception:
-                    cls._instance.nlp_chem = None
-
-                try:
-                    cls._instance.nlp_gen = spacy.load("en_core_web_sm")
-                except Exception:
-                    cls._instance.nlp_gen = None
-            else:
+            try:
+                cls._instance.nlp_chem = spacy.load("en_ner_bc5cdr_md")
+            except OSError:
                 cls._instance.nlp_chem = None
+
+            try:
+                cls._instance.nlp_gen = spacy.load("en_core_web_sm")
+            except OSError:
                 cls._instance.nlp_gen = None
 
             project_root = Path(__file__).resolve().parents[2]
