@@ -11,12 +11,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.normalization import (
     parse_date_flexible,
 )
+from app.models.review import ExtractionMethod, FailureReason
 from app.repositories.alert_repo import AlertRepository
 from app.repositories.batch_repo import BatchRepository
 from app.repositories.manufacturer_repo import ManufacturerRepository
 from app.repositories.medicine_repo import MedicineRepository
 from app.repositories.source_repo import SourceRepository
+from app.schemas.review import ReviewDraft
 from app.services.alert_service import AlertService
+from app.services.review_service import ReviewService
+
+
+def _clip(value: Any, limit: int) -> str | None:
+    """Trim an untrusted field to the column width, or None when empty."""
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text[:limit] if text else None
 
 
 @dataclass
@@ -39,6 +50,8 @@ class IngestionStats:
     alerts_existing: int = 0
     # Backward-channel notifications written by the post-ingest sweep.
     alerts_delivered: int = 0
+    # Rows held for human review rather than dropped (Invariant I3).
+    queued_for_review: int = 0
     date_anomalies: int = 0
     missing_mfg_dates: int = 0
     missing_exp_dates: int = 0
@@ -65,6 +78,52 @@ class CDSCOIngestionService:
         self.batch_repo = BatchRepository(session)
         self.source_repo = SourceRepository(session)
         self.alert_repo = AlertRepository(session)
+
+    async def _enqueue_for_review(
+        self,
+        raw: dict[str, Any],
+        *,
+        source: Any,
+        failure_reason: FailureReason,
+        stats: "IngestionStats",
+        extraction: ExtractionMethod = ExtractionMethod.DETERMINISTIC,
+        confidence: float | None = None,
+    ) -> None:
+        """Hold an unvalidatable row for a person instead of discarding it.
+
+        This is Invariant I3 in the ingest path. Counting a failure in
+        `stats.errors` and moving on means a published recall silently never
+        reaches the registry, and nobody finds out — the row is not wrong, it is
+        merely unreadable by the parser, and a human can usually fix it in
+        seconds.
+
+        Failing to queue must never fail the ingest: the rows that DID parse are
+        more valuable than the one that did not.
+        """
+        try:
+            await ReviewService(self.session).enqueue(
+                ingest_run=stats.document_name or "unknown",
+                source_document=stats.document_name or "unknown",
+                source_id=getattr(source, "id", None),
+                failure_reason=failure_reason,
+                extraction=extraction,
+                confidence=confidence,
+                draft=ReviewDraft(
+                    drug_name=_clip(raw.get("drug_name"), 255),
+                    batch_no=_clip(raw.get("batch_no") or raw.get("batch_number"), 100),
+                    manufacturer=_clip(raw.get("manufacturer"), 255),
+                    alert_type=_clip(raw.get("nsq_reason") or raw.get("nsq_result"), 255),
+                    authority=_clip(raw.get("tested_by") or raw.get("reported_by"), 255),
+                    month=_clip(raw.get("alert_date") or raw.get("source_month"), 50),
+                ),
+                # The row as published, so a reviewer checks our reading against
+                # the document rather than against our own summary.
+                raw_lines=[f"{k}: {v}" for k, v in raw.items() if v not in (None, "")],
+                source_page=raw.get("source_page"),
+            )
+            stats.queued_for_review += 1
+        except Exception as exc:
+            stats.errors.append(f"Could not queue row for review: {type(exc).__name__}")
 
     @staticmethod
     def calculate_file_hash(file_path: Path | str) -> str:
@@ -193,6 +252,14 @@ class CDSCOIngestionService:
             source_ref_raw = raw.get("source_reference") or raw.get("reporting_lab")
 
             if not all([drug_raw, batch_raw, mfg_raw, nsq_raw]):
+                # Invariant I3: a row we cannot validate does NOT get dropped.
+                # An unparsed alert is a missed recall, so it goes to a human.
+                await self._enqueue_for_review(
+                    raw,
+                    source=source,
+                    failure_reason=FailureReason.MISSING_FIELD,
+                    stats=stats,
+                )
                 stats.skipped += 1
                 stats.errors.append(
                     f"Row S.No {raw.get('s_no', stats.records_processed)}: missing mandatory text fields (drug, batch, manufacturer, or reason)"
@@ -204,6 +271,12 @@ class CDSCOIngestionService:
             if alert_date_raw:
                 alert_date = parse_date_flexible(str(alert_date_raw))
                 if not alert_date:
+                    await self._enqueue_for_review(
+                        raw,
+                        source=source,
+                        failure_reason=FailureReason.AMBIGUOUS_BATCH,
+                        stats=stats,
+                    )
                     stats.skipped += 1
                     stats.errors.append(
                         f"Row S.No {raw.get('s_no', stats.records_processed)}: invalid alert_date format: {alert_date_raw}"

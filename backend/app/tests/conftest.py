@@ -27,6 +27,7 @@ from app.models import (  # noqa: F401
     manufacturer,
     medicine,
     monitoring,
+    review,
     source,
     user,
     verification_log,
