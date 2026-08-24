@@ -8,13 +8,36 @@
 #
 # Secrets are injected at runtime from GitHub Actions secrets / AWS Secrets
 # Manager — never baked into an image and never committed (CLAUDE.md §3.8).
+# `.env` lives on the host, owned by the deploy user, mode 600. It is read at
+# container start; it is never copied into an image layer.
+#
+# The images already run as non-root (appuser 10001 / mluser 10002 /
+# ingest 10003) and carry their own HEALTHCHECKs, so this file does not
+# override `user:` — doing so would break file ownership inside the images.
 
 name: aushadhcheck-prod
+
+# Every service gets bounded logs. With `restart: always` on a small instance,
+# unbounded JSON logs are the most common way a demo box fills its disk and
+# takes the whole stack down with it.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '3'
+
+# Cheap, universally safe hardening: a process in the container can never gain
+# more privileges than it started with (no setuid escalation).
+x-hardening: &default-hardening
+  security_opt:
+    - no-new-privileges:true
 
 services:
   nginx:
     image: nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
     restart: always
+    <<: *default-hardening
+    logging: *default-logging
     ports:
       - '80:80'
       - '443:443'
@@ -23,11 +46,20 @@ services:
       - ./infra/certbot/conf:/etc/letsencrypt:ro
       - ./infra/certbot/www:/var/www/certbot:ro
     depends_on:
-      - backend
-      - frontend
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
 
   certbot:
-    image: certbot/certbot:latest
+    # Pinned by digest like everything else (§3.10). `:latest` on the component
+    # that holds your TLS private keys is the wrong place to accept drift.
+    # Resolved from the registry on 2026-08-24; re-pin deliberately when you
+    # want a newer certbot, and never from memory.
+    image: certbot/certbot@sha256:34ee91d2f43008eb78a007d22f23ed4b2eaa9a454cb27ca2c042b49527a695b4
+    restart: always
+    <<: *default-hardening
+    logging: *default-logging
     # Renewal only. Issue the first certificate manually before the demo —
     # getUserMedia will not initialise without valid HTTPS (CLAUDE.md §3.7, §7).
     entrypoint: >
@@ -41,12 +73,29 @@ services:
     build:
       context: ./backend
     restart: always
+    <<: *default-hardening
+    logging: *default-logging
     env_file: [.env]
     # No published ports — reachable only through nginx on the compose network.
     expose:
       - '8000'
     depends_on:
-      - redis
+      redis:
+        condition: service_healthy
+      # Only enforced when the self-hosted profile is active; with RDS the
+      # database is outside this file entirely.
+      postgres:
+        condition: service_healthy
+        required: false
+    healthcheck:
+      # Liveness, not readiness. A readiness check here would let a transient
+      # database blip mark the container unhealthy and restart it, turning a
+      # recoverable hiccup into a restart loop (app/routers/health.py).
+      test: ['CMD-SHELL', 'python -c "import urllib.request;urllib.request.urlopen(\"http://localhost:8000/health\")"']
+      interval: 30s
+      timeout: 3s
+      start_period: 30s
+      retries: 3
     deploy:
       resources:
         limits:
@@ -56,6 +105,8 @@ services:
     build:
       context: ./ml-service
     restart: always
+    <<: *default-hardening
+    logging: *default-logging
     env_file: [.env]
     expose:
       - '8001'
@@ -65,11 +116,16 @@ services:
     deploy:
       resources:
         limits:
+          # PaddleOCR + Torch genuinely need this. On an instance with less than
+          # ~8GB total the container is OOM-killed on first inference, which
+          # looks like "OCR randomly fails" rather than a sizing problem.
           memory: 4g
 
   ingestion:
     build:
       context: ./ingestion
+    <<: *default-hardening
+    logging: *default-logging
     env_file: [.env]
     volumes:
       - ingest-raw:/app/raw
@@ -86,33 +142,65 @@ services:
     build:
       context: ./frontend
       args:
-        VITE_API_BASE_URL: ${VITE_API_BASE_URL}
+        # Baked in at build time — anything VITE_-prefixed ships to the browser
+        # and is public by definition (§3.8). Only the API base URL belongs here.
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:?set VITE_API_BASE_URL to the public https origin}
         VITE_APP_ENV: production
     restart: always
+    <<: *default-hardening
+    logging: *default-logging
     expose:
       - '80'
+    healthcheck:
+      test: ['CMD', 'wget', '--spider', '-q', 'http://localhost/']
+      interval: 30s
+      timeout: 3s
+      retries: 3
 
   redis:
     image: redis:8-alpine@sha256:becdda6c7f4b3fb42e42fd7f120bbf5c54c4caaaf16f26da24e4563d2c1f0576
     restart: always
+    <<: *default-hardening
+    logging: *default-logging
+    # No persistence: everything Redis holds here is a cache entry or a
+    # rate-limit window, both of which are rebuildable. Persisting them would
+    # mean writing rate-limit keys — which are derived from user activity — to
+    # disk for no benefit.
     command: ['redis-server', '--save', '', '--appendonly', 'no']
     expose:
       - '6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 3s
+      retries: 5
 
   # Self-hosted Postgres is opt-in. Managed Postgres (RDS) is preferred for
-  # demo reliability. Enable with: --profile self-hosted-db
+  # demo reliability — it gives you automated backups and a tested restore path
+  # without building one (CLAUDE.md §7).
+  # Enable with: --profile self-hosted-db
   postgres:
     image: postgres:17-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
     restart: always
+    <<: *default-hardening
+    logging: *default-logging
     profiles: ['self-hosted-db']
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
       POSTGRES_DB: ${POSTGRES_DB:?}
+    # Deliberately `expose`, not `ports`. Publishing 5432 to the host on a box
+    # with a public IP exposes the database to the internet (§3.9). Reach it
+    # with `docker compose exec postgres psql`, or an SSH tunnel.
     expose:
       - '5432'
     volumes:
       - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
 volumes:
   postgres-data:

@@ -1,0 +1,177 @@
+# Deploy to the EC2 host.
+#
+# MANUAL ONLY, deliberately. There is no push trigger: an automatic deploy on
+# every merge to main is the wrong default for a project whose most important
+# day is a live demo. Enable the push trigger yourself, after the first few
+# manual deploys have been boring.
+#
+# HOW IT WORKS
+# Builds on the host over SSH rather than pushing to a registry. That removes
+# the registry credential from the pipeline entirely, and for a single-instance
+# deployment the build cost is a minute. Move to a registry when there is more
+# than one instance to keep in step.
+#
+# SECRETS (Settings → Secrets and variables → Actions)
+#   DEPLOY_HOST         public DNS or IP of the instance
+#   DEPLOY_USER         ssh user (typically `ubuntu` or `ec2-user`)
+#   DEPLOY_SSH_KEY      private key, PEM, whole file including header/footer
+#   DEPLOY_PATH         absolute path to the checkout on the host
+#
+# NOT SECRETS HERE, ON PURPOSE
+# `.env` lives on the host at $DEPLOY_PATH/.env, owned by the deploy user,
+# mode 600. Application secrets — JWT_SECRET, database password, ADMIN_EMAILS —
+# never enter GitHub Actions at all, so a compromised workflow run cannot read
+# them (CLAUDE.md §3.8).
+
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch, tag or SHA to deploy'
+        required: true
+        default: 'main'
+      run_migrations:
+        description: 'Run alembic upgrade head after deploy'
+        type: boolean
+        default: true
+
+concurrency:
+  # Two deploys building on one host at once corrupts both.
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Build and deploy on host
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+
+    steps:
+      - name: Verify deploy secrets are present
+        # Fail here with a readable message rather than three steps later with
+        # an ssh error that looks like a network fault.
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          missing=""
+          [ -z "$DEPLOY_HOST" ]    && missing="$missing DEPLOY_HOST"
+          [ -z "$DEPLOY_USER" ]    && missing="$missing DEPLOY_USER"
+          [ -z "$DEPLOY_SSH_KEY" ] && missing="$missing DEPLOY_SSH_KEY"
+          [ -z "$DEPLOY_PATH" ]    && missing="$missing DEPLOY_PATH"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing"
+            echo "This workflow is not wired up yet. See the header of this file."
+            exit 1
+          fi
+          echo "All deploy secrets present."
+
+      - name: Configure SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # Pin the host key on first contact. Without this, ssh either refuses
+          # or accepts any key, and accepting any key means a MITM on the deploy
+          # channel goes unnoticed.
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Deploy
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          REF: ${{ inputs.ref }}
+          RUN_MIGRATIONS: ${{ inputs.run_migrations }}
+        run: |
+          ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" \
+            REF="$REF" RUN_MIGRATIONS="$RUN_MIGRATIONS" DEPLOY_PATH="$DEPLOY_PATH" 'bash -seuo pipefail' <<'REMOTE'
+            cd "$DEPLOY_PATH"
+
+            echo "::group::Fetch $REF"
+            git fetch --all --tags --prune
+            git checkout --detach "$REF"
+            git rev-parse --short HEAD
+            echo "::endgroup::"
+
+            # The stack reads secrets from this file at container start. If it is
+            # missing, every service comes up misconfigured and the failure shows
+            # up as confusing 500s rather than a clear error.
+            if [ ! -f .env ]; then
+              echo "ERROR: $DEPLOY_PATH/.env is missing. Create it (mode 600) before deploying."
+              exit 1
+            fi
+
+            echo "::group::Build"
+            docker compose -f docker-compose.prod.yml build
+            echo "::endgroup::"
+
+            if [ "$RUN_MIGRATIONS" = "true" ]; then
+              echo "::group::Migrations"
+              # Run before starting the new backend, so the schema is never
+              # behind the code that expects it. Every migration has a working
+              # downgrade (CLAUDE.md §3.10) if this needs reversing.
+              docker compose -f docker-compose.prod.yml run --rm --no-deps backend \
+                python -m alembic upgrade head
+              echo "::endgroup::"
+            fi
+
+            echo "::group::Start"
+            docker compose -f docker-compose.prod.yml up -d --remove-orphans
+            echo "::endgroup::"
+
+            # Old image layers accumulate fast on a small disk. Prune images
+            # only — never volumes, which hold the database and model weights.
+            docker image prune -f >/dev/null 2>&1 || true
+          REMOTE
+
+      - name: Wait for readiness
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          # A deploy that "succeeded" while the app cannot serve traffic is the
+          # failure mode worth catching here. /ready reports 503 until the
+          # database is reachable (app/routers/health.py).
+          ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" \
+            DEPLOY_PATH="$DEPLOY_PATH" 'bash -seuo pipefail' <<'REMOTE'
+            cd "$DEPLOY_PATH"
+            for attempt in $(seq 1 30); do
+              if docker compose -f docker-compose.prod.yml exec -T backend \
+                   python -c "import sys,urllib.request;sys.exit(0 if urllib.request.urlopen('http://localhost:8000/ready').status==200 else 1)" 2>/dev/null; then
+                echo "Backend ready after ${attempt} attempt(s)."
+                exit 0
+              fi
+              sleep 5
+            done
+            echo "Backend did not become ready. Recent logs:"
+            docker compose -f docker-compose.prod.yml logs --tail 50 backend
+            exit 1
+          REMOTE
+
+      - name: Report
+        if: always()
+        run: |
+          if [ "${{ job.status }}" = "success" ]; then
+            echo "### Deployed \`${{ inputs.ref }}\`" >> "$GITHUB_STEP_SUMMARY"
+            echo "Backend reported ready." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### Deploy of \`${{ inputs.ref }}\` failed" >> "$GITHUB_STEP_SUMMARY"
+            echo "The previous containers may still be running — check the host." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Remove deploy key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
