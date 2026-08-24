@@ -3,9 +3,11 @@
 from app.models.base import Base, TimestampMixin
 from app.models.batch import Batch
 from app.models.cdsco_alert import CDSCOAlert
+from app.models.inventory import InventoryAction, InventoryItem, InventoryStatus
 from app.models.manufacturer import Manufacturer
 from app.models.medicine import Medicine
 from app.models.monitoring import MonitoredBatch, UserAlert
+from app.models.report import ProblemReport, ReportKind, ReportStatus
 from app.models.review import (
     AuditLog,
     ExtractionMethod,
@@ -24,10 +26,16 @@ __all__ = [
     "CDSCOAlert",
     "ExtractionMethod",
     "FailureReason",
+    "InventoryAction",
+    "InventoryItem",
+    "InventoryStatus",
     "Manufacturer",
     "Medicine",
     "MonitoredBatch",
+    "ProblemReport",
     "RefreshToken",
+    "ReportKind",
+    "ReportStatus",
     "ReviewQueueItem",
     "ReviewStatus",
     "Source",

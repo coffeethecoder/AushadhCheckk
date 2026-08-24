@@ -22,7 +22,9 @@ import type { Role } from '../api/types';
 import {
   ALL_RECORDS,
   COVERAGE,
+  AUDIT_TRAIL,
   INVENTORY,
+  REVIEW_QUEUE,
   PHARMACY_SUMMARY,
   RELEVANT_ALERTS,
   FACETS,
@@ -78,7 +80,30 @@ interface Route {
 }
 
 const unauthenticated = { status: 401, body: { detail: 'Not authenticated' } };
-const forbidden = { status: 403, body: { detail: 'Not permitted' } };
+const forbidden = { status: 403, body: { detail: 'Not permitted', code: 'forbidden' } };
+
+/** Mutable copy, so approve/reject visibly change the queue in mock mode. */
+const reviewQueue = REVIEW_QUEUE.map((item) => ({ ...item }));
+
+function reviewQueuePage() {
+  return {
+    results: reviewQueue,
+    total: reviewQueue.length,
+    page: 1,
+    limit: 50,
+    pendingTotal: reviewQueue.filter((item) => item.status === 'pending').length,
+  };
+}
+
+function decideReviewItem(id: string, status: 'approved' | 'rejected', reason?: string) {
+  const item = reviewQueue.find((row) => row.id === id);
+  if (!item) return { detail: 'Queue item not found', code: 'not_found' };
+  item.status = status;
+  item.rejectReason = reason ?? null;
+  item.resolvedVia = status === 'approved' ? 'approved' : 'rejected';
+  item.committedAlertId = status === 'approved' ? 'b-1' : null;
+  return item;
+}
 
 /** Scans "deleted" this session. Resets on reload — it is a mock. */
 const deleted = new Set<string>();
@@ -578,6 +603,37 @@ const routes: Route[] = [
       }
       return { status: 201, body: { id: 'rep-1', reference: 'AC-2608-4417' } };
     },
+  },
+
+  // ---- admin review queue (Invariant I3) ---------------------------------
+  {
+    method: 'GET',
+    pattern: /^\/admin\/review$/,
+    handler: () => (readSessionRole() === 'admin' ? { body: reviewQueuePage() } : forbidden),
+  },
+  {
+    method: 'POST',
+    pattern: /^\/admin\/review\/([^/]+)\/approve$/,
+    handler: ({ params }) =>
+      readSessionRole() === 'admin'
+        ? { body: decideReviewItem(params[0]!, 'approved') }
+        : forbidden,
+  },
+  {
+    method: 'POST',
+    pattern: /^\/admin\/review\/([^/]+)\/reject$/,
+    handler: ({ params, body }) =>
+      readSessionRole() === 'admin'
+        ? { body: decideReviewItem(params[0]!, 'rejected', body.reason as string | undefined) }
+        : forbidden,
+  },
+  {
+    method: 'GET',
+    pattern: /^\/admin\/audit$/,
+    handler: () =>
+      readSessionRole() === 'admin'
+        ? { body: { results: AUDIT_TRAIL, total: AUDIT_TRAIL.length, page: 1, limit: 50 } }
+        : forbidden,
   },
 
   // ---- alerts (backward channel) -----------------------------------------

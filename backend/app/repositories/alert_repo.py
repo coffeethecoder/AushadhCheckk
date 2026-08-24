@@ -149,6 +149,43 @@ class AlertRepository:
         )
         return list((await self.session.execute(stmt)).scalars().all())
 
+    async def recent_for_manufacturers(
+        self, normalised_names: list[str], limit: int = 5
+    ) -> list[CDSCOAlert]:
+        """Newest alerts published against any of these manufacturers.
+
+        Filtered in SQL rather than by scanning the recent feed in Python. The
+        difference matters: scanning a fixed window means a pharmacy whose
+        supplier was flagged *outside* that window is told there is nothing for
+        their suppliers, which is absence being reported as reassurance — the
+        exact failure Invariant I2 exists to prevent.
+
+        Matched on the entity portion of the name, for the reason in
+        `_entity_name`: CDSCO writes the maker and its full postal address in one
+        field, and the address spelling drifts between filings.
+        """
+        from sqlalchemy.orm import selectinload
+
+        if not normalised_names:
+            return []
+        limit = min(max(1, limit), self.MAX_LIMIT)
+
+        entities = [name for name in normalised_names if name]
+        stmt = (
+            select(CDSCOAlert)
+            .options(selectinload(CDSCOAlert.source), selectinload(CDSCOAlert.batch))
+            .join(Batch, CDSCOAlert.batch_id == Batch.id)
+            .join(Manufacturer, Batch.manufacturer_id == Manufacturer.id)
+            .where(
+                self._entity_name(Manufacturer.name).in_(
+                    [func.btrim(func.split_part(name, ",", 1)) for name in entities]
+                )
+            )
+            .order_by(*self._SORTS["published_desc"])
+            .limit(limit)
+        )
+        return list((await self.session.execute(stmt)).scalars().all())
+
     async def get_with_context(self, alert_id: uuid.UUID) -> CDSCOAlert | None:
         """One alert with its batch and source eagerly loaded, for P10."""
         from sqlalchemy.orm import selectinload

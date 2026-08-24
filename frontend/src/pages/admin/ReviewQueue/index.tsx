@@ -1,21 +1,23 @@
 // P17 — /admin/review
 // See docs/AushadhCheck_Work_Breakdown.md §8 for the full spec.
 //
-// Not wired to the API yet: the queue below is local state. Real rows come from
-// the ingestion review queue, where every LLM-extracted row lands before it can
-// reach the registry (Invariant I3).
+// Wired to GET /admin/review. Rows arrive from ingestion: anything that failed
+// validation, plus every LLM-extracted row regardless of confidence, waits here
+// before it can reach the registry (Invariant I3).
+//
+// Decisions are final. There is no reopen: approve and reject each write an
+// immutable audit record, and a second decision on the same row returns 409, so
+// two admins working the queue cannot overwrite each other.
 import { useState, useEffect, useRef } from 'react';
 import type { CSSProperties, RefObject } from 'react';
-import { Search, Keyboard, Check, X, ChevronRight, RotateCcw } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Search, Keyboard, Check, X, ChevronRight } from 'lucide-react';
+import * as adminApi from '../../../api/admin';
+import type { ReviewItem } from '../../../api/admin';
 
-/** Why a parsed row landed in the review queue rather than the registry (I3). */
-type FailureReason =
-  'low_confidence' | 'ambiguous_batch' | 'split_row' | 'missing_field' | 'duplicate_candidate';
-
-/** How the row was extracted. `llm_fallback` never auto-commits (Invariant I3). */
-type ExtractionMethod = 'deterministic' | 'llm_fallback';
-
-type ItemStatus = 'pending' | 'approved' | 'rejected';
+type FailureReason = adminApi.FailureReason;
+type ExtractionMethod = adminApi.ExtractionMethod;
+type ItemStatus = adminApi.ReviewStatus;
 
 /** The editable structured row an admin approves or rejects. */
 interface Draft {
@@ -27,6 +29,8 @@ interface Draft {
   month: string;
 }
 
+/** The API row, reshaped for the screen. `draft` fields are never null here so
+ *  the inputs stay controlled — an absent value is an empty box to fill in. */
 interface QueueItem {
   id: string;
   ingestRun: string;
@@ -37,10 +41,36 @@ interface QueueItem {
   confidence: number | null;
   status: ItemStatus;
   rejectReason?: string;
-  resolvedVia?: 'approved' | 'edited' | 'bulk';
+  resolvedVia?: string;
   draft: Draft;
   /** Verbatim source lines, shown beside the structured row. */
   raw: string[];
+}
+
+/** A row lands in the queue precisely because something could not be read, so
+ *  every draft field is nullable server-side. React inputs are not. */
+function toQueueItem(row: ReviewItem): QueueItem {
+  return {
+    id: row.id,
+    ingestRun: row.ingestRun,
+    sourcePdf: row.sourcePdf,
+    page: row.page ?? 0,
+    failureReason: row.failureReason,
+    extraction: row.extraction,
+    confidence: row.confidence,
+    status: row.status,
+    rejectReason: row.rejectReason ?? undefined,
+    resolvedVia: row.resolvedVia ?? undefined,
+    draft: {
+      drugName: row.draft.drugName ?? '',
+      batchNo: row.draft.batchNo ?? '',
+      manufacturer: row.draft.manufacturer ?? '',
+      alertType: row.draft.alertType ?? '',
+      authority: row.draft.authority ?? '',
+      month: row.draft.month ?? '',
+    },
+    raw: row.raw,
+  };
 }
 
 interface Toast {
@@ -54,6 +84,8 @@ const REASON_META: Record<FailureReason, { label: string; color: string }> = {
   split_row: { label: 'Row split across pages', color: 'orange' },
   missing_field: { label: 'Missing field', color: 'sky' },
   duplicate_candidate: { label: 'Possible duplicate', color: 'violet' },
+  // Every LLM-extracted row queues regardless of confidence (Invariant I3).
+  llm_extracted: { label: 'LLM-extracted', color: 'amber' },
 };
 
 const METHOD_META: Record<ExtractionMethod, { label: string; color: string }> = {
@@ -74,255 +106,6 @@ const REJECT_REASONS = [
   'Batch number unreadable',
   'Duplicate of existing record',
   'Needs manual re-scan',
-];
-
-const INITIAL_ITEMS: QueueItem[] = [
-  {
-    id: 'PQ-1042',
-    ingestRun: 'CDSCO-2026-08-R14',
-    sourcePdf: 'NSQ_Alert_Aug2026.pdf',
-    page: 3,
-    failureReason: 'low_confidence',
-    extraction: 'llm_fallback',
-    confidence: 0.62,
-    status: 'pending',
-    draft: {
-      drugName: 'Ciprofloxacin Tablets IP 500mg',
-      batchNo: 'CFX/22B/O091',
-      manufacturer: 'Zenex Pharma Ltd., Baddi, HP',
-      alertType: 'NSQ – Assay failure',
-      authority: 'CDL Kolkata',
-      month: 'Aug 2026',
-    },
-    raw: [
-      '3.  Drg Name: Ciprofloxacin Tab IP 500mg',
-      '    Batch No: CFX/22B/O091  (mfd 04/2025)',
-      '    Mfr: Zenex Pharma Ltd., Baddi, HP',
-      '    Reason: Assay 87.2% (fails IP limit 90-110%)',
-      '    State Lab: CDL Kolkata   Ref: KOL/2026/0442',
-    ],
-  },
-  {
-    id: 'PQ-1043',
-    ingestRun: 'CDSCO-2026-08-R14',
-    sourcePdf: 'NSQ_Alert_Aug2026.pdf',
-    page: 4,
-    failureReason: 'ambiguous_batch',
-    extraction: 'llm_fallback',
-    confidence: 0.54,
-    status: 'pending',
-    draft: {
-      drugName: 'Paracetamol Tablets IP 500mg',
-      batchNo: 'PCT-O5I-2O25',
-      manufacturer: 'Blue Cross Labs Pvt Ltd',
-      alertType: 'NSQ – Disintegration failure',
-      authority: 'RDTL Chandigarh',
-      month: 'Aug 2026',
-    },
-    raw: [
-      '4.  Drug Name : Paracetamol Tab IP 5OOmg',
-      '    B.No : PCT-O5I-2O25   Mfg: O3/2O25',
-      '    Manufactured by : Blue Cross Labs Pvt Ltd',
-      '    Reason for NSQ : Disintegration time exceeds limit',
-      '    (scan note: 0/O and 1/I ambiguity in batch code)',
-    ],
-  },
-  {
-    id: 'PQ-1044',
-    ingestRun: 'CDSCO-2026-08-R14',
-    sourcePdf: 'NSQ_Alert_Aug2026.pdf',
-    page: 6,
-    failureReason: 'split_row',
-    extraction: 'deterministic',
-    confidence: null,
-    status: 'pending',
-    draft: {
-      drugName: 'Metformin Hydrochloride Tablets IP 500mg',
-      batchNo: 'MET/1187/25',
-      manufacturer: 'Sunrise Remedies Pvt Ltd',
-      alertType: 'NSQ – Dissolution failure',
-      authority: 'CDL Guwahati',
-      month: 'Aug 2026',
-    },
-    raw: [
-      '6. Metformin Hydrochloride Tablets IP 500mg',
-      '   Batch: MET/1187/25',
-      '   ................ [row continues next page] ................',
-      '   --- page break ---',
-      '   Mfr: Sunrise Remedies Pvt Ltd, Ahmedabad',
-      '   Reason: Dissolution Q value 62% (limit 80% in 45 min)',
-    ],
-  },
-  {
-    id: 'PQ-1045',
-    ingestRun: 'CDSCO-2026-07-R09',
-    sourcePdf: 'Recall_Notice_Jul2026.pdf',
-    page: 1,
-    failureReason: 'missing_field',
-    extraction: 'deterministic',
-    confidence: null,
-    status: 'pending',
-    draft: {
-      drugName: 'Amoxicillin & Clavulanic Acid Tablets 625mg',
-      batchNo: 'AMX/CLV/0231',
-      manufacturer: '',
-      alertType: 'Voluntary recall',
-      authority: 'State Drug Controller, Maharashtra',
-      month: 'Jul 2026',
-    },
-    raw: [
-      '1. Product: Amoxicillin & Clavulanic Acid Tablets 625mg',
-      '   Batch No: AMX/CLV/0231',
-      '   Manufacturer: [field not printed on notice]',
-      '   Reason: Stability failure at 24-month timepoint',
-      '   Issued by: State Drug Controller, Maharashtra',
-    ],
-  },
-  {
-    id: 'PQ-1046',
-    ingestRun: 'CDSCO-2026-07-R09',
-    sourcePdf: 'Recall_Notice_Jul2026.pdf',
-    page: 2,
-    failureReason: 'duplicate_candidate',
-    extraction: 'llm_fallback',
-    confidence: 0.71,
-    status: 'pending',
-    draft: {
-      drugName: 'Amoxicillin & Clavulanic Acid Tablets 625mg',
-      batchNo: 'AMX/CLV/0231',
-      manufacturer: 'Cardinal Pharma Works',
-      alertType: 'Voluntary recall',
-      authority: 'State Drug Controller, Maharashtra',
-      month: 'Jul 2026',
-    },
-    raw: [
-      '2. (duplicate listing in notice appendix)',
-      '   Product: Amoxicillin & Clavulanic Acid Tablets 625mg',
-      '   Batch No: AMX/CLV/0231   Mfr: Cardinal Pharma Works',
-      '   Note: appears identical to entry #1, page 1',
-    ],
-  },
-  {
-    id: 'PQ-1047',
-    ingestRun: 'CDSCO-2026-08-R15',
-    sourcePdf: 'NSQ_Alert_Aug2026_Addendum.pdf',
-    page: 1,
-    failureReason: 'low_confidence',
-    extraction: 'llm_fallback',
-    confidence: 0.58,
-    status: 'pending',
-    draft: {
-      drugName: 'Ofloxacin & Ornidazole Tablets',
-      batchNo: 'OFN/ORN/44B',
-      manufacturer: 'Vitalife Pharma',
-      alertType: 'NSQ – Related substances',
-      authority: 'CDL Mumbai',
-      month: 'Aug 2026',
-    },
-    raw: [
-      '1. Ofloxacin & Orn1dazole Tablets',
-      '   Batch : OFN/ORN/44B',
-      '   Mfr : Vita1ife Pharma',
-      '   Reason : Related substances 2.1% (limit 1.0%)',
-    ],
-  },
-  {
-    id: 'PQ-1048',
-    ingestRun: 'CDSCO-2026-08-R15',
-    sourcePdf: 'NSQ_Alert_Aug2026_Addendum.pdf',
-    page: 2,
-    failureReason: 'ambiguous_batch',
-    extraction: 'deterministic',
-    confidence: null,
-    status: 'approved',
-    draft: {
-      drugName: 'Diclofenac Sodium Injection',
-      batchNo: 'DFS-091-25',
-      manufacturer: 'Kaveri Formulations',
-      alertType: 'NSQ – Sterility failure',
-      authority: 'CDL Chennai',
-      month: 'Aug 2026',
-    },
-    raw: [
-      '2. Diclofenac Sodium Injection',
-      '   Batch DFS-091-25',
-      '   Mfr Kaveri Formulations',
-      '   Reason: Sterility test failure',
-    ],
-  },
-  {
-    id: 'PQ-1049',
-    ingestRun: 'CDSCO-2026-06-R05',
-    sourcePdf: 'NSQ_Alert_Jun2026.pdf',
-    page: 8,
-    failureReason: 'split_row',
-    extraction: 'llm_fallback',
-    confidence: 0.66,
-    status: 'rejected',
-    rejectReason: 'Batch number unreadable',
-    draft: {
-      drugName: 'Azithromycin Tablets IP 500mg',
-      batchNo: '???-2025',
-      manufacturer: 'Trident Life Sciences',
-      alertType: 'NSQ – Assay failure',
-      authority: 'CDL Hyderabad',
-      month: 'Jun 2026',
-    },
-    raw: [
-      '8. Azithromycin Tab...',
-      '   [scan artefact obscures batch code]',
-      '   Mfr: Trident Life Sciences',
-    ],
-  },
-  {
-    id: 'PQ-1050',
-    ingestRun: 'CDSCO-2026-06-R05',
-    sourcePdf: 'NSQ_Alert_Jun2026.pdf',
-    page: 9,
-    failureReason: 'missing_field',
-    extraction: 'deterministic',
-    confidence: null,
-    status: 'approved',
-    draft: {
-      drugName: 'Ranitidine Tablets IP 150mg',
-      batchNo: 'RAN/150/0912',
-      manufacturer: 'Highgrade Pharma',
-      alertType: 'NSQ – Label claim',
-      authority: 'CDL Kolkata',
-      month: 'Jun 2026',
-    },
-    raw: [
-      '9. Ranitidine Tablets IP 150mg',
-      '   Batch: RAN/150/0912',
-      '   Mfr: Highgrade Pharma',
-      '   Reason: Label claim mismatch',
-    ],
-  },
-  {
-    id: 'PQ-1051',
-    ingestRun: 'CDSCO-2026-08-R14',
-    sourcePdf: 'NSQ_Alert_Aug2026.pdf',
-    page: 11,
-    failureReason: 'duplicate_candidate',
-    extraction: 'deterministic',
-    confidence: null,
-    status: 'pending',
-    draft: {
-      drugName: 'Pantoprazole Gastro-resistant Tablets 40mg',
-      batchNo: 'PNT/GR/771',
-      manufacturer: 'Cosme Remedies Ltd',
-      alertType: 'NSQ – Dissolution failure',
-      authority: 'CDL Kolkata',
-      month: 'Aug 2026',
-    },
-    raw: [
-      '11. Pantoprazole Gastro-resistant Tablets 40mg',
-      '    Batch: PNT/GR/771',
-      '    Mfr: Cosme Remedies Ltd',
-      '    Reason: Dissolution 58% at 60 min (limit 75%)',
-      '    Cross-check: similar entry filed under run R13 — verify not duplicate',
-    ],
-  },
 ];
 
 const SHORTCUTS = [
@@ -406,7 +189,7 @@ function draftsEqual(a: Draft, b: Draft): boolean {
 /* -------------------------------- component ------------------------------- */
 
 export default function ParseReviewQueue() {
-  const [items, setItems] = useState<QueueItem[]>(INITIAL_ITEMS);
+  const queryClient = useQueryClient();
   const [statusTab, setStatusTab] = useState<StatusTab>('pending');
   const [filterRun, setFilterRun] = useState('all');
   const [filterReason, setFilterReason] = useState('all');
@@ -419,6 +202,40 @@ export default function ParseReviewQueue() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
+
+  // The status tab is a server filter; the run / reason / PDF filters below act
+  // on the returned page. Splitting them this way keeps the queue depth honest
+  // — `pendingTotal` counts everything waiting, not just what is on screen.
+  const queue = useQuery({
+    queryKey: ['admin', 'review', statusTab],
+    queryFn: () => adminApi.reviewQueue({ status: statusTab, limit: 50 }),
+  });
+
+  const items: QueueItem[] = (queue.data?.results ?? []).map(toQueueItem);
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['admin'] });
+
+  // Results are handled at the call site with `mutateAsync` rather than through
+  // `onSuccess` / `onError`. Those callbacks do not fire in this version of
+  // react-query, which meant a refused approval — an incomplete draft, or a row
+  // another admin had already decided — failed completely silently: the request
+  // 422'd, the row stayed pending, and the reviewer was told nothing.
+  const approve = useMutation({
+    mutationFn: ({ id, draft }: { id: string; draft?: Partial<Draft> }) =>
+      adminApi.approveReviewItem(id, draft),
+  });
+
+  const reject = useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      adminApi.rejectReviewItem(id, reason),
+  });
+
+  const bulkApproveMutation = useMutation({
+    mutationFn: async (ids: string[]) => {
+      // Sequential: each approval writes registry rows and an audit record.
+      for (const id of ids) await adminApi.approveReviewItem(id);
+    },
+  });
 
   const ingestRuns = [...new Set(items.map((i) => i.ingestRun))];
   const sourcePdfs = [...new Set(items.map((i) => i.sourcePdf))];
@@ -457,38 +274,31 @@ export default function ParseReviewQueue() {
     return !draftsEqual(getDraft(item), item.draft);
   }
 
-  function approveItem(id: string, draft: Draft, dirty: boolean) {
-    setItems((prev) =>
-      prev.map((it) =>
-        it.id === id
-          ? { ...it, status: 'approved', draft, resolvedVia: dirty ? 'edited' : 'approved' }
-          : it,
-      ),
-    );
-  }
-  function rejectItem(id: string, reason: string) {
-    setItems((prev) =>
-      prev.map((it) => (it.id === id ? { ...it, status: 'rejected', rejectReason: reason } : it)),
-    );
-  }
-  function reopenItem(id: string) {
-    setItems((prev) =>
-      prev.map((it) => (it.id === id ? { ...it, status: 'pending', rejectReason: undefined } : it)),
-    );
+  async function handleApprove() {
+    if (!active || active.status !== 'pending') return;
+    const dirty = isDirty(active);
+    try {
+      // Only send the draft when the reviewer actually changed something —
+      // otherwise the row is approved exactly as parsed, and the audit record
+      // says `approved` rather than `edited`.
+      await approve.mutateAsync({ id: active.id, draft: dirty ? getDraft(active) : undefined });
+      setToast({ msg: dirty ? 'Saved edits & approved' : 'Approved', tone: 'good' });
+    } catch (error) {
+      setToast({ msg: (error as Error).message || 'Could not approve this row', tone: 'bad' });
+    }
+    await refresh();
   }
 
-  function handleApprove() {
-    if (!active || active.status !== 'pending') return;
-    const draft = getDraft(active);
-    const dirty = isDirty(active);
-    approveItem(active.id, draft, dirty);
-    setToast({ msg: dirty ? 'Saved edits & approved' : 'Approved', tone: 'good' });
-  }
-  function confirmReject(reason: string) {
+  async function confirmReject(reason: string) {
     if (!active) return;
-    rejectItem(active.id, reason);
     setRejectPickerOpen(false);
-    setToast({ msg: `Rejected — ${reason}`, tone: 'bad' });
+    try {
+      await reject.mutateAsync({ id: active.id, reason });
+      setToast({ msg: `Rejected — ${reason}`, tone: 'bad' });
+    } catch (error) {
+      setToast({ msg: (error as Error).message || 'Could not reject this row', tone: 'bad' });
+    }
+    await refresh();
   }
   function toggleSelect(id: string) {
     setSelectedIds((prev) => {
@@ -509,23 +319,25 @@ export default function ParseReviewQueue() {
       return next;
     });
   }
-  function bulkApprove() {
+  function bulkApprove(): void {
     const idsToApprove = filteredItems
       .filter((it) => selectedIds.has(it.id) && it.status === 'pending')
       .map((it) => it.id);
     if (idsToApprove.length === 0) return;
-    setItems((prev) =>
-      prev.map((it) =>
-        idsToApprove.includes(it.id)
-          ? { ...it, status: 'approved', draft: drafts[it.id] ?? it.draft, resolvedVia: 'bulk' }
-          : it,
-      ),
-    );
-    setSelectedIds(new Set());
-    setToast({
-      msg: `Approved ${idsToApprove.length} record${idsToApprove.length > 1 ? 's' : ''}`,
-      tone: 'good',
-    });
+    void (async () => {
+      try {
+        await bulkApproveMutation.mutateAsync(idsToApprove);
+        const n = idsToApprove.length;
+        setToast({ msg: `Approved ${n} record${n > 1 ? 's' : ''}`, tone: 'good' });
+      } catch (error) {
+        setToast({
+          msg: (error as Error).message || 'Some rows could not be approved',
+          tone: 'bad',
+        });
+      }
+      setSelectedIds(new Set());
+      await refresh();
+    })();
   }
 
   useEffect(() => {
@@ -837,10 +649,16 @@ export default function ParseReviewQueue() {
                   <div className="relative flex items-center gap-2">
                     <button
                       onClick={handleApprove}
-                      className="flex items-center gap-1.5 text-white text-sm font-medium px-3 py-2 rounded-md"
+                      disabled={approve.isPending}
+                      className="flex items-center gap-1.5 text-white text-sm font-medium px-3 py-2 rounded-md disabled:opacity-60"
                       style={{ backgroundColor: 'var(--ink)' }}
                     >
-                      <Check size={14} /> {activeDirty ? 'Save & approve' : 'Approve'}
+                      <Check size={14} />{' '}
+                      {approve.isPending
+                        ? 'Committing…'
+                        : activeDirty
+                          ? 'Save & approve'
+                          : 'Approve'}
                       <kbd className="text-xs bg-white/20 px-1 rounded">A</kbd>
                     </button>
                     <button
@@ -879,12 +697,10 @@ export default function ParseReviewQueue() {
                       }
                       color={active.status === 'approved' ? 'green' : 'slate'}
                     />
-                    <button
-                      onClick={() => reopenItem(active.id)}
-                      className="flex items-center gap-1 text-xs text-slate-500 hover:text-slate-800"
-                    >
-                      <RotateCcw size={12} /> Reopen
-                    </button>
+                    {/* No reopen. Each decision writes an immutable audit
+                        record and a second decision on the same row is a 409,
+                        so reversing one would need its own endpoint and its own
+                        audit action rather than a quiet flip back to pending. */}
                   </div>
                 )}
               </div>

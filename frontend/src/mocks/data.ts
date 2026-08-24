@@ -23,6 +23,7 @@ import type {
   User,
   VerificationResult,
 } from '../api/types';
+import type { AuditEntry, ReviewItem } from '../api/admin';
 import type { UserAlert } from '../api/alerts';
 import type { InventoryItem, PharmacySummary } from '../api/types';
 import type { ScanSummary } from '../api/scan';
@@ -643,3 +644,82 @@ export const PHARMACY_SUMMARY: PharmacySummary = {
 const STOCKED = new Set(INVENTORY.map((item) => item.manufacturer));
 
 export const RELEVANT_ALERTS = ALL_RECORDS.filter((record) => STOCKED.has(record.manufacturer));
+
+/* --------------------------- admin review queue --------------------------- */
+
+/**
+ * Rows waiting on a human before they can reach the registry (Invariant I3).
+ *
+ * One of them is an LLM-extracted row at high confidence, because that is the
+ * case worth seeing on screen: confidence is not what decides whether a row is
+ * trusted.
+ */
+export const REVIEW_QUEUE: ReviewItem[] = [
+  {
+    id: 'rq-1',
+    ingestRun: 'CDSCO-2026-08-R14',
+    sourcePdf: 'NSQ_Alert_Aug2026.pdf',
+    page: 3,
+    failureReason: 'llm_extracted' as const,
+    extraction: 'llm_fallback' as const,
+    confidence: 0.94,
+    status: 'pending' as const,
+    rejectReason: null,
+    resolvedVia: null,
+    resolvedAt: null,
+    committedAlertId: null,
+    draft: {
+      drugName: 'Ciprofloxacin Tablets IP 500mg',
+      batchNo: 'CFX/22B/O091',
+      manufacturer: 'Zenex Pharma Ltd., Baddi, HP',
+      alertType: 'NSQ - Assay failure',
+      authority: 'CDL Kolkata',
+      month: 'Aug 2026',
+    },
+    raw: [
+      '3.  Drg Name: Ciprofloxacin Tab IP 500mg',
+      '    Batch No: CFX/22B/O091  (mfd 04/2025)',
+      '    Mfr: Zenex Pharma Ltd., Baddi, HP',
+      '    Reason: Assay 87.2% (fails IP limit 90-110%)',
+    ],
+    createdAt: '2026-08-12T09:00:00Z',
+  },
+  {
+    id: 'rq-2',
+    ingestRun: 'CDSCO-2026-08-R14',
+    sourcePdf: 'NSQ_Alert_Aug2026.pdf',
+    page: 4,
+    failureReason: 'missing_field' as const,
+    extraction: 'deterministic' as const,
+    confidence: null,
+    status: 'pending' as const,
+    rejectReason: null,
+    resolvedVia: null,
+    resolvedAt: null,
+    committedAlertId: null,
+    draft: {
+      drugName: 'Metformin HCl 500mg',
+      batchNo: 'MET8891',
+      manufacturer: '',
+      alertType: 'NSQ - Dissolution',
+      authority: 'CDTL Chennai',
+      month: 'Aug 2026',
+    },
+    raw: ['4.  Drg Name: Metformin HCl 500mg', '    Batch No: MET8891', '    Mfr: [unreadable]'],
+    createdAt: '2026-08-12T09:01:00Z',
+  },
+];
+
+/** Immutable record of privileged actions (§3.11). */
+export const AUDIT_TRAIL: AuditEntry[] = [
+  {
+    id: 'au-1',
+    actorId: 'admin-1',
+    actorRole: 'admin',
+    action: 'review.approve',
+    entityType: 'review_queue_item',
+    entityId: 'rq-0',
+    note: 'Committed to registry',
+    createdAt: '2026-08-12T08:40:00Z',
+  },
+];

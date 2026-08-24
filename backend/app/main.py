@@ -14,7 +14,7 @@ from app.core.cache import cache
 from app.core.exceptions import AppError
 from app.core.security import assert_signing_key_usable
 from app.db import check_db_connection
-from app.routers import account, admin, alerts, auth, registry, scan
+from app.routers import account, admin, alerts, auth, inventory, registry, reports, scan
 
 logger = logging.getLogger("aushadhcheck")
 
@@ -147,6 +147,9 @@ app.include_router(scan.router)
 app.include_router(registry.router)
 app.include_router(alerts.router)
 app.include_router(account.router)
+app.include_router(inventory.router)
+app.include_router(inventory.pharmacy_router)
+app.include_router(reports.router)
 app.include_router(admin.router)
 
 

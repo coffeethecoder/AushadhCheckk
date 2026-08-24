@@ -14,6 +14,7 @@ from app.core.normalization import (
 from app.models.review import ExtractionMethod, FailureReason
 from app.repositories.alert_repo import AlertRepository
 from app.repositories.batch_repo import BatchRepository
+from app.repositories.inventory_repo import InventoryRepository
 from app.repositories.manufacturer_repo import ManufacturerRepository
 from app.repositories.medicine_repo import MedicineRepository
 from app.repositories.source_repo import SourceRepository
@@ -52,6 +53,8 @@ class IngestionStats:
     alerts_delivered: int = 0
     # Rows held for human review rather than dropped (Invariant I3).
     queued_for_review: int = 0
+    # Stocked items newly flagged by this ingest.
+    inventory_flagged: int = 0
     date_anomalies: int = 0
     missing_mfg_dates: int = 0
     missing_exp_dates: int = 0
@@ -393,6 +396,9 @@ class CDSCOIngestionService:
             # back a successful registry ingest. An un-notified user is
             # recoverable by re-running the sweep; a lost alert row is not.
             stats.alerts_delivered = await AlertService(self.session).sweep()
+            # The pharmacist half: stock already on a shelf is re-checked too, so
+            # a chemist does not have to think to ask.
+            stats.inventory_flagged = await InventoryRepository(self.session).flag_newly_alerted()
             await self.session.commit()
 
         return stats

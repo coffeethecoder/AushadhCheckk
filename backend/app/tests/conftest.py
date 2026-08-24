@@ -24,9 +24,11 @@ from app.config import settings
 from app.models import (  # noqa: F401
     batch,
     cdsco_alert,
+    inventory,
     manufacturer,
     medicine,
     monitoring,
+    report,
     review,
     source,
     user,

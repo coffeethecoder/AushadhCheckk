@@ -222,12 +222,19 @@ upload_limiter = _make_upload_limiter()
 export_limiter = RateLimiter("account_export", max_events=5, window_seconds=3600)
 
 
+# Problem reports. The ONLY unauthenticated write in the system, so this is the
+# one limiter standing between the inbox and anyone with a script. Per IP, since
+# there is no account to key on.
+report_limiter = RateLimiter("report", max_events=10, window_seconds=3600)
+
+
 ALL_LIMITERS = (
     login_account_limiter,
     login_ip_limiter,
     reset_request_limiter,
     upload_limiter,
     export_limiter,
+    report_limiter,
 )
 
 
