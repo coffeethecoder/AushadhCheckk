@@ -141,6 +141,7 @@ class ExplainService:
                 system=SYSTEM_PROMPT,
                 user=self._build_prompt(cleaned, language),
                 timeout=budget_seconds or settings.OPENROUTER_TIMEOUT_SECONDS,
+                max_tokens=settings.EXPLAIN_MAX_TOKENS,
             )
         except LLMUnavailableError:
             return None
@@ -152,7 +153,7 @@ class ExplainService:
             logger.warning("explain.rejected_response language=%s", language)
             return None
 
-        await cache.set_json(key, explanation, ttl=settings.EXPLAIN_CACHE_TTL_SECONDS)
+        await cache.set_json(key, explanation, ttl=settings.EXPLANATION_CACHE_TTL_SECONDS)
         return explanation
 
     async def _is_known_reason(self, reason: str) -> bool:

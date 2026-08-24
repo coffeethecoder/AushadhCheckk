@@ -123,18 +123,24 @@ class Settings(BaseSettings):
     # (CLAUDE.md §3.6).
     OPENROUTER_API_KEY: str = ""
     OPENROUTER_BASE_URL: str = "https://openrouter.ai/api/v1"
-    OPENROUTER_MODEL: str = "anthropic/claude-3.5-haiku"
-    # Hard caps. An explanation is two sentences; anything longer is a model
-    # ignoring instructions, which is exactly when we want to stop paying.
-    OPENROUTER_MAX_TOKENS: int = 220
-    OPENROUTER_TIMEOUT_SECONDS: float = 8.0
+    OPENROUTER_MODEL: str = "anthropic/claude-sonnet-4.5"
+    # Shared with the ingestion LLM fallback, so these are its limits. The
+    # explanation is two sentences and overrides both at the call site — see
+    # EXPLAIN_MAX_TOKENS below.
+    OPENROUTER_MAX_TOKENS: int = 2048
+    OPENROUTER_TIMEOUT_SECONDS: float = 45.0
     # The budget the verification path will wait inline. Deliberately far below
     # the timeout above: a recalled result must stay under the 2s claim, so a
     # slow explanation is dropped rather than allowed to delay the verdict.
     EXPLAIN_INLINE_BUDGET_SECONDS: float = 1.2
+    # An explanation is two sentences. Anything longer is a model ignoring
+    # instructions, which is exactly when we want to stop paying for tokens.
+    EXPLAIN_MAX_TOKENS: int = 220
     # Explanations are cached by (reason, language) and change only when the
-    # prompt does, so they can live far longer than the aggregation cache.
-    EXPLAIN_CACHE_TTL_SECONDS: int = 30 * 24 * 60 * 60
+    # prompt or model does, so they live far longer than the aggregation cache.
+    # Name matches the one already documented in .env.example — a setting the
+    # template documents but the code does not read is worse than no setting.
+    EXPLANATION_CACHE_TTL_SECONDS: int = 7 * 24 * 60 * 60
 
     # Outbound email. Empty SMTP_HOST means "log instead of send", which is the
     # development default — see app/core/mailer.py.
