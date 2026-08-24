@@ -15,8 +15,10 @@ from datetime import UTC, date, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.cache import cache, version_key
 from app.core.normalization import normalize_drug_name, normalize_manufacturer_name
 from app.repositories.alert_repo import AlertRepository
+from app.repositories.source_repo import SourceRepository
 from app.schemas.verification import DrugProfile, ManufacturerProfile, ProfileAlert
 
 # The window Round2_Response.md specifies for the manufacturer zone. Stated
@@ -48,6 +50,17 @@ class ProfileService:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
         self.alert_repo = AlertRepository(session)
+        self.source_repo = SourceRepository(session)
+
+    async def _version(self) -> object:
+        """The registry version a cached profile belongs to.
+
+        The last ingest timestamp. These aggregations change only on ingest, so
+        stamping the key with it means a new ingest produces new keys and the
+        old ones age out — there is no explicit invalidation step, and therefore
+        no "forgot to invalidate" bug waiting to happen.
+        """
+        return await self.source_repo.latest_ingested_at()
 
     async def manufacturer_profile(
         self,
@@ -74,6 +87,15 @@ class ProfileService:
         if not normalised:
             return None
 
+        key = version_key("mfgprofile", await self._version(), normalised, period_months)
+        cached = await cache.get_json(key)
+        if cached is not None:
+            # `covered_to` is "now" at compute time, so a cached profile states
+            # the window it was actually computed for rather than pretending to
+            # be current to the second. The underlying counts cannot have moved
+            # without an ingest, which would have changed the key.
+            return ManufacturerProfile.model_validate(cached)
+
         # Never report "no alerts" for a maker we cannot place in the registry.
         if not await self.alert_repo.manufacturer_is_known(normalised):
             return None
@@ -85,7 +107,7 @@ class ProfileService:
             normalised, since=covered_from.date()
         )
 
-        return ManufacturerProfile(
+        profile = ManufacturerProfile(
             canonical_name=normalised,
             alert_count=count,
             period_months=period_months,
@@ -102,6 +124,8 @@ class ProfileService:
             covered_from=covered_from,
             covered_to=covered_to,
         )
+        await cache.set_json(key, profile.model_dump(mode="json"))
+        return profile
 
     async def drug_profile(self, raw_name: str) -> DrugProfile | None:
         """Zone 3. Returns None when the medicine cannot be identified.
@@ -112,6 +136,11 @@ class ProfileService:
         normalised = normalize_drug_name(raw_name or "")
         if not normalised:
             return None
+
+        key = version_key("drugprofile", await self._version(), normalised)
+        cached = await cache.get_json(key)
+        if cached is not None:
+            return DrugProfile.model_validate(cached)
 
         if not await self.alert_repo.drug_is_known(normalised):
             return None
@@ -124,7 +153,7 @@ class ProfileService:
         # are already ordered, so the first key is the most common reason.
         most_common = next(iter(distribution), None)
 
-        return DrugProfile(
+        profile = DrugProfile(
             canonical_name=normalised,
             alert_count=count,
             manufacturer_count=manufacturers,
@@ -132,3 +161,5 @@ class ProfileService:
             reason_distribution=distribution,
             since=_as_datetime(earliest) or datetime.now(UTC),
         )
+        await cache.set_json(key, profile.model_dump(mode="json"))
+        return profile

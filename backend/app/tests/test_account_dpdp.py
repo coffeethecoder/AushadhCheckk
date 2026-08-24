@@ -17,7 +17,7 @@ from httpx import AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.rate_limit import export_limiter, login_account_limiter, login_ip_limiter
+from app.core.rate_limit import clear_all_limiters
 from app.models.batch import Batch
 from app.models.cdsco_alert import CDSCOAlert
 from app.models.manufacturer import Manufacturer
@@ -33,13 +33,9 @@ GOOD_PASSWORD = "correct-horse-battery"
 
 @pytest.fixture(autouse=True)
 def _reset_limiters():
-    login_account_limiter._events.clear()
-    login_ip_limiter._events.clear()
-    export_limiter._events.clear()
+    clear_all_limiters()
     yield
-    login_account_limiter._events.clear()
-    login_ip_limiter._events.clear()
-    export_limiter._events.clear()
+    clear_all_limiters()
 
 
 async def _register(client: AsyncClient, prefix: str) -> str:

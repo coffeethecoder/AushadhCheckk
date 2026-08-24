@@ -29,12 +29,12 @@ async def export_data(user: CurrentUser, db: DbSession) -> AccountExport:
 
     Excludes password and token digests by construction — see `ExportedProfile`.
     """
-    if export_limiter.is_limited(str(user.id)):
+    if await export_limiter.is_limited(str(user.id)):
         raise RateLimitedError(
             "You have requested your data several times recently. Try again later.",
-            retry_after=export_limiter.retry_after_seconds(str(user.id)),
+            retry_after=await export_limiter.retry_after_seconds(str(user.id)),
         )
-    export_limiter.record(str(user.id))
+    await export_limiter.record(str(user.id))
 
     # Identifier and outcome only. The export body is the single most sensitive
     # payload this service produces and must never reach a log (§3.9).

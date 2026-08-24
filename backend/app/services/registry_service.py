@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.cache import cache, version_key
 from app.models.cdsco_alert import CDSCOAlert
 from app.repositories.alert_repo import AlertRepository
 from app.repositories.batch_repo import BatchRepository
@@ -85,13 +86,28 @@ class RegistryService:
         and the "what did you check against" link can state the same numbers
         without running a verification to get them.
         """
-        return Coverage(
+        last_ingest = await self.source_repo.latest_ingested_at()
+        key = version_key("coverage", last_ingest)
+
+        cached = await cache.get_json(key)
+        if cached is not None:
+            coverage = Coverage.model_validate(cached)
+            # The monitored count is the one figure here that moves between
+            # ingests — every scan by a signed-in user changes it — so it is
+            # refreshed rather than served stale. The rest is registry state and
+            # cannot have moved without changing the key.
+            coverage.monitored_batch_count = await self.monitoring_repo.count_all()
+            return coverage
+
+        coverage = Coverage(
             total_batch_records=await self.batch_repo.count_all(),
             total_alerts_ingested=await self.alert_repo.count_all(),
-            last_ingest_date=await self.source_repo.latest_ingested_at(),
+            last_ingest_date=last_ingest,
             earliest_alert_date=_as_datetime(await self.alert_repo.earliest_alert_date()),
             monitored_batch_count=await self.monitoring_repo.count_all(),
         )
+        await cache.set_json(key, coverage.model_dump(mode="json"))
+        return coverage
 
     async def recent(self, limit: int = 5) -> list[BatchRecordOut]:
         """Most recently published alerts, newest first."""
@@ -135,10 +151,23 @@ class RegistryService:
         )
 
     async def facets(self) -> RegistryFacets:
-        """Distinct filter values for the P11 dropdowns."""
+        """Distinct filter values for the P11 dropdowns.
+
+        Three DISTINCT scans over the alert table, run on every page load of the
+        search screen, for values that cannot change between ingests. This is the
+        clearest cache win in the codebase.
+        """
+        key = version_key("facets", await self.source_repo.latest_ingested_at())
+
+        cached = await cache.get_json(key)
+        if cached is not None:
+            return RegistryFacets.model_validate(cached)
+
         values = await self.alert_repo.facets()
-        return RegistryFacets(
+        facets = RegistryFacets(
             manufacturers=values["manufacturers"],
             reasons=values["reasons"],
             labs=values["labs"],
         )
+        await cache.set_json(key, facets.model_dump(mode="json"))
+        return facets

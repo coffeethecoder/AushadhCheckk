@@ -5,7 +5,7 @@ import uuid
 import pytest
 from httpx import AsyncClient
 
-from app.core.rate_limit import login_account_limiter, login_ip_limiter
+from app.core.rate_limit import clear_all_limiters, login_account_limiter
 from app.core.security import (
     hash_password,
     password_problem,
@@ -21,11 +21,9 @@ GOOD_PASSWORD = "correct-horse-battery"
 def _reset_limiters():
     """The limiters are process-global, so one test's failures would otherwise
     spend the next test's budget."""
-    login_account_limiter._events.clear()
-    login_ip_limiter._events.clear()
+    clear_all_limiters()
     yield
-    login_account_limiter._events.clear()
-    login_ip_limiter._events.clear()
+    clear_all_limiters()
 
 
 def _account(prefix: str) -> dict[str, str]:
@@ -187,7 +185,7 @@ async def test_successful_login_clears_the_account_budget(client: AsyncClient):
         "/auth/login", json={"email": account["email"], "password": GOOD_PASSWORD}
     )
     assert ok.status_code == 200
-    assert not login_account_limiter.is_limited(account["email"].lower())
+    assert not await login_account_limiter.is_limited(account["email"].lower())
 
 
 # --------------------------------------------------------------------------

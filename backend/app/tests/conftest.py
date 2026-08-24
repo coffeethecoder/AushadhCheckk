@@ -82,6 +82,25 @@ async def _schema() -> AsyncGenerator[None, None]:
     await engine.dispose()
 
 
+@pytest_asyncio.fixture(autouse=True)
+async def _isolate_shared_state() -> AsyncGenerator[None, None]:
+    """Clear Redis-backed limiter budgets and cached aggregations per test.
+
+    A no-op when REDIS_URL is empty, which is the default. It matters when the
+    suite is run against a real Redis: that state is process-independent by
+    design, so without this it leaks across tests and the failures look like
+    unrelated 429s and stale counts.
+    """
+    from app.core.cache import cache
+    from app.core.rate_limit import clear_all_limiters_async
+
+    cache.reset()
+    await clear_all_limiters_async()
+    yield
+    await clear_all_limiters_async()
+    await cache.close()
+
+
 @pytest_asyncio.fixture
 async def db_session(_schema: None) -> AsyncGenerator[AsyncSession, None]:
     """Yield a fresh async database session with NullPool for test isolation."""

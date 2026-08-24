@@ -98,6 +98,17 @@ class Settings(BaseSettings):
     RATE_LIMIT_UPLOAD_PER_USER_PER_HOUR: int = 30
     RATE_LIMIT_UPLOAD_PER_IP_PER_HOUR: int = 60
 
+    # Redis. EMPTY MEANS DISABLED, which is the local-development default:
+    # the app must run with nothing but Postgres. When set, it backs the rate
+    # limiters (so budgets stop multiplying per worker) and caches the State B
+    # aggregations. Losing Redis at runtime degrades both rather than failing —
+    # see app/core/cache.py.
+    REDIS_URL: str = ""
+    REDIS_TIMEOUT_SECONDS: float = 0.25
+    # Aggregations change only on ingest, so the key carries the ingest stamp
+    # and this TTL is only a backstop against unbounded growth.
+    CACHE_TTL_SECONDS: int = 6 * 60 * 60
+
     # ml-service. The timeout is a hard cap so a crafted image cannot pin a
     # worker indefinitely (§3.4).
     ML_SERVICE_URL: str = "http://localhost:8001"

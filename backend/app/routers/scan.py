@@ -125,12 +125,12 @@ async def scan_image(
     # Per-user when signed in, per-IP otherwise. The ML pipeline is expensive,
     # which makes this a trivial denial-of-service vector without a limit (§3.4).
     bucket = f"user:{user.id}" if user else f"ip:{_client_ip(request)}"
-    if upload_limiter.is_limited(bucket):
+    if await upload_limiter.is_limited(bucket):
         raise RateLimitedError(
             "Too many photos uploaded. Please wait a few minutes.",
-            retry_after=upload_limiter.retry_after_seconds(bucket),
+            retry_after=await upload_limiter.retry_after_seconds(bucket),
         )
-    upload_limiter.record(bucket)
+    await upload_limiter.record(bucket)
 
     sanitised: list[tuple[str, bytes, str]] = []
     for upload in images:

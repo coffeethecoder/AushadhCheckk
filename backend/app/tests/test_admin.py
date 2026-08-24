@@ -5,18 +5,16 @@ import uuid
 import pytest
 from httpx import AsyncClient
 
-from app.core.rate_limit import login_account_limiter, login_ip_limiter
+from app.core.rate_limit import clear_all_limiters
 
 GOOD_PASSWORD = "correct-horse-battery"
 
 
 @pytest.fixture(autouse=True)
 def _reset_limiters():
-    login_account_limiter._events.clear()
-    login_ip_limiter._events.clear()
+    clear_all_limiters()
     yield
-    login_account_limiter._events.clear()
-    login_ip_limiter._events.clear()
+    clear_all_limiters()
 
 
 async def _register(client: AsyncClient, prefix: str, role: str = "patient") -> str:

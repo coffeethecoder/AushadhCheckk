@@ -120,22 +120,22 @@ async def login(
     ip_key = _client_ip(request)
 
     for limiter, key in ((login_account_limiter, account_key), (login_ip_limiter, ip_key)):
-        if limiter.is_limited(key):
+        if await limiter.is_limited(key):
             raise RateLimitedError(
                 "Too many attempts. Please wait a few minutes and try again.",
-                retry_after=limiter.retry_after_seconds(key),
+                retry_after=await limiter.retry_after_seconds(key),
             )
 
     try:
         user, tokens = await AuthService(db).login(payload.email, payload.password)
     except AuthError:
         # Count the failure against both budgets, then let it through unchanged.
-        login_account_limiter.record(account_key)
-        login_ip_limiter.record(ip_key)
+        await login_account_limiter.record(account_key)
+        await login_ip_limiter.record(ip_key)
         raise
 
     # A legitimate user who mistyped twice should not carry those attempts.
-    login_account_limiter.reset(account_key)
+    await login_account_limiter.reset(account_key)
     _set_session_cookies(response, tokens)
     return user
 
@@ -194,8 +194,8 @@ async def forgot_password(
     204, so it cannot be used to probe which addresses exist either.
     """
     key = payload.email.strip().lower()
-    if not reset_request_limiter.is_limited(key):
-        reset_request_limiter.record(key)
+    if not await reset_request_limiter.is_limited(key):
+        await reset_request_limiter.record(key)
         await AuthService(db).request_password_reset(payload.email)
     else:
         logger.info("password_reset.throttled", extra={"ip": _client_ip(request)})

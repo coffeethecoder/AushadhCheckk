@@ -25,7 +25,7 @@ from app.core.exceptions import (
     UnauthorizedError,
     UpstreamUnavailableError,
 )
-from app.core.rate_limit import login_account_limiter, login_ip_limiter
+from app.core.rate_limit import clear_all_limiters
 from app.main import app
 
 GOOD_PASSWORD = "correct-horse-battery"
@@ -33,11 +33,9 @@ GOOD_PASSWORD = "correct-horse-battery"
 
 @pytest.fixture(autouse=True)
 def _reset_limiters():
-    login_account_limiter._events.clear()
-    login_ip_limiter._events.clear()
+    clear_all_limiters()
     yield
-    login_account_limiter._events.clear()
-    login_ip_limiter._events.clear()
+    clear_all_limiters()
 
 
 # A throwaway router mounted once, so each exception class can be exercised

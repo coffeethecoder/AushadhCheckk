@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import settings
+from app.core.cache import cache
 from app.core.exceptions import AppError
 from app.core.security import assert_signing_key_usable
 from app.db import check_db_connection
@@ -44,6 +45,10 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
             "Please check that PostgreSQL is running and your credentials in 'backend/.env' match your local database role.\n\n"
         )
     yield
+
+    # Release the Redis connection, if one was ever opened. Redis is optional
+    # (REDIS_URL empty disables it), so this is a no-op in local development.
+    await cache.close()
 
 
 app = FastAPI(
