@@ -60,7 +60,7 @@ if str(ML_SERVICE_ROOT) not in sys.path:
 
 from app.ocr import extract_medicine_info
 
-image_path = ML_SERVICE_ROOT / "data" / "med2.jpeg"
+image_path = ML_SERVICE_ROOT / "data" / "med7.jpeg"
 
 if not image_path.exists():
     print(f"Error: Image file does not exist at: {image_path}")
