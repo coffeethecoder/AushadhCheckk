@@ -26,6 +26,9 @@ export interface ExtractedFields {
   /** Optional. Absent when the pipeline cannot localise a field. */
   regions?: Record<string, TextRegion>;
   imageUrl: string | null;
+  /** Verbatim lines OCR read from the strip. Fed back to /scan/verify so the
+   *  packaging checks can compare what was printed against what was confirmed. */
+  rawText?: string[];
 }
 
 export interface ConfirmedFields {
@@ -35,6 +38,9 @@ export interface ConfirmedFields {
   manufacturer?: string;
   mfgDate?: string;
   expDate?: string;
+  /** Passed through from the photo step. Its ABSENCE is what makes `packaging`
+   *  null for a manual entry — there is no packaging to examine. */
+  rawText?: string[];
 }
 
 /**

@@ -39,9 +39,7 @@ async def test_scan_image_success_mocked_ml(client: AsyncClient, sample_jpeg_byt
         raw_text=["AMOXICILLIN 500MG", "B.NO. AMX-8821", "ABBOTT INDIA LTD"],
     )
 
-    with patch(
-        "app.routers.scan.ml_client.extract_fields", new_callable=AsyncMock
-    ) as mock_extract:
+    with patch("app.routers.scan.ml_client.extract_fields", new_callable=AsyncMock) as mock_extract:
         mock_extract.return_value = mock_fields
 
         response = await client.post(
@@ -79,9 +77,7 @@ async def test_scan_image_invalid_magic_bytes_rejected(client: AsyncClient):
 @pytest.mark.asyncio
 async def test_scan_image_ml_service_unavailable(client: AsyncClient, sample_jpeg_bytes: bytes):
     """Test POST /scan/image handles ML service connection failure gracefully with 503."""
-    with patch(
-        "app.routers.scan.ml_client.extract_fields", new_callable=AsyncMock
-    ) as mock_extract:
+    with patch("app.routers.scan.ml_client.extract_fields", new_callable=AsyncMock) as mock_extract:
         mock_extract.side_effect = MLServiceUnavailableError(
             "The reader is unavailable right now.", status_code=503
         )

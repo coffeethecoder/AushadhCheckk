@@ -35,6 +35,7 @@ from app.schemas.verification import (
 )
 from app.services.alert_service import AlertService
 from app.services.explain_service import ExplainService
+from app.services.packaging_service import PackagingService
 from app.services.profile_service import ProfileService
 
 
@@ -59,6 +60,7 @@ class VerificationService:
         self.profiles = ProfileService(session)
         self.alerts = AlertService(session)
         self.explanations = ExplainService(session)
+        self.packaging = PackagingService(session)
 
     async def verify(
         self,
@@ -82,6 +84,9 @@ class VerificationService:
         now = datetime.now(UTC)
 
         raw_batch, raw_drug, raw_mfg, ocr_conf = self._unpack(request)
+        # Only present when the scan came from a photo. Manual entry has no
+        # packaging to examine, which is what keeps `packaging` null there.
+        raw_text, mfg_date, exp_date = self._packaging_inputs(request)
 
         # 1. Input normalisation.
         norm_batch = normalize_batch_number(str(raw_batch) if raw_batch else "")
@@ -109,6 +114,9 @@ class VerificationService:
                 now=now,
                 start_time=start_time,
                 user_id=user_id,
+                raw_text=raw_text,
+                mfg_date=mfg_date,
+                exp_date=exp_date,
             )
 
         # 3. Deterministic exact batch lookup.
@@ -133,6 +141,9 @@ class VerificationService:
                 now=now,
                 start_time=start_time,
                 user_id=user_id,
+                raw_text=raw_text,
+                mfg_date=mfg_date,
+                exp_date=exp_date,
             )
 
         # 4. Resolve the best matching batch and its published alerts.
@@ -166,6 +177,9 @@ class VerificationService:
                 now=now,
                 start_time=start_time,
                 user_id=user_id,
+                raw_text=raw_text,
+                mfg_date=mfg_date,
+                exp_date=exp_date,
             )
 
         # Batch is known but carries no published alert — still State B. Here we
@@ -186,6 +200,9 @@ class VerificationService:
             now=now,
             start_time=start_time,
             user_id=user_id,
+            raw_text=raw_text,
+            mfg_date=mfg_date,
+            exp_date=exp_date,
         )
 
     async def get_scan(
@@ -309,6 +326,26 @@ class VerificationService:
         return await self.scan_repo.delete_by_id(scan_id, user_id)
 
     @staticmethod
+    def _packaging_inputs(
+        request: "VerificationRequest | dict[str, Any] | str",
+    ) -> tuple[list[str] | None, str | None, str | None]:
+        """Photo-only inputs for the Zone 4 checks.
+
+        All three are absent for a manual batch entry, which is exactly what
+        makes `packaging` null there — a manual entry has no packaging to look
+        at, and an empty panel would imply we looked.
+        """
+        if isinstance(request, str):
+            return None, None, None
+        if isinstance(request, dict):
+            return request.get("raw_text"), request.get("mfg_date"), request.get("exp_date")
+        return (
+            getattr(request, "raw_text", None),
+            getattr(request, "mfg_date", None),
+            getattr(request, "exp_date", None),
+        )
+
+    @staticmethod
     def _unpack(
         request: VerificationRequest | dict[str, Any] | str,
     ) -> tuple[Any, Any, Any, float | None]:
@@ -407,6 +444,9 @@ class VerificationService:
         manufacturer_profile: ManufacturerProfile | None = None,
         drug_profile: DrugProfile | None = None,
         plain_language_reason: str | None = None,
+        raw_text: list[str] | None = None,
+        mfg_date: str | None = None,
+        exp_date: str | None = None,
     ) -> VerificationResponse:
         """Write the audit row and build the response.
 
@@ -446,6 +486,16 @@ class VerificationService:
 
         monitoring = await self.alerts.monitoring_state(user_id, batch_number)
 
+        # Zone 4. Runs AFTER the verdict above and cannot influence it
+        # (Invariant I1) — in the response these are siblings, never inputs.
+        packaging = await self.packaging.analyse(
+            raw_text=raw_text,
+            batch_number=batch_number,
+            manufacturer=manufacturer,
+            mfg_date=mfg_date,
+            exp_date=exp_date,
+        )
+
         return VerificationResponse(
             id=log.id,
             verdict=verdict,
@@ -458,6 +508,7 @@ class VerificationService:
             matched_record=matched_record,
             plain_language_reason=plain_language_reason,
             coverage=coverage,
+            packaging=packaging,
             manufacturer_profile=manufacturer_profile,
             drug_profile=drug_profile,
             monitoring=monitoring,
