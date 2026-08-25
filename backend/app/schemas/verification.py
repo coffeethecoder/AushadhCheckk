@@ -3,6 +3,7 @@
 import uuid
 from datetime import datetime
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
@@ -126,6 +127,37 @@ class Coverage(CamelModel):
     monitored_batch_count: int = 0
 
 
+class PackagingCheck(CamelModel):
+    """One observation about the packaging (Invariant I5).
+
+    An OBSERVATION, never a verdict. `outcome` is deliberately
+    `consistent` / `outside_tolerance` / `not_assessed` — never "genuine",
+    "counterfeit", "pass" or "fail". We do not have the labelled data to justify
+    a counterfeit claim, and asserting one about a named manufacturer is
+    indefensible both technically and legally.
+    """
+
+    id: str
+    label: str
+    outcome: Literal["consistent", "outside_tolerance", "not_assessed"]
+    confidence: float | None = None
+    note: str | None = None
+
+
+class PackagingAnalysis(CamelModel):
+    """Zone 4 — what was examined on the strip, and what was seen.
+
+    `model_accuracy` and `test_set_size` are quoted inline in the UI, so they
+    are real measured numbers or null, never a placeholder. Both are null for
+    the deterministic text checks: no model is involved, so there is nothing to
+    measure an accuracy against, and inventing one would be worse than a blank.
+    """
+
+    checks: list[PackagingCheck] = Field(default_factory=list)
+    model_accuracy: float | None = None
+    test_set_size: int | None = None
+
+
 class Monitoring(CamelModel):
     """Backward-channel enrolment state. Always present in the response."""
 
@@ -162,6 +194,13 @@ class VerifyScanRequest(CamelModel):
     )
     mfg_date: str | None = Field(default=None, description="Confirmed manufacturing date string")
     exp_date: str | None = Field(default=None, description="Confirmed expiry date string")
+    # Verbatim OCR lines from `/scan/image`, passed back so the packaging checks
+    # can read what was printed rather than only the corrected fields. Absent for
+    # manual entry, which is what makes `packaging` null there.
+    #
+    # Text from a photo we did not author: it is DATA. Matched against patterns,
+    # never interpreted, executed, or placed in a prompt (§3.6).
+    raw_text: list[str] | None = Field(default=None, max_length=80)
 
 
 class VerificationRequest(CamelModel):
@@ -175,6 +214,11 @@ class VerificationRequest(CamelModel):
     ocr_confidence: float | None = Field(
         default=None, description="Optional OCR extraction confidence score"
     )
+    # Photo-only. Their absence is what makes `packaging` null for a manual
+    # entry — there is no packaging to examine (Zone 4, Invariant I5).
+    mfg_date: str | None = Field(default=None, description="Confirmed manufacturing date")
+    exp_date: str | None = Field(default=None, description="Confirmed expiry date")
+    raw_text: list[str] | None = Field(default=None, description="Verbatim OCR lines")
 
 
 class TextRegion(CamelModel):
@@ -282,7 +326,9 @@ class VerificationResponse(CamelModel):
     coverage: Coverage | None = None
     # Zone 4 stays None until the ML service exists. Returning a placeholder
     # accuracy would be worse than returning nothing (api-contract.md).
-    packaging: None = None
+    # Null when no photo was submitted — a manual entry has no packaging to
+    # examine, and an empty panel would imply we looked (contract, §packaging).
+    packaging: PackagingAnalysis | None = None
 
     # Always present.
     monitoring: Monitoring = Field(default_factory=Monitoring)

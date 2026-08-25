@@ -22,7 +22,9 @@ logger = logging.getLogger("aushadhcheck.ml")
 class MLServiceUnavailableError(Exception):
     """The ML service could not be reached or did not answer in time."""
 
-    def __init__(self, message: str = "ML service is currently unreachable", status_code: int = 503) -> None:
+    def __init__(
+        self, message: str = "ML service is currently unreachable", status_code: int = 503
+    ) -> None:
         super().__init__(message)
         self.message = message
         self.status_code = status_code
@@ -85,10 +87,14 @@ class MLClient:
                 payload: dict[str, Any] = response.json()
         except httpx.TimeoutException as exc:
             logger.warning("ml.timeout after %ss", self.timeout)
-            raise MLServiceUnavailableError("The reader took too long. Try again.", status_code=504) from exc
+            raise MLServiceUnavailableError(
+                "The reader took too long. Try again.", status_code=504
+            ) from exc
         except httpx.HTTPError as exc:
             logger.warning("ml.unreachable: %s", type(exc).__name__)
-            raise MLServiceUnavailableError("The reader is unavailable right now.", status_code=503) from exc
+            raise MLServiceUnavailableError(
+                "The reader is unavailable right now.", status_code=503
+            ) from exc
 
         return ExtractedFields(
             batch_number=payload.get("batchNumber") or payload.get("batch_number"),
@@ -119,7 +125,9 @@ class MLClient:
                     response = await client.post(f"{self.base_url}/ml/ocr", files=files_ocr)
 
                 if response.status_code != 200:
-                    logger.error("ML service returned error %d: %s", response.status_code, response.text)
+                    logger.error(
+                        "ML service returned error %d: %s", response.status_code, response.text
+                    )
                     raise MLServiceUnavailableError(
                         f"ML service error: {response.text}",
                         status_code=response.status_code,

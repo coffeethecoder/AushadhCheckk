@@ -90,6 +90,11 @@ async def verify_scan(
         batch_number=payload.batch_number,
         drug_name=payload.drug_name,
         manufacturer=payload.manufacturer,
+        # Carried through for the Zone 4 packaging checks. They run after the
+        # verdict and cannot influence it (Invariant I1).
+        mfg_date=payload.mfg_date,
+        exp_date=payload.exp_date,
+        raw_text=payload.raw_text,
     )
     return await service.verify(request, user_id=user.id if user else None)
 
@@ -103,7 +108,9 @@ async def verify_scan(
 async def scan_image(
     request: Request,
     user: OptionalUser,
-    images: Annotated[list[UploadFile] | None, File(description="1-2 photos: front and back")] = None,
+    images: Annotated[
+        list[UploadFile] | None, File(description="1-2 photos: front and back")
+    ] = None,
     file: Annotated[UploadFile | None, File(description="Single photo")] = None,
 ) -> ExtractedFieldsOut:
     """Extract fields from a photo for the user to confirm.
