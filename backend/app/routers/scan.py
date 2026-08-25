@@ -103,7 +103,8 @@ async def verify_scan(
 async def scan_image(
     request: Request,
     user: OptionalUser,
-    images: Annotated[list[UploadFile], File(description="1-2 photos: front and back")],
+    images: Annotated[list[UploadFile] | None, File(description="1-2 photos: front and back")] = None,
+    file: Annotated[UploadFile | None, File(description="Single photo")] = None,
 ) -> ExtractedFieldsOut:
     """Extract fields from a photo for the user to confirm.
 
@@ -117,9 +118,10 @@ async def scan_image(
     before it leaves this process (§3.4) — the bytes forwarded to the ML service
     are ours, not the caller's.
     """
-    if not images:
+    uploads = images or ([file] if file else [])
+    if not uploads:
         raise InvalidInputError("Attach at least one photo.")
-    if len(images) > 2:
+    if len(uploads) > 2:
         raise InvalidInputError("At most two photos: front and back.")
 
     # Per-user when signed in, per-IP otherwise. The ML pipeline is expensive,
@@ -133,7 +135,7 @@ async def scan_image(
     await upload_limiter.record(bucket)
 
     sanitised: list[tuple[str, bytes, str]] = []
-    for upload in images:
+    for upload in uploads:
         raw = await upload.read()
         try:
             clean = sanitise_image(raw)
@@ -160,6 +162,7 @@ async def scan_image(
         confidence=fields.confidence,
         regions={k: TextRegion(**v) for k, v in fields.regions.items()},
         image_url=None,
+        raw_text=fields.raw_text,
     )
 
 

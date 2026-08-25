@@ -209,6 +209,11 @@ class ExtractedFieldsOut(CamelModel):
     confidence: dict[str, float] = Field(default_factory=dict)
     regions: dict[str, TextRegion] = Field(default_factory=dict)
     image_url: str | None = None
+    raw_text: list[str] = Field(default_factory=list)
+
+
+# Alias for backward compatibility
+ExtractedFieldsResponse = ExtractedFieldsOut
 
 
 class ScanHistoryItem(CamelModel):
@@ -265,6 +270,7 @@ class VerificationResponse(CamelModel):
     verified_at: datetime
     latency_ms: float
     registry_updated_at: datetime | None = None
+    log_id: uuid.UUID | None = None
 
     # State A only.
     matched_record: BatchRecordOut | None = None

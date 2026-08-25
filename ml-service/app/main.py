@@ -1,5 +1,6 @@
-"""ML service entrypoint.
+"""ML service entrypoint for AushadhCheck.
 
+Exposes OCR extraction and pipeline endpoints.
 This service assists extraction and matching only. No output from it may reach
 a verdict field (Invariant I1), and anomaly endpoints return observations with
 confidence scores, never a counterfeit determination (Invariant I5).
@@ -14,6 +15,8 @@ from typing import Annotated, Any
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 
+from app.routers import ocr
+
 logger = logging.getLogger("aushadhcheck.ml")
 
 app = FastAPI(
@@ -22,6 +25,9 @@ app = FastAPI(
     redoc_url=None,
     openapi_url=None,
 )
+
+# Mount OCR Router (exposes POST /extract)
+app.include_router(ocr.router)
 
 # Populated on first OCR call. None until then.
 _engine: Any = None
@@ -78,7 +84,7 @@ async def ready() -> dict[str, Any]:
 
 
 @app.post("/ml/ocr")
-async def ocr(images: Annotated[list[UploadFile], File()]) -> dict[str, Any]:
+async def ocr_endpoint(images: Annotated[list[UploadFile], File()]) -> dict[str, Any]:
     """Read medicine packaging and return the fields found.
 
     **Invariant I4**: the caller shows these to the user for confirmation and

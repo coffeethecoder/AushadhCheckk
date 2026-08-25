@@ -34,11 +34,12 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "info"
     TIMEZONE: str = "Asia/Kolkata"
 
-    # Server
+    # Server & Services
     BACKEND_HOST: str = "0.0.0.0"  # noqa: S104
     BACKEND_PORT: int = 8000
     ENABLE_API_DOCS: bool = True
     CORS_ALLOWED_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+    ML_SERVICE_URL: str = "http://localhost:8001"
 
     # PostgreSQL Connection (loaded from environment or .env, no hardcoded usernames)
     POSTGRES_USER: str | None = None

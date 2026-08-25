@@ -1,2 +1,5 @@
-# Placeholder — clients package
-# TODO: implement. See docs/AushadhCheck_Work_Breakdown.md
+"""API clients module."""
+
+from app.clients.ml_client import MLServiceClient, MLServiceClientError
+
+__all__ = ["MLServiceClient", "MLServiceClientError"]
