@@ -1,6 +1,5 @@
 """Tests for Recall Analytics API endpoint (GET /batches/stats/recalls), state extraction, and zone mapping."""
 
-import uuid
 from datetime import date
 
 import pytest
@@ -10,7 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.geo import (
     UNKNOWN_STATE,
     UNKNOWN_ZONE,
-    VALID_ZONES,
     extract_state,
     get_zone_for_state,
 )
@@ -20,7 +18,6 @@ from app.models.manufacturer import Manufacturer
 from app.models.medicine import Medicine
 from app.models.source import Source
 
-
 # ---------------------------------------------------------------------------
 # Unit Tests: State Extraction & Zone Mapping
 # ---------------------------------------------------------------------------
@@ -28,8 +25,13 @@ from app.models.source import Source
 
 def test_state_extraction_common_variants():
     """Test deterministic state extraction across diverse CDSCO naming variants."""
-    assert extract_state("M/S Abbott India Ltd, Village Katha, Baddi, District Solan (H.P.)") == "Himachal Pradesh"
-    assert extract_state("Sun Pharma Laboratories Ltd., Plot 42, MIDC, Mumbai (M.H.)") == "Maharashtra"
+    assert (
+        extract_state("M/S Abbott India Ltd, Village Katha, Baddi, District Solan (H.P.)")
+        == "Himachal Pradesh"
+    )
+    assert (
+        extract_state("Sun Pharma Laboratories Ltd., Plot 42, MIDC, Mumbai (M.H.)") == "Maharashtra"
+    )
     assert extract_state("Cipla Ltd., Verna Industrial Estate, Goa - 403722") == "Goa"
     assert extract_state("Alkem Laboratories Ltd., Mandva, Gujarat") == "Gujarat"
     assert extract_state("Argon Remedies Pvt. Ltd., Sarverkhera, Kashipur, U.K.") == "Uttarakhand"
@@ -39,9 +41,15 @@ def test_state_extraction_common_variants():
     assert extract_state("Torrent Pharmaceuticals Ltd., Indrad, Mehsana") == "Gujarat"
     assert extract_state("Lupin Ltd., Pithampur, Madhya Pradesh") == "Madhya Pradesh"
     assert extract_state("Micro Labs Ltd., Veerasandra, Bengaluru, Karnataka") == "Karnataka"
-    assert extract_state("Aurobindo Pharma Ltd., Unit-VII, Jadcherla, Hyderabad, Telangana") == "Telangana"
+    assert (
+        extract_state("Aurobindo Pharma Ltd., Unit-VII, Jadcherla, Hyderabad, Telangana")
+        == "Telangana"
+    )
     assert extract_state("Hetero Labs Ltd., Jeedimetla, Hyderabad") == "Telangana"
-    assert extract_state("Dr. Reddy's Laboratories Ltd., Visakhapatnam, Andhra Pradesh") == "Andhra Pradesh"
+    assert (
+        extract_state("Dr. Reddy's Laboratories Ltd., Visakhapatnam, Andhra Pradesh")
+        == "Andhra Pradesh"
+    )
     assert extract_state("Glenmark Pharmaceuticals Ltd., Samardung, Sikkim") == "Sikkim"
     assert extract_state("Unichem Laboratories Ltd., Baddi (HP)-173205") == "Himachal Pradesh"
     assert extract_state("Aristo Pharmaceuticals Pvt. Ltd., Mandideep, M.P.") == "Madhya Pradesh"
@@ -261,7 +269,9 @@ async def test_get_recall_analytics_filter_by_zone(client: AsyncClient, seeded_r
 
 
 @pytest.mark.asyncio
-async def test_get_recall_analytics_filter_by_date_range(client: AsyncClient, seeded_recall_data: None):
+async def test_get_recall_analytics_filter_by_date_range(
+    client: AsyncClient, seeded_recall_data: None
+):
     """Test filtering by date range (from / to)."""
     response = await client.get(
         "/batches/stats/recalls",
@@ -300,7 +310,9 @@ async def test_get_recall_analytics_invalid_zone(client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_get_recall_analytics_empty_result_range(client: AsyncClient, seeded_recall_data: None):
+async def test_get_recall_analytics_empty_result_range(
+    client: AsyncClient, seeded_recall_data: None
+):
     """Test date filter matching 0 records returns clean empty structures without 500 error."""
     response = await client.get(
         "/batches/stats/recalls",

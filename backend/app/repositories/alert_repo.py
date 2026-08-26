@@ -1,5 +1,11 @@
 """Repository for CDSCO Recall Alert entities."""
 
+# Annotations are lazy so the `TYPE_CHECKING` import below actually works.
+# Without it, `-> RecallAnalyticsResponse` is evaluated when this class is
+# defined, the name is not there at runtime, and importing the app fails
+# outright — which is what happened: every test errored at collection.
+from __future__ import annotations
+
 import re
 import uuid
 from datetime import date
