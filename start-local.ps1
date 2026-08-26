@@ -26,7 +26,7 @@ if (-not $SkipBackend) {
         $backendDir = Join-Path $root 'backend'
         $backendPython = Join-Path $backendDir '.venv\Scripts\python.exe'
         if (-not (Test-Path $backendPython)) { throw "Backend Python not found: $backendPython" }
-        Start-ServiceWindow 'AushadhCheck backend :8000' $backendDir "& '$backendPython' -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000"
+        Start-ServiceWindow 'AushadhCheck backend :8000' $backendDir "& '$backendPython' -m alembic upgrade head; if (`$LASTEXITCODE -ne 0) { throw 'Database migration failed; backend was not started.' }; & '$backendPython' -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000"
     }
 }
 
