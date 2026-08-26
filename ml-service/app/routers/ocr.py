@@ -25,13 +25,19 @@ class OCRExtractResponse(BaseModel):
 
     drug_name: str | None = Field(default=None, description="Brand or formulation name")
     generic_name: str | None = Field(default=None, description="Generic/salt name")
-    composition: list[CompositionItem] = Field(default_factory=list, description="Extracted active ingredients")
+    composition: list[CompositionItem] = Field(
+        default_factory=list, description="Extracted active ingredients"
+    )
     mfg_name: str | None = Field(default=None, description="Manufacturer company name")
     batch_number: str | None = Field(default=None, description="Batch number identifier")
     mfg_date: str | None = Field(default=None, description="Manufacturing date string")
     exp_date: str | None = Field(default=None, description="Expiry date string")
-    confidence: dict[str, float] = Field(default_factory=dict, description="Field-level confidence scores (0.0 - 1.0)")
-    raw_text: list[str] = Field(default_factory=list, description="Raw OCR lines detected on package")
+    confidence: dict[str, float] = Field(
+        default_factory=dict, description="Field-level confidence scores (0.0 - 1.0)"
+    )
+    raw_text: list[str] = Field(
+        default_factory=list, description="Raw OCR lines detected on package"
+    )
 
 
 @router.post(

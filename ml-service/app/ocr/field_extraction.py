@@ -61,17 +61,13 @@ class MedicineOCREngine:
             cls._instance.drug_dict_path = data_dir / "drug_dictionary.txt"
             if cls._instance.drug_dict_path.exists():
                 with cls._instance.drug_dict_path.open(encoding="utf-8") as f:
-                    cls._instance.drug_dict = [
-                        line.strip() for line in f if line.strip()
-                    ]
+                    cls._instance.drug_dict = [line.strip() for line in f if line.strip()]
 
             cls._instance.brand_dict = []
             cls._instance.brand_dict_path = data_dir / "brand_dictionary.txt"
             if cls._instance.brand_dict_path.exists():
                 with cls._instance.brand_dict_path.open(encoding="utf-8") as f:
-                    cls._instance.brand_dict = [
-                        line.strip() for line in f if line.strip()
-                    ]
+                    cls._instance.brand_dict = [line.strip() for line in f if line.strip()]
 
         return cls._instance
 
@@ -122,9 +118,7 @@ class MedicineOCREngine:
                 if m3:
                     val = f"{m3.group(2)}/20{m3.group(3)}"
                 else:
-                    m4 = re.match(
-                        r"^(\d{1,2})[\.\-/](0[1-9]|1[0-2])[\.\-/](\d{4})$", val
-                    )
+                    m4 = re.match(r"^(\d{1,2})[\.\-/](0[1-9]|1[0-2])[\.\-/](\d{4})$", val)
                     if m4:
                         val = f"{m4.group(2)}/{m4.group(3)}"
                     else:
@@ -186,9 +180,7 @@ class MedicineOCREngine:
             return None
         try:
             gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
-            _, binary = cv2.threshold(
-                gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU
-            )
+            _, binary = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
             ink_ratio = float(np.count_nonzero(binary)) / binary.size
             hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
             saturation = float(np.mean(hsv[:, :, 1]))
@@ -197,9 +189,7 @@ class MedicineOCREngine:
             return None
 
     @staticmethod
-    def _assign_prominence_scores(
-        image: np.ndarray | None, blocks: list[dict[str, Any]]
-    ) -> None:
+    def _assign_prominence_scores(image: np.ndarray | None, blocks: list[dict[str, Any]]) -> None:
 
         for b in blocks:
             feats = MedicineOCREngine._block_visual_features(image, b.get("box"))
@@ -258,8 +248,7 @@ class MedicineOCREngine:
                 {
                     "text": text,
                     "blocks": line_sorted,
-                    "y_center": sum(b["y_center"] for b in line_sorted)
-                    / len(line_sorted),
+                    "y_center": sum(b["y_center"] for b in line_sorted) / len(line_sorted),
                     "max_height": max(b["height"] for b in line_sorted),
                     "span_width": span_width,
                 }
@@ -309,17 +298,11 @@ class MedicineOCREngine:
                 return None
         return top
 
-    def _reconcile_with_raw_lines(
-        self, candidate: str, raw_lines: list[str], conf: float
-    ) -> str:
+    def _reconcile_with_raw_lines(self, candidate: str, raw_lines: list[str], conf: float) -> str:
         """Recover the actual OCR line text behind a derived/cleaned candidate.
         Field-agnostic: safe to use for drug names, manufacturer names, or anything
         else built from a block/line rather than read verbatim."""
-        if (
-            conf >= 0.85
-            and len(candidate.split()) <= 3
-            and not re.search(r"\d", candidate)
-        ):
+        if conf >= 0.85 and len(candidate.split()) <= 3 and not re.search(r"\d", candidate):
             for line in raw_lines:
                 cleaned = re.sub(r"^[^\w\s]+|[^\w\s]+$", "", line).strip()
                 if cleaned.upper() == candidate.upper():
@@ -333,11 +316,7 @@ class MedicineOCREngine:
                 continue
 
             score = fuzz.token_set_ratio(candidate, cleaned)
-            if (
-                score > best_raw_score
-                and score >= 75
-                and not self._looks_mashed(cleaned)
-            ):
+            if score > best_raw_score and score >= 75 and not self._looks_mashed(cleaned):
                 best_raw_score = score
                 best_raw_match = cleaned
 
@@ -345,9 +324,7 @@ class MedicineOCREngine:
             return best_raw_match
         return candidate
 
-    def _refine_name(
-        self, candidate: str | None, raw_lines: list[str], conf: float
-    ) -> str | None:
+    def _refine_name(self, candidate: str | None, raw_lines: list[str], conf: float) -> str | None:
         """Drug/generic-name specific refinement. Only this path snaps to
         drug_dict -- that dictionary holds drug names, so applying it to any other
         field (e.g. manufacturer) risks overwriting correct text with an unrelated
@@ -365,9 +342,7 @@ class MedicineOCREngine:
             if match_set:
                 return match_set[0]
 
-            match_w = self._best_dict_match(
-                candidate, self.drug_dict, fuzz.WRatio, min_score
-            )
+            match_w = self._best_dict_match(candidate, self.drug_dict, fuzz.WRatio, min_score)
             if match_w:
                 return match_w[0]
 
@@ -383,9 +358,7 @@ class MedicineOCREngine:
             if image is None:
                 raise ValueError(f"Could not read image: {input_source}")
         elif isinstance(input_source, bytes):
-            image = cv2.imdecode(
-                np.frombuffer(input_source, np.uint8), cv2.IMREAD_COLOR
-            )
+            image = cv2.imdecode(np.frombuffer(input_source, np.uint8), cv2.IMREAD_COLOR)
         else:
             image = input_source
 
@@ -442,9 +415,7 @@ class MedicineOCREngine:
 
         self._assign_prominence_scores(image, blocks)
 
-        reliable_blocks = [
-            b for b in blocks if b["conf"] >= self.MIN_CONFIDENCE
-        ] or blocks
+        reliable_blocks = [b for b in blocks if b["conf"] >= self.MIN_CONFIDENCE] or blocks
         lines = self._group_into_lines(reliable_blocks)
 
         composition = self._extract_composition(raw_lines, reliable_blocks)
@@ -455,6 +426,11 @@ class MedicineOCREngine:
         )
         mfg_name = self._extract_mfg_name(lines, reliable_blocks, raw_lines)
         batch_number, mfg_date, exp_date = self._extract_batch_and_dates(lines)
+        # Only when the strip prints no expiry of its own. A printed date always
+        # wins over arithmetic.
+        exp_date_derived, exp_date_basis = (
+            (None, None) if exp_date else self._derive_expiry(lines, mfg_date)
+        )
 
         mfg_parsed = self._parse_month_year(mfg_date)
         exp_parsed = self._parse_month_year(exp_date)
@@ -507,6 +483,11 @@ class MedicineOCREngine:
             "batch_number": batch_number,
             "mfg_date": mfg_date,
             "exp_date": exp_date,
+            # Computed from a stated shelf life ("best before 18 months from
+            # manufacture") when the strip prints no expiry date. Kept out of
+            # `exp_date` on purpose — see _derive_expiry.
+            "exp_date_derived": exp_date_derived,
+            "exp_date_basis": exp_date_basis,
             "confidence": confidence,
             "raw_text": raw_lines,
             "packaging_evidence": packaging_evidence,
@@ -688,23 +669,14 @@ class MedicineOCREngine:
             if self._is_excluded(raw_t):
                 continue
             cleaned_t = re.sub(r"^[^\w\s]+|[^\w\s]+$", "", raw_t).strip()
-            if (
-                len(cleaned_t) > 2
-                and not cleaned_t.isdigit()
-                and cleaned_t.upper() not in seen
-            ):
+            if len(cleaned_t) > 2 and not cleaned_t.isdigit() and cleaned_t.upper() not in seen:
                 seen.add(cleaned_t.upper())
                 avg_conf = (
-                    sum(b["conf"] for b in m["blocks"]) / len(m["blocks"])
-                    if m["blocks"]
-                    else 1.0
+                    sum(b["conf"] for b in m["blocks"]) / len(m["blocks"]) if m["blocks"] else 1.0
                 )
-                prominence = max(
-                    (b.get("prominence", 1.0) for b in m["blocks"]), default=1.0
-                )
+                prominence = max((b.get("prominence", 1.0) for b in m["blocks"]), default=1.0)
                 is_composition_text = bool(composition_names) and any(
-                    fuzz.ratio(cleaned_t.upper(), name.upper()) >= 90
-                    for name in composition_names
+                    fuzz.ratio(cleaned_t.upper(), name.upper()) >= 90 for name in composition_names
                 )
                 candidates.append(
                     {
@@ -723,9 +695,7 @@ class MedicineOCREngine:
         if not candidates:
             return None
 
-        candidates.sort(
-            key=lambda c: self._name_candidate_score(c, image_height), reverse=True
-        )
+        candidates.sort(key=lambda c: self._name_candidate_score(c, image_height), reverse=True)
         top = candidates[0]
         return self._refine_name(top["cleaned_text"], raw_lines, conf=top["conf"])
 
@@ -752,9 +722,7 @@ class MedicineOCREngine:
                 window = full_text[ent.end_char : ent.end_char + 20]
                 strength_match = self._STRENGTH_RE.search(window)
                 strength = (
-                    strength_match.group(0).upper().replace(" ", "")
-                    if strength_match
-                    else None
+                    strength_match.group(0).upper().replace(" ", "") if strength_match else None
                 )
                 composition.append(
                     {
@@ -768,11 +736,7 @@ class MedicineOCREngine:
         if not composition and getattr(self, "drug_dict", None):
             for line in raw_lines:
                 cleaned = re.sub(r"^[^\w\s]+|[^\w\s]+$", "", line).strip()
-                if (
-                    len(cleaned) < 4
-                    or self._is_excluded(cleaned)
-                    or self._looks_mashed(cleaned)
-                ):
+                if len(cleaned) < 4 or self._is_excluded(cleaned) or self._looks_mashed(cleaned):
                     continue
                 match = self._best_dict_match(
                     cleaned, self.drug_dict, fuzz.token_set_ratio, score_cutoff=85
@@ -785,9 +749,7 @@ class MedicineOCREngine:
                 seen.add(key)
                 strength_match = self._STRENGTH_RE.search(line)
                 strength = (
-                    strength_match.group(0).upper().replace(" ", "")
-                    if strength_match
-                    else None
+                    strength_match.group(0).upper().replace(" ", "") if strength_match else None
                 )
                 composition.append(
                     {
@@ -836,9 +798,7 @@ class MedicineOCREngine:
             role_weight = 0.7
 
         score = conf * role_weight
-        digit_ratio = (
-            sum(ch.isdigit() for ch in raw_text) / len(raw_text) if raw_text else 0.0
-        )
+        digit_ratio = sum(ch.isdigit() for ch in raw_text) / len(raw_text) if raw_text else 0.0
         if digit_ratio > 0.25:
             score *= 0.5  # reads more like an address/license block than a company name
         if raw_text.count(",") >= 3:
@@ -876,9 +836,7 @@ class MedicineOCREngine:
 
         if self.nlp_gen:
             full_text = "\n".join(
-                line["text"]
-                for line in lines
-                if not self._MFG_EXCLUDE.search(line["text"])
+                line["text"] for line in lines if not self._MFG_EXCLUDE.search(line["text"])
             )
             doc = self.nlp_gen(full_text)
             for ent in doc.ents:
@@ -889,9 +847,7 @@ class MedicineOCREngine:
                     continue
                 cleaned = self._clean_mfg_candidate(org)
                 if cleaned:
-                    candidates.append(
-                        (cleaned, self._get_field_conf(cleaned, blocks), org)
-                    )
+                    candidates.append((cleaned, self._get_field_conf(cleaned, blocks), org))
 
         if not candidates:
             return None
@@ -920,6 +876,74 @@ class MedicineOCREngine:
         return " ".join(valid_words).strip(" :.-,()")
 
     _BATCH_KEY = re.compile(r"\b(?:B\.?\s*NO\.?|BATCH|LOT|B\.N\.)\b", re.IGNORECASE)
+
+    # Fallback for a bare "No." — the batch panel is often printed sideways up
+    # the edge of a blister, and reading it rotated the leading "B" is the first
+    # thing lost. The Sinarest sample comes back as "No.7250536 MFG DT.OCT.25",
+    # with the digits perfectly legible and the key mangled.
+    #
+    # Accepting a bare "No." outright would be far worse than missing the batch.
+    # That SAME strip carries "Mfg Lic.No.:1014", "Piot No.60" and "Tel. No.:
+    # +91 (022) 6649 9100" — three numbers introduced exactly the same way, none
+    # of them a batch. A confidently wrong batch number looks up a real row for
+    # someone else's medicine, which is the one failure this product cannot have.
+    #
+    # So the fallback runs only when the strict key found nothing anywhere, and
+    # is guarded twice over:
+    _BARE_NO_KEY = re.compile(r"\bNOS?\.?\s*[:\-]?", re.IGNORECASE)
+    # 1. What comes immediately before "No" — the qualifier that says which kind
+    #    of number this is. Matched against the tail of the preceding text.
+    _NO_QUALIFIER_EXCLUDE = re.compile(
+        r"(?:LIC|LICENCE|LICENSE|PLOT|SR|SERIAL|REG|REGD|GST|FSSAI|TEL|PHONE|MOB|"
+        r"CARE|CIN|PAN|D\.?L|M\.?L|H\.?S\.?N)\W{0,3}$",
+        re.IGNORECASE,
+    )
+    # 2. Length. Weak evidence demands a value that at least looks like a batch
+    #    code. This alone rejects the licence number (1014) and both plot
+    #    numbers (60, 34) on the samples, and no real batch number is this short
+    #    — the ones we have are 7250536, AM825005 and FH-1145.
+    _BARE_NO_MIN_LEN = 5
+    # 3. Adjacency. The value has to be the very next token, not merely
+    #    somewhere later on the line. Searching loosely reads
+    #    "Piot No.60,Tuemlndustrial Estate" as batch "Tuemlndustrial": the real
+    #    value is two characters, too short for the pattern, so the search runs
+    #    on and lands in the address. Anchoring makes a short value fail
+    #    outright, which is the correct outcome.
+    _BATCH_VAL_ADJACENT = re.compile(r"^[\s:\-#]*([A-Z0-9\-/]{3,15})", re.IGNORECASE)
+
+    # --- key and value printed apart -------------------------------------
+    # Pre-printed labels often carry "B.No." with the code ink-jetted or
+    # embossed somewhere else entirely, so the key and its value never share a
+    # line and may not even be neighbours in reading order.
+    #
+    # Searching the whole label for "something batch-shaped" is obviously
+    # dangerous, so it is allowed only when the label PROVES a batch exists (a
+    # key was found) and only for tokens that cannot be anything else: mixed
+    # letters and digits, which rules out dates, prices, quantities, phone
+    # numbers and pack sizes in one stroke.
+    #
+    # The real safeguard is the last one — if two tokens qualify, we abstain.
+    # Picking one of two candidates would be a coin toss over which medicine
+    # the user is told about, and a wrong batch resolves to a real row for
+    # someone else's drug. Missing it costs a manual entry.
+    _ORPHAN_BATCH = re.compile(r"^[#:\s]*([A-Z0-9][A-Z0-9\-/]{4,14})[.,]?$", re.IGNORECASE)
+    _ORPHAN_EXCLUDE = re.compile(
+        r"\b(?:MFG|MFD|EXP|LIC|MRP|RS|TABS?|TABLETS?|CAPS?|ML|MG|GM|BATCH|LOT|NO)\b",
+        re.IGNORECASE,
+    )
+
+    # --- expiry stated as a shelf life ------------------------------------
+    # Supplements and many OTC packs print no expiry date at all, only "Best
+    # Before 18 months from the date of manufacture". The Tendoheal sample is
+    # exactly this. The date is knowable, so compute it — but see
+    # _derive_expiry for why it is returned separately rather than as exp_date.
+    _SHELF_LIFE = re.compile(
+        r"(?:BEST\s*BEFORE|EXPIRES?|EXPIRY|USE\s*BEFORE|BB)\D{0,12}?(\d{1,3})\s*MONTHS?"
+        r"|(\d{1,3})\s*MONTHS?\s*FROM\s*(?:THE\s*)?(?:DATE\s*OF\s*)?"
+        r"(?:MFG|MFD|MANUFACTUR\w*|PACKAGING|PKG)",
+        re.IGNORECASE,
+    )
+    _MAX_SHELF_LIFE_MONTHS = 120
     _MFG_KEY = re.compile(r"(?:MFG|MFD|MFR)[\.\-:]?", re.IGNORECASE)
     _EXP_KEY = re.compile(r"(?:EXP|EXPIRY)[\.\-:]?", re.IGNORECASE)
     _LIC_KEY = re.compile(r"\b(?:LIC|LIC\.NO|MFG\.LIC)\b", re.IGNORECASE)
@@ -936,9 +960,7 @@ class MedicineOCREngine:
 
     def _clean_batch_val(self, batch_raw: str) -> str:
         batch_clean = batch_raw.strip(" :.-_")
-        batch_clean = re.sub(
-            r"(?:M|MR|MRP|RS|M\.R\.P)$", "", batch_clean, flags=re.IGNORECASE
-        )
+        batch_clean = re.sub(r"(?:M|MR|MRP|RS|M\.R\.P)$", "", batch_clean, flags=re.IGNORECASE)
         return batch_clean.strip(" :.-_")
 
     def _extract_batch_and_dates(self, lines: list[dict[str, Any]]):
@@ -952,15 +974,16 @@ class MedicineOCREngine:
             if not batch_number:
                 match_k = self._BATCH_KEY.search(t)
                 if match_k:
+                    # Anchored, not searched. Loose searching reads
+                    # "B.No. 12, Tuem Industrial Estate" as batch "Industrial":
+                    # the real value is too short for the pattern, so the search
+                    # runs past it and into the address.
                     after_key = self._NOISE_CUTOFF.sub("", t[match_k.end() :])
-                    match_v = self._BATCH_VAL_PATTERN.search(after_key)
+                    match_v = self._BATCH_VAL_ADJACENT.match(after_key)
                     if match_v:
                         batch_number = self._clean_batch_val(match_v.group(1))
                     elif i + 1 < len(lines):
-                        next_t = self._NOISE_CUTOFF.sub("", lines[i + 1]["text"])
-                        match_v = self._BATCH_VAL_PATTERN.search(next_t)
-                        if match_v:
-                            batch_number = self._clean_batch_val(match_v.group(1))
+                        batch_number = self._batch_from_next_line(lines[i + 1]["text"])
 
             if not mfg_date and not self._LIC_KEY.search(t):
                 match_k = self._MFG_KEY.search(t)
@@ -969,9 +992,7 @@ class MedicineOCREngine:
                     match_v = self._DATE_VAL_PATTERN.search(after_key)
                     if match_v:
                         mfg_date = self._clean_date_string(match_v.group(1))
-                    elif i + 1 < len(lines) and not self._LIC_KEY.search(
-                        lines[i + 1]["text"]
-                    ):
+                    elif i + 1 < len(lines) and not self._LIC_KEY.search(lines[i + 1]["text"]):
                         match_v = self._DATE_VAL_PATTERN.search(lines[i + 1]["text"])
                         if match_v:
                             mfg_date = self._clean_date_string(match_v.group(1))
@@ -988,7 +1009,131 @@ class MedicineOCREngine:
                         if match_v:
                             exp_date = self._clean_date_string(match_v.group(1))
 
+        if not batch_number:
+            batch_number = self._batch_from_bare_no(lines)
+        if not batch_number and self._has_batch_key(lines):
+            batch_number = self._orphan_batch(lines, mfg_date, exp_date)
+
         return batch_number, mfg_date, exp_date
+
+    def _batch_from_next_line(self, text: str) -> str | None:
+        """Value on the line after the key — common when the code is ink-jetted.
+
+        Weaker evidence than a value sitting beside the key, so it is held to a
+        shape: long enough, and containing a digit. Without that, "B.No#"
+        followed by the product name returns "Dettol" as a batch number, and
+        followed by "500 Tablets" returns "500". Every real batch code we have
+        seen — 7250536, AM825005, FH-1145 — clears this easily.
+        """
+        if self._ORPHAN_EXCLUDE.search(text):
+            return None
+        match = self._BATCH_VAL_ADJACENT.match(self._NOISE_CUTOFF.sub("", text.strip()))
+        if not match:
+            return None
+        candidate = self._clean_batch_val(match.group(1))
+        if len(candidate) < self._BARE_NO_MIN_LEN or not any(c.isdigit() for c in candidate):
+            return None
+        return candidate
+
+    def _has_batch_key(self, lines: list[dict[str, Any]]) -> bool:
+        """Whether the label says a batch number exists, wherever its value is."""
+        return any(self._BATCH_KEY.search(line["text"]) for line in lines)
+
+    def _orphan_batch(
+        self, lines: list[dict[str, Any]], mfg_date: str | None, exp_date: str | None
+    ) -> str | None:
+        """Find a batch code printed away from its "B.No." key.
+
+        Only reached when a batch key was found but had no value beside it, so
+        we know the label carries a batch somewhere. Returns None unless
+        EXACTLY ONE token on the whole label could be it — with two candidates
+        a guess is a coin toss over which medicine the user is told about, and
+        the wrong one resolves to a real alert for someone else's drug.
+        """
+        seen: set[str] = set()
+        for line in lines:
+            text = line["text"].strip()
+            if self._ORPHAN_EXCLUDE.search(text):
+                continue
+            match = self._ORPHAN_BATCH.match(text)
+            if not match:
+                continue
+            candidate = self._clean_batch_val(match.group(1))
+            # Mixed letters and digits. A pure number is a price, a pack size,
+            # a pin code or a date; a pure word is a word.
+            if not (any(c.isdigit() for c in candidate) and any(c.isalpha() for c in candidate)):
+                continue
+            if candidate.upper() in {(mfg_date or "").upper(), (exp_date or "").upper()}:
+                continue
+            seen.add(candidate.upper())
+
+        return seen.pop() if len(seen) == 1 else None
+
+    def _derive_expiry(self, lines: list[dict[str, Any]], mfg_date: str | None) -> tuple:
+        """Compute an expiry from a stated shelf life, e.g. "18 months from mfg".
+
+        Returned SEPARATELY from `exp_date`, never merged into it. `exp_date`
+        means "the expiry printed on this strip", and Zone 4's check is worded
+        "Printed expiry date has not passed" — quietly filling it with a
+        computed value would make that sentence false, and would have the user
+        confirm a date that is nowhere on the packaging (Invariant I4).
+
+        The basis string travels with it so the UI can say where the date came
+        from instead of presenting arithmetic as something it read.
+        """
+        # `_clean_date_string` hands back whatever dateparser gave it, which is
+        # not guaranteed to be a string. Arithmetic on a manufacturing date we
+        # cannot read is how an invented expiry would reach the screen.
+        if not mfg_date or not isinstance(mfg_date, str):
+            return None, None
+
+        parsed = re.match(r"^(\d{1,2})/(\d{4})$", mfg_date.strip())
+        if not parsed:
+            return None, None
+
+        for line in lines:
+            match = self._SHELF_LIFE.search(line["text"])
+            if not match:
+                continue
+            months = int(match.group(1) or match.group(2))
+            if not 1 <= months <= self._MAX_SHELF_LIFE_MONTHS:
+                continue
+
+            month, year = int(parsed.group(1)), int(parsed.group(2))
+            total = (month - 1) + months
+            derived = f"{total % 12 + 1:02d}/{year + total // 12}"
+            return derived, f"{months} months from manufacture"
+
+        return None, None
+
+    def _batch_from_bare_no(self, lines: list[dict[str, Any]]) -> str | None:
+        """Last resort: a "No." with no "B" in front of it.
+
+        Deliberately a SECOND PASS rather than another branch inside the main
+        loop. Run inline, a bare "No." on an early line would beat a proper
+        "B.No." further down the strip purely because of reading order — the
+        strict key has to win wherever it appears, so it gets the whole label
+        to itself first.
+
+        See _BARE_NO_KEY for why this is guarded rather than simply allowed.
+        """
+        for line in lines:
+            text = re.sub(r"\b0([A-Za-z]{2})\b", r"O\1", line["text"])
+            match_k = self._BARE_NO_KEY.search(text)
+            if not match_k:
+                continue
+            if self._NO_QUALIFIER_EXCLUDE.search(text[: match_k.start()]):
+                continue
+
+            after_key = self._NOISE_CUTOFF.sub("", text[match_k.end() :])
+            match_v = self._BATCH_VAL_ADJACENT.match(after_key)
+            if not match_v:
+                continue
+
+            candidate = self._clean_batch_val(match_v.group(1))
+            if len(candidate) >= self._BARE_NO_MIN_LEN:
+                return candidate
+        return None
 
 
 _engine = MedicineOCREngine()

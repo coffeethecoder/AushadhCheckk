@@ -41,7 +41,13 @@ async def test_ml_extract_endpoint_success():
             "mfg_date": 0.90,
             "exp_date": 0.89,
         },
-        "raw_text": ["PARACETAMOL TABLETS IP 500MG", "B.NO. PCT-2401", "MFG. 01/2025", "EXP. 01/2027", "CIPLA LTD"],
+        "raw_text": [
+            "PARACETAMOL TABLETS IP 500MG",
+            "B.NO. PCT-2401",
+            "MFG. 01/2025",
+            "EXP. 01/2027",
+            "CIPLA LTD",
+        ],
     }
 
     # Create dummy image in memory

@@ -103,9 +103,7 @@ async def ocr_endpoint(images: Annotated[list[UploadFile], File()]) -> dict[str,
     except RuntimeError as exc:
         # 503 rather than 500: the request was well-formed, the reader is not
         # available. The backend turns this into "try manual entry".
-        raise HTTPException(
-            status_code=503, detail=f"OCR engine unavailable. {exc}"
-        ) from exc
+        raise HTTPException(status_code=503, detail=f"OCR engine unavailable. {exc}") from exc
 
     payload = await images[0].read()
 
@@ -127,6 +125,15 @@ async def ocr_endpoint(images: Annotated[list[UploadFile], File()]) -> dict[str,
         "manufacturer": result.get("mfg_name"),
         "mfgDate": result.get("mfg_date"),
         "expDate": result.get("exp_date"),
+        # Computed from a stated shelf life ("best before 18 months from
+        # manufacture") when the strip prints no expiry of its own. Deliberately
+        # NOT merged into expDate: that field means "the date printed on this
+        # strip", the packaging check is worded "Printed expiry date has not
+        # passed", and Invariant I4 has the user confirm what was READ. A caller
+        # showing this must say where it came from — `expDateBasis` is the
+        # sentence to show.
+        "expDateDerived": result.get("exp_date_derived"),
+        "expDateBasis": result.get("exp_date_basis"),
         # Per-field 0-1. The UI marks low-confidence fields and focuses them
         # first, so this is load-bearing rather than decorative. Renamed to
         # match the field names the contract uses.
