@@ -34,6 +34,10 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 # Tests may use assert and hardcoded throwaway secrets.
 "**/tests/**" = ["S101", "S105", "S106", "ARG001"]
+# Developer CLIs whose output IS a terminal report. The T20 ban exists to push
+# service code onto structlog (CLAUDE.md §3.11); nothing under scripts/ runs in
+# the service or reaches a log aggregator, so a print is the correct call there.
+"scripts/**" = ["T201"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

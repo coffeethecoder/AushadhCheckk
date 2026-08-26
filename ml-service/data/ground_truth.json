@@ -1,0 +1,89 @@
+{
+  "_README": [
+    "Hand-transcribed ground truth for the OCR sample photos. Read off the",
+    "images by eye, NOT copied from OCR output — the whole point is to have a",
+    "reference the pipeline cannot influence.",
+    "",
+    "null means the field is genuinely absent or illegible IN THIS PHOTOGRAPH.",
+    "That is a real answer, not a gap: returning null for a batch number that",
+    "was never in frame is correct behaviour, and the scorer credits it. Never",
+    "fill one of these in from packaging knowledge, a database, or a guess —",
+    "the moment ground truth contains something no human could read from the",
+    "image, every score computed against it is meaningless.",
+    "",
+    "'accept' lists carry every answer a careful person would call right.",
+    "Indian strips print a brand and a generic ('Metrogyl 400' /",
+    "'Metronidazole Tablets IP 400 mg') and either is a correct read, so",
+    "scoring a single canonical string would punish the extractor for a choice",
+    "the label itself leaves open.",
+    "",
+    "Dates are compared as parsed months, so 'MFD.APR.25' matching '04/2025'",
+    "is a pass — the printed form varies far more than the meaning does.",
+    "",
+    "Add photos freely. Each new entry makes the number mean more; five is",
+    "enough to catch a regression and nowhere near enough to quote publicly."
+  ],
+
+  "med1.jpeg": {
+    "notes": "Sinarest strip, photographed upside down. Batch panel printed vertically along the left edge.",
+    "batch_number": { "accept": ["7250536"] },
+    "drug_name": {
+      "accept": [
+        "Sinarest",
+        "Sinarest New",
+        "Paracetamol + Phenylephrine Hydrochloride + Chlorpheniramine Maleate Tablets"
+      ]
+    },
+    "manufacturer": { "accept": ["Centaur Pharmaceuticals Pvt. Ltd."] },
+    "mfg_date": { "accept": ["10/2025"] },
+    "exp_date": { "accept": ["09/2028"] }
+  },
+
+  "med2.jpeg": {
+    "notes": "Metrogyl 400. A pharmacy price sticker covers most of the manufacturer block — only '...CHEMICALS &' and '...ALS LTD.' remain readable, so the maker is deliberately null rather than inferred from the brand.",
+    "batch_number": { "accept": ["AM825005"] },
+    "drug_name": {
+      "accept": ["Metrogyl 400", "Metronidazole Tablets IP 400 mg", "Metronidazole Tablets IP"]
+    },
+    "manufacturer": { "accept": [] },
+    "mfg_date": { "accept": ["04/2025"] },
+    "exp_date": { "accept": ["03/2029"] }
+  },
+
+  "med3.jpeg": {
+    "notes": "Tendoheal, a supplement rather than a drug. Carries no printed expiry at all — the label says 'Best Before 18 months from the date of mfg', so exp_date is correctly null. Label separates 'Marketed by' (Jupiter Biolabs) from 'Manufactured by' (Felthon Healthcare); both are accepted.",
+    "batch_number": { "accept": ["FH-1145"] },
+    "drug_name": {
+      "accept": [
+        "Tendoheal",
+        "Tendoheal Tablets",
+        "Collagen Peptide Type I, Sodium Hyaluronate, Chondroitin Sulphate & Vitamin C Tablets"
+      ]
+    },
+    "manufacturer": { "accept": ["Jupiter Biolabs Pvt. Ltd.", "Felthon Healthcare"] },
+    "mfg_date": { "accept": ["01/2026"] },
+    "exp_date": { "accept": [] }
+  },
+
+  "med4.jpeg": {
+    "notes": "Olafast 2.5. Partial view of the blister — the batch and date panel is not in frame, so all three are correctly null. Manufacturer is printed but low-contrast against the foil.",
+    "batch_number": { "accept": [] },
+    "drug_name": {
+      "accept": ["Olafast 2.5", "Olafast", "Olanzapine Mouth Dissolving Tablets"]
+    },
+    "manufacturer": { "accept": ["Ravian Life Sciences Pvt. Ltd."] },
+    "mfg_date": { "accept": [] },
+    "exp_date": { "accept": [] }
+  },
+
+  "med5.jpeg": {
+    "notes": "Eliwel 10. A bare '5250610' runs vertically down the right edge with no 'B.No.' label beside it; unlabelled, it is not identifiable as a batch number by eye, so batch is null and reading it either way is not penalised. No dates in frame.",
+    "batch_number": { "accept": [], "tolerate": ["5250610"] },
+    "drug_name": {
+      "accept": ["Eliwel 10", "Eliwel", "Amitriptyline Hydrochloride Tablets IP"]
+    },
+    "manufacturer": { "accept": ["Sun Pharma Laboratories Ltd"] },
+    "mfg_date": { "accept": [] },
+    "exp_date": { "accept": [] }
+  }
+}
