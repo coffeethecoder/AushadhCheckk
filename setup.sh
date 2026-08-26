@@ -123,7 +123,8 @@ setup_service () {
     ok "$svc: created .venv"
   fi
   "$svc/.venv/bin/pip" install -q --upgrade pip
-  if "$svc/.venv/bin/pip" install -q -r "$svc/requirements-dev.txt"; then
+  if "$svc/.venv/bin/pip" install -q -r "$svc/requirements.txt" && \
+    "$svc/.venv/bin/pip" install -q -r "$svc/requirements-dev.txt"; then
     ok "$svc: dependencies installed"
   else
     warn "$svc: dependency install failed — see the output above"
