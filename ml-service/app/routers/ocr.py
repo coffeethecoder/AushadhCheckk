@@ -29,7 +29,9 @@ class OCRExtractResponse(BaseModel):
         default_factory=list, description="Extracted active ingredients"
     )
     mfg_name: str | None = Field(default=None, description="Manufacturer company name")
-    batch_number: str | None = Field(default=None, description="Batch number identifier")
+    batch_number: str | None = Field(
+        default=None, description="Batch number identifier"
+    )
     mfg_date: str | None = Field(default=None, description="Manufacturing date string")
     exp_date: str | None = Field(default=None, description="Expiry date string")
     confidence: dict[str, float] = Field(

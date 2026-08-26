@@ -27,7 +27,12 @@ async def test_ml_extract_endpoint_success():
         "drug_name": "PARACETAMOL TABLETS IP 500MG",
         "generic_name": "Paracetamol 500mg",
         "composition": [
-            {"name": "Paracetamol", "strength": "500MG", "confidence": 0.95, "source": "scispacy"}
+            {
+                "name": "Paracetamol",
+                "strength": "500MG",
+                "confidence": 0.95,
+                "source": "scispacy",
+            }
         ],
         "mfg_name": "CIPLA LTD",
         "batch_number": "PCT-2401",
@@ -57,8 +62,12 @@ async def test_ml_extract_endpoint_success():
     img_bytes = img_byte_arr.getvalue()
 
     transport = ASGITransport(app=app)
-    with patch("app.ocr.field_extraction.extract_medicine_info", return_value=mock_extracted):
-        async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+    with patch(
+        "app.ocr.field_extraction.extract_medicine_info", return_value=mock_extracted
+    ):
+        async with AsyncClient(
+            transport=transport, base_url="http://testserver"
+        ) as client:
             response = await client.post(
                 "/extract",
                 files={"file": ("med_sample.jpg", img_bytes, "image/jpeg")},

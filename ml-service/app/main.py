@@ -103,7 +103,9 @@ async def ocr_endpoint(images: Annotated[list[UploadFile], File()]) -> dict[str,
     except RuntimeError as exc:
         # 503 rather than 500: the request was well-formed, the reader is not
         # available. The backend turns this into "try manual entry".
-        raise HTTPException(status_code=503, detail=f"OCR engine unavailable. {exc}") from exc
+        raise HTTPException(
+            status_code=503, detail=f"OCR engine unavailable. {exc}"
+        ) from exc
 
     payload = await images[0].read()
 
