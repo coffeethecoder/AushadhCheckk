@@ -64,35 +64,6 @@ function isRefreshable(path: string): boolean {
 }
 
 /**
- * Public endpoints that do not require authentication.
- *
- * A 401 from these endpoints must not trigger /auth/refresh because
- * guests are explicitly allowed to access registry data.
- */
-const PUBLIC_ENDPOINTS = [
-  '/batches',
-  '/batches/stats',
-  '/batches/recent',
-  '/batches/search',
-  '/batches/facets',
-
-  // Guest users are allowed to be unauthenticated.
-  // /auth/me returns 401 when there is no active session,
-  // which must NOT trigger a refresh attempt.
-  '/auth/me',
-];
-
-/**
- * Returns true when the endpoint is part of the public registry API.
- */
-function isPublicEndpoint(path: string): boolean {
-  const clean = `/${path.replace(/^\//, '')}`;
-  return PUBLIC_ENDPOINTS.some((endpoint) =>
-    clean === endpoint || clean.startsWith(`${endpoint}/`)
-  );
-}
-
-/**
  * A single in-flight refresh, shared by every caller.
  *
  * Without this, a page that fires five queries on mount would send five refresh
@@ -145,14 +116,9 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   // The access token lives 15 minutes; the refresh token lives 30 days. Without
   // this, every session ended after 15 minutes even though the server was still
   // willing to renew it.
-if (
-  response.status === 401 &&
-  isRefreshable(path) &&
-  !isPublicEndpoint(path) &&
-  (await refreshSession())
-) {
-  response = await send();
-}
+  if (response.status === 401 && isRefreshable(path) && (await refreshSession())) {
+    response = await send();
+  }
 
   if (!response.ok) throw await toApiError(response);
   if (response.status === 204) return undefined as T;
@@ -190,14 +156,9 @@ export async function upload<T>(
   // An upload is the longest thing a user does before submitting — the most
   // likely request to straddle the 15-minute expiry, and the most annoying to
   // lose, since the photo would have to be retaken.
-  if (
-  response.status === 401 &&
-  isRefreshable(path) &&
-  !isPublicEndpoint(path) &&
-  (await refreshSession())
-) {
-  response = await send();
-}
+  if (response.status === 401 && isRefreshable(path) && (await refreshSession())) {
+    response = await send();
+  }
 
   if (!response.ok) throw await toApiError(response);
   return (await response.json()) as T;
