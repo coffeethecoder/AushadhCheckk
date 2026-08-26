@@ -10,7 +10,16 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useMutation } from '@tanstack/react-query';
-import { Camera, Keyboard, Upload, WifiOff } from 'lucide-react';
+import {
+  Camera,
+  Keyboard,
+  Plus,
+  RectangleHorizontal,
+  ScanLine,
+  SunMedium,
+  Upload,
+  WifiOff,
+} from 'lucide-react';
 import * as scanApi from '../../api/scan';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -275,8 +284,25 @@ export default function Scan() {
   const failed = verifyManual.isError || readImage.isError;
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-6 sm:px-6 sm:py-8">
-      <h1 className="text-xl font-semibold text-brand-900">{t('scan.title')}</h1>
+    <div className="relative min-h-screen overflow-hidden bg-slate-50 px-4 py-6 sm:px-6 sm:py-8">
+      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute left-1/2 top-48 size-96 -translate-x-1/2 rounded-full bg-emerald-200/30 blur-3xl" />
+        <div className="absolute right-8 top-32 text-emerald-900/[0.045]">
+          <ScanLine className="size-32" strokeWidth={1} />
+        </div>
+        <div className="absolute bottom-32 left-4 text-emerald-900/[0.04]">
+          <Plus className="size-24" strokeWidth={1} />
+        </div>
+      </div>
+      <main className="relative mx-auto max-w-2xl">
+      <header className="mb-6 text-center">
+        <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-emerald-700">
+          AushadhCheck
+        </p>
+        <h1 className="text-2xl font-semibold tracking-tight text-brand-900 sm:text-3xl">
+          {t('scan.title')}
+        </h1>
+      </header>
 
       {busy ? (
         <div className="mt-6">
@@ -287,7 +313,7 @@ export default function Scan() {
           <div
             role="tablist"
             aria-label={t('scan.title')}
-            className="mt-5 flex gap-1 rounded-xl bg-slate-100 p-1"
+            className="mt-5 flex gap-1 rounded-2xl border border-slate-200 bg-white/70 p-1.5 shadow-[0_10px_30px_rgba(0,0,0,0.04)] backdrop-blur"
           >
             {TABS.map((item) => {
               const Icon = item.icon;
@@ -303,11 +329,11 @@ export default function Scan() {
                     setPendingPhoto(null);
                   }}
                   className={cn(
-                    'flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium transition',
+                    'flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium transition',
                     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900',
                     active
-                      ? 'bg-white text-brand-900 shadow-sm'
-                      : 'text-slate-600 hover:text-brand-900',
+                      ? 'bg-emerald-100 text-emerald-950 shadow-sm'
+                      : 'text-slate-600 hover:bg-slate-50 hover:text-brand-900',
                   )}
                 >
                   <Icon aria-hidden className="size-4" />
@@ -326,7 +352,7 @@ export default function Scan() {
             </p>
           )}
 
-          <div className="mt-5">
+          <Card className="mt-5 rounded-[20px] border-slate-200/90 bg-white/90 p-5 shadow-[0_10px_30px_rgba(0,0,0,0.04)] backdrop-blur sm:p-6">
             {tab === 'camera' &&
               (pendingPhoto ? (
                 // Retake / use-photo confirmation before anything is sent.
@@ -381,15 +407,47 @@ export default function Scan() {
                 }}
               />
             )}
-          </div>
+          </Card>
 
           {/* Persistent tip strip (P5). */}
-          <Card className="mt-6 border-brand-100 bg-brand-50">
+          <Card className="mt-6 rounded-[20px] border-emerald-100 bg-emerald-50/70 shadow-[0_10px_30px_rgba(0,0,0,0.04)]">
             <h2 className="text-sm font-semibold text-brand-900">{t('scan.tip.title')}</h2>
-            <p className="mt-1 text-sm text-slate-700">{t('scan.tip.body')}</p>
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {[
+                {
+                  icon: RectangleHorizontal,
+                  key: 'flat',
+                  title: 'Lay strip flat',
+                  body: 'Keep the medicine strip level.',
+                },
+                {
+                  icon: ScanLine,
+                  key: 'frame',
+                  title: 'Fill the guide',
+                  body: 'Include the batch and expiry panel.',
+                },
+                {
+                  icon: SunMedium,
+                  key: 'light',
+                  title: 'Avoid direct light',
+                  body: 'Reduce glare on the foil.',
+                },
+              ].map(({ icon: Icon, key, title, body }) => (
+                <div key={key} className="rounded-2xl border border-white/80 bg-white/75 p-4 shadow-sm">
+                  <Icon aria-hidden className="mb-3 size-5 text-emerald-700" />
+                  <p className="text-xs font-semibold text-slate-800">
+                    {t(`scan.tip.${key}.title`, { defaultValue: title })}
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                    {t(`scan.tip.${key}.body`, { defaultValue: body })}
+                  </p>
+                </div>
+              ))}
+            </div>
           </Card>
         </>
       )}
+      </main>
     </div>
   );
 }
