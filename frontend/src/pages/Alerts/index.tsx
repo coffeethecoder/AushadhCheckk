@@ -12,9 +12,18 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Bell, ChevronRight, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Bell,
+  ChevronRight,
+  Settings,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import * as alertsApi from '../../api/alerts';
 import type { UserAlert } from '../../api/alerts';
+import * as scanApi from '../../api/scan';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { useOffline } from '../../contexts/OfflineContext';
@@ -40,6 +49,11 @@ export default function Alerts() {
   const alerts = useQuery({
     queryKey: ['alerts', 'list'],
     queryFn: () => alertsApi.list(),
+  });
+
+  const summary = useQuery({
+    queryKey: ['scan', 'summary'],
+    queryFn: () => scanApi.summary(),
   });
 
   // Invalidating the whole ['alerts'] key rather than just the list: the header
@@ -81,16 +95,40 @@ export default function Alerts() {
   const busy = markAllRead.isPending;
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
-      <h1 className="text-xl font-semibold text-brand-900">{t('alertsPage.title')}</h1>
-      <p className="mt-2 max-w-prose text-sm text-slate-600">{t('alertsPage.lead')}</p>
+    <div className="min-h-screen bg-slate-50/70">
+      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      <section className="relative isolate overflow-hidden rounded-2xl border border-emerald-200/70 bg-white/75 p-5 shadow-[0_10px_30px_rgba(0,0,0,0.05)] backdrop-blur-xl sm:p-6">
+        <div className="absolute inset-0 z-0 bg-gradient-to-br from-emerald-50/80 via-white/60 to-sky-50/70" />
+        <div className="relative z-10 flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-info"></p>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-brand-900">{t('alertsPage.title')}</h1>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">{t('alertsPage.lead')}</p>
+          </div>
+          <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50/80 px-3 py-1.5 text-xs font-semibold text-emerald-800">
+            <span className={`size-2 rounded-full ${isOnline ? 'animate-pulse bg-emerald-500' : 'bg-slate-400'}`} />
+            {isOnline ? 'CDSCO monitoring active' : 'Monitoring paused offline'}
+          </span>
+        </div>
+      </section>
+
+      <dl className="mt-5 grid gap-3 sm:grid-cols-2">
+        <StatCard label="Total monitored batches" value={summary.data?.monitoredBatches} />
+        <StatCard label="Flagged batches" value={alerts.data ? String(rows.length) : '—'} tone="text-verdict-recalled" />
+      </dl>
 
       <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div
-          className="inline-flex rounded-lg border border-slate-200 bg-white p-1"
+          className="relative grid grid-cols-3 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-sm sm:w-80"
           role="group"
           aria-label={t('alertsPage.filterLabel')}
         >
+          <span
+            aria-hidden
+            className={`pointer-events-none absolute bottom-1 top-1 w-[calc(33.333%-0.333rem)] rounded-lg bg-brand-900 shadow-sm transition-transform duration-300 ease-out ${
+              filter === 'unread' ? 'translate-x-full' : filter === 'read' ? 'translate-x-[200%]' : ''
+            }`}
+          />
           <FilterButton
             label={t('alertsPage.filters.all')}
             active={filter === 'all'}
@@ -129,6 +167,14 @@ export default function Alerts() {
           >
             {busy ? t('alertsPage.markingAll') : t('alertsPage.markAll')}
           </Button>
+          <Link
+            to="/settings"
+            title="Notification settings"
+            aria-label="Notification settings"
+            className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-brand-900 focus-visible:outline-2 focus-visible:outline-brand-900"
+          >
+            <Settings aria-hidden className="size-4" />
+          </Link>
         </div>
       </div>
 
@@ -136,13 +182,13 @@ export default function Alerts() {
           is not a server problem, and saying "something went wrong" would send
           the user looking for a fault that isn't there. */}
       {!isOnline && (
-        <Card className="mt-6">
+        <Card className="mt-6 border-slate-200/80 bg-white/80 shadow-[0_10px_30px_rgba(0,0,0,0.04)] backdrop-blur">
           <p className="text-sm text-slate-600">{t('alertsPage.offline')}</p>
         </Card>
       )}
 
       {isOnline && alerts.isError && (
-        <Card className="mt-6">
+        <Card className="mt-6 border-slate-200/80 bg-white/80 shadow-[0_10px_30px_rgba(0,0,0,0.04)] backdrop-blur">
           <p className="text-sm text-slate-600">{t('alertsPage.error')}</p>
           <Button
             variant="secondary"
@@ -165,17 +211,23 @@ export default function Alerts() {
       )}
 
       {alerts.data && visible.length === 0 && (
-        <Card className="mt-6">
+        <Card className="mt-6 border-emerald-200/70 bg-white/70 text-center shadow-[0_10px_30px_rgba(0,0,0,0.05)] backdrop-blur-xl">
           {rows.length === 0 ? (
             <>
+              <div className="mx-auto grid size-16 place-items-center rounded-2xl border border-emerald-200 bg-emerald-50/80 text-emerald-700 shadow-inner">
+                <ShieldCheck aria-hidden className="size-8" />
+              </div>
               <h2 className="font-semibold text-brand-900">{t('alertsPage.empty.title')}</h2>
               {/* Not a clean bill of health, and worded so it cannot be read as
                   one: nothing has been flagged *yet*, and we keep watching. */}
-              <p className="mt-2 max-w-prose text-sm text-slate-600">
+              <p className="mx-auto mt-2 max-w-prose text-sm text-slate-600">
                 {t('alertsPage.empty.body')}
               </p>
               <Link to="/history" className="mt-4 inline-block">
-                <Button variant="secondary">{t('alertsPage.empty.cta')}</Button>
+                <Button variant="secondary" className="transition-transform hover:scale-[1.02]">
+                  {t('alertsPage.empty.cta')}
+                  <ArrowRight aria-hidden className="size-4" />
+                </Button>
               </Link>
             </>
           ) : (
@@ -201,6 +253,24 @@ export default function Alerts() {
           ))}
         </ul>
       )}
+    </div>
+    </div>
+  );
+}
+
+function StatCard({
+  label,
+  value,
+  tone = 'text-brand-900',
+}: {
+  label: string;
+  value?: number | string;
+  tone?: string;
+}) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-[0_4px_20px_rgba(0,0,0,0.04)]">
+      <dt className="text-xs font-semibold uppercase tracking-[0.1em] text-slate-500">{label}</dt>
+      <dd className={`mt-2 text-xl font-semibold tabular-nums ${tone}`}>{value ?? '—'}</dd>
     </div>
   );
 }
@@ -317,8 +387,8 @@ function FilterButton({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`rounded-md px-4 py-1.5 text-sm font-medium transition-colors ${
-        active ? 'bg-brand-900 text-white' : 'text-slate-500 hover:text-slate-700'
+      className={`relative z-10 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+        active ? 'text-white' : 'text-slate-500 hover:text-slate-700'
       }`}
     >
       {label}

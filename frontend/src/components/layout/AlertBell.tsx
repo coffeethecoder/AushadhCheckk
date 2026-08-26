@@ -20,7 +20,7 @@ export function AlertBell({ unreadCount = 0 }: { unreadCount?: number }) {
     >
       <Bell aria-hidden className="size-5" />
       {hasUnread && (
-        <span className="absolute right-1 top-1 flex size-4 items-center justify-center rounded-full bg-verdict-recalled text-[10px] font-semibold text-white">
+        <span className="absolute right-1 top-1 flex size-4 animate-pulse items-center justify-center rounded-full bg-verdict-recalled text-[10px] font-semibold text-white">
           {unreadCount > 9 ? '9+' : unreadCount}
         </span>
       )}
