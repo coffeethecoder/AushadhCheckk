@@ -16,6 +16,7 @@ import {
   FileSpreadsheet,
   HelpCircle,
   Package,
+  Receipt,
 } from 'lucide-react';
 import * as inventoryApi from '../../../api/inventory';
 import type { InventoryItem } from '../../../api/types';
@@ -227,6 +228,12 @@ export default function PharmacyDashboard() {
                 <Button variant="secondary" className="w-full justify-start">
                   <FileSpreadsheet aria-hidden className="size-4" />
                   {t('pharmacy.actions.bulk')}
+                </Button>
+              </Link>
+              <Link to="/pharmacy/bill">
+                <Button variant="secondary" className="w-full justify-start">
+                  <Receipt aria-hidden className="size-4" />
+                  {t('pharmacy.actions.bill')}
                 </Button>
               </Link>
               <Link to="/pharmacy/inventory">

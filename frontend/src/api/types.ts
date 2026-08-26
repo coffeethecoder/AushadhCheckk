@@ -295,3 +295,32 @@ export class ApiError extends Error {
     return this.status === 0;
   }
 }
+
+/**
+ * One line of a bill, checked at the counter before the sale completes
+ * (Round 2.1 feedback).
+ */
+export interface BillLine {
+  lineNumber: number;
+  batchNumber: string;
+  drugName?: string | null;
+  quantity?: number | null;
+}
+
+/**
+ * Per-line verdicts plus the one number the till acts on.
+ *
+ * `recalledCount` exists so nobody has to interpret three verdict states under
+ * time pressure. The other two counts are reported separately and never merged:
+ * "we found no published alert" and "we could not look this up" are different
+ * facts, and neither is a clearance (Invariant I2).
+ */
+export interface BillCheckResponse {
+  lines: BulkCheckResult[];
+  billReference: string | null;
+  recalledCount: number;
+  noAlertCount: number;
+  notInRegistryCount: number;
+  checkedAt: string;
+  registryUpdatedAt: string | null;
+}

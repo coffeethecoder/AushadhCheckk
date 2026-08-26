@@ -19,6 +19,7 @@ from app.routers import (
     admin,
     alerts,
     auth,
+    billing,
     explain,
     health,
     inventory,
@@ -160,6 +161,7 @@ app.include_router(alerts.router)
 app.include_router(account.router)
 app.include_router(inventory.router)
 app.include_router(inventory.pharmacy_router)
+app.include_router(billing.router)
 app.include_router(reports.router)
 app.include_router(explain.router)
 app.include_router(health.router)

@@ -34,6 +34,7 @@ const PharmacyDashboard = lazy(() => import('../pages/pharmacy/Dashboard'));
 const PharmacyInventory = lazy(() => import('../pages/pharmacy/Inventory'));
 const PharmacyBulkCheck = lazy(() => import('../pages/pharmacy/BulkCheck'));
 const PharmacyFlagged = lazy(() => import('../pages/pharmacy/Flagged'));
+const PharmacyBillCheck = lazy(() => import('../pages/pharmacy/BillCheck'));
 
 const AdminDashboard = lazy(() => import('../pages/admin/Dashboard'));
 const AdminReviewQueue = lazy(() => import('../pages/admin/ReviewQueue'));
@@ -96,6 +97,7 @@ export function AppRoutes() {
           <Route path="/pharmacy/inventory" element={<PharmacyInventory />} />
           <Route path="/pharmacy/bulk-check" element={<PharmacyBulkCheck />} />
           <Route path="/pharmacy/flagged" element={<PharmacyFlagged />} />
+          <Route path="/pharmacy/bill" element={<PharmacyBillCheck />} />
         </Route>
 
         {/* Admin — no implicit privilege inheritance (CLAUDE.md §3.2) */}

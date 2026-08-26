@@ -730,7 +730,8 @@
       "title": "Quick actions",
       "scan": "Scan a medicine",
       "bulk": "Bulk check",
-      "inventory": "Manage inventory"
+      "inventory": "Manage inventory",
+      "bill": "Check a bill"
     },
     "relevant": {
       "title": "New alerts for manufacturers you stock",
@@ -950,5 +951,29 @@
     "footer": {
       "dataSource": "Alert data is derived from published CDSCO Not-of-Standard-Quality reports. Every record links to the original government document."
     }
+  },
+  "bill": {
+    "title": "Check a bill",
+    "intro": "Check every line of a bill against published CDSCO alerts before the sale completes.",
+    "linesTitle": "Bill lines",
+    "reference": "Invoice number (optional)",
+    "referencePlaceholder": "INV-2026-0417",
+    "batchNumber": "Batch number",
+    "medicine": "Medicine",
+    "quantity": "Qty",
+    "outcome": "Outcome",
+    "addLine": "Add line",
+    "removeLine": "Remove line {{number}}",
+    "check": "Check this bill",
+    "checking": "Checking…",
+    "resultsTitle": "Line by line",
+    "error": "That check could not be completed.",
+    "recalledHeadline_one": "{{count}} item on this bill has a published alert",
+    "recalledHeadline_other": "{{count}} items on this bill have a published alert",
+    "recalledBody": "Set these aside and check with the pharmacist before completing the sale.",
+    "noRecallHeadline": "No published alert for any line on this bill",
+    "noRecallBody": "This is not a certification that the medicines are fine. It means no CDSCO Not-of-Standard-Quality alert matching these batches has been published.",
+    "coverage": "{{recalled}} with an alert · {{noAlert}} with no alert on record · {{notInRegistry}} could not be checked.",
+    "registryUpdated": "Registry last updated {{date}}."
   }
 }
