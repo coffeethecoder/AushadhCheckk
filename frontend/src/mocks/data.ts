@@ -17,6 +17,7 @@ import type {
   Coverage,
   DrugProfile,
   ManufacturerProfile,
+  PackagingAnalysis,
   RegistryStats,
   Role,
   ScanHistoryItem,
@@ -325,37 +326,72 @@ const VITAMIN_PROFILE: DrugProfile = {
   since: '2023-01-01T00:00:00Z',
 };
 
-const PACKAGING_MIXED = {
-  modelAccuracy: 0.912,
-  testSetSize: 340,
+/**
+ * Mirrors what `PackagingService` actually emits — the same check ids, so the
+ * mock exercises the same translation lookups as a real scan.
+ *
+ * `modelAccuracy` and `testSetSize` are null on purpose. These checks are
+ * deterministic text comparisons with no model behind them, so there is no
+ * accuracy to quote; the fixture used to carry an invented 91.2%, which would
+ * have put a number on screen that nobody could explain if asked.
+ */
+const PACKAGING_MIXED: PackagingAnalysis = {
+  modelAccuracy: null,
+  testSetSize: null,
   checks: [
     {
-      id: 'logo',
-      label: 'Manufacturer logo geometry consistent with reference',
-      outcome: 'consistent' as const,
-      confidence: 0.94,
+      id: 'date_order',
+      label: 'Expiry date falls after the manufacturing date',
+      outcome: 'consistent',
+      confidence: 0.95,
       note: null,
+      noteKey: null,
+      noteParams: null,
     },
     {
-      id: 'format',
-      label: 'Batch and expiry format matches expected pattern',
-      outcome: 'consistent' as const,
-      confidence: 0.99,
+      id: 'expiry_passed',
+      label: 'Printed expiry date has not passed',
+      outcome: 'consistent',
+      confidence: 0.95,
       note: null,
+      noteKey: null,
+      noteParams: null,
     },
     {
-      id: 'spelling',
-      label: 'Label text spelling validated against drug database',
-      outcome: 'consistent' as const,
-      confidence: 0.97,
+      id: 'batch_on_label',
+      label: 'Batch number appears on the strip',
+      outcome: 'consistent',
+      confidence: 0.85,
       note: null,
+      noteKey: null,
+      noteParams: null,
     },
     {
-      id: 'alignment',
-      label: 'Print alignment outside typical tolerance',
-      outcome: 'outside_tolerance' as const,
-      confidence: 0.71,
-      note: 'Text baseline offset by 1.8° from reference layout.',
+      id: 'drug_name_known',
+      label: 'Medicine name matches one CDSCO has published about',
+      outcome: 'consistent',
+      confidence: 0.96,
+      note: null,
+      noteKey: null,
+      noteParams: null,
+    },
+    {
+      id: 'print_alignment',
+      label: 'Printed text lines share a consistent baseline',
+      outcome: 'outside_tolerance',
+      confidence: 0.5,
+      note: 'Text lines vary in angle by about 11 degrees.',
+      noteKey: 'alignmentSpread',
+      noteParams: { degrees: '11' },
+    },
+    {
+      id: 'licence_marker',
+      label: 'Manufacturing licence found on the strip',
+      outcome: 'not_assessed',
+      confidence: null,
+      note: 'Not found in the text read — often just unclear print.',
+      noteKey: 'markerNotFound',
+      noteParams: null,
     },
   ],
 };

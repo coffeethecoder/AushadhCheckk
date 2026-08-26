@@ -30,6 +30,7 @@ from app.schemas.alerts import MonitorEnrolment
 from app.schemas.verification import (
     ExtractedFieldsOut,
     ManualScanRequest,
+    PackagingEvidence,
     ScanHistoryResults,
     ScanSummary,
     TextRegion,
@@ -90,6 +91,12 @@ async def verify_scan(
         batch_number=payload.batch_number,
         drug_name=payload.drug_name,
         manufacturer=payload.manufacturer,
+        # Carried through for the Zone 4 packaging checks. They run after the
+        # verdict and cannot influence it (Invariant I1).
+        mfg_date=payload.mfg_date,
+        exp_date=payload.exp_date,
+        raw_text=payload.raw_text,
+        packaging_evidence=payload.packaging_evidence,
     )
     return await service.verify(request, user_id=user.id if user else None)
 
@@ -103,7 +110,10 @@ async def verify_scan(
 async def scan_image(
     request: Request,
     user: OptionalUser,
-    images: Annotated[list[UploadFile], File(description="1-2 photos: front and back")],
+    images: Annotated[
+        list[UploadFile] | None, File(description="1-2 photos: front and back")
+    ] = None,
+    file: Annotated[UploadFile | None, File(description="Single photo")] = None,
 ) -> ExtractedFieldsOut:
     """Extract fields from a photo for the user to confirm.
 
@@ -117,9 +127,10 @@ async def scan_image(
     before it leaves this process (§3.4) — the bytes forwarded to the ML service
     are ours, not the caller's.
     """
-    if not images:
+    uploads = images or ([file] if file else [])
+    if not uploads:
         raise InvalidInputError("Attach at least one photo.")
-    if len(images) > 2:
+    if len(uploads) > 2:
         raise InvalidInputError("At most two photos: front and back.")
 
     # Per-user when signed in, per-IP otherwise. The ML pipeline is expensive,
@@ -133,7 +144,7 @@ async def scan_image(
     await upload_limiter.record(bucket)
 
     sanitised: list[tuple[str, bytes, str]] = []
-    for upload in images:
+    for upload in uploads:
         raw = await upload.read()
         try:
             clean = sanitise_image(raw)
@@ -160,6 +171,12 @@ async def scan_image(
         confidence=fields.confidence,
         regions={k: TextRegion(**v) for k, v in fields.regions.items()},
         image_url=None,
+        raw_text=fields.raw_text,
+        packaging_evidence=(
+            PackagingEvidence.model_validate(fields.packaging_evidence)
+            if fields.packaging_evidence
+            else None
+        ),
     )
 
 
@@ -261,7 +278,9 @@ async def get_scan(
     status_code=status.HTTP_200_OK,
     summary="Watch this batch for future alerts",
 )
-async def monitor_scan(scan_id: uuid.UUID, user: CurrentUser, db: DbSession) -> MonitorEnrolment:
+async def monitor_scan(
+    scan_id: uuid.UUID, user: CurrentUser, db: DbSession
+) -> MonitorEnrolment:
     """Enrol the batch behind this scan in the backward channel (Zone 5).
 
     Signing in already enrols every scan automatically, so this endpoint exists

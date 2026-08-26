@@ -119,8 +119,11 @@ Optional extras:
 
 ```bash
 docker compose up -d redis                                 # then set REDIS_URL in backend/.env
-cd ml-service && .venv/bin/uvicorn app.main:app --port 8001
+cd ml-service && .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8001
 ```
+
+On Windows, use `.venv\\Scripts\\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8001`.
+The ML service must be running for the camera/upload path; `/scan/manual` does not need it.
 
 ---
 

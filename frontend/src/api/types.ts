@@ -219,10 +219,16 @@ export interface Coverage {
  */
 export interface PackagingCheck {
   id: string;
+  /** English wording from the backend. Used only when `id` has no translation. */
   label: string;
   outcome: 'consistent' | 'outside_tolerance' | 'not_assessed';
   confidence: number | null;
+  /** English wording from the backend. Used only when `noteKey` is null. */
   note: string | null;
+  /** Translation handle for `note`, resolved under `result.packaging.notes`. */
+  noteKey: string | null;
+  /** Interpolation values for `noteKey` — dates, a nearest name, a degree count. */
+  noteParams: Record<string, string> | null;
 }
 
 export interface PackagingAnalysis {

@@ -1,5 +1,6 @@
-"""ML service entrypoint.
+"""ML service entrypoint for AushadhCheck.
 
+Exposes OCR extraction and pipeline endpoints.
 This service assists extraction and matching only. No output from it may reach
 a verdict field (Invariant I1), and anomaly endpoints return observations with
 confidence scores, never a counterfeit determination (Invariant I5).
@@ -14,6 +15,8 @@ from typing import Annotated, Any
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 
+from app.routers import ocr
+
 logger = logging.getLogger("aushadhcheck.ml")
 
 app = FastAPI(
@@ -22,6 +25,9 @@ app = FastAPI(
     redoc_url=None,
     openapi_url=None,
 )
+
+# Mount OCR Router (exposes POST /extract)
+app.include_router(ocr.router)
 
 # Populated on first OCR call. None until then.
 _engine: Any = None
@@ -78,7 +84,7 @@ async def ready() -> dict[str, Any]:
 
 
 @app.post("/ml/ocr")
-async def ocr(images: Annotated[list[UploadFile], File()]) -> dict[str, Any]:
+async def ocr_endpoint(images: Annotated[list[UploadFile], File()]) -> dict[str, Any]:
     """Read medicine packaging and return the fields found.
 
     **Invariant I4**: the caller shows these to the user for confirmation and
@@ -97,9 +103,7 @@ async def ocr(images: Annotated[list[UploadFile], File()]) -> dict[str, Any]:
     except RuntimeError as exc:
         # 503 rather than 500: the request was well-formed, the reader is not
         # available. The backend turns this into "try manual entry".
-        raise HTTPException(
-            status_code=503, detail=f"OCR engine unavailable. {exc}"
-        ) from exc
+        raise HTTPException(status_code=503, detail=f"OCR engine unavailable. {exc}") from exc
 
     payload = await images[0].read()
 
@@ -121,6 +125,15 @@ async def ocr(images: Annotated[list[UploadFile], File()]) -> dict[str, Any]:
         "manufacturer": result.get("mfg_name"),
         "mfgDate": result.get("mfg_date"),
         "expDate": result.get("exp_date"),
+        # Computed from a stated shelf life ("best before 18 months from
+        # manufacture") when the strip prints no expiry of its own. Deliberately
+        # NOT merged into expDate: that field means "the date printed on this
+        # strip", the packaging check is worded "Printed expiry date has not
+        # passed", and Invariant I4 has the user confirm what was READ. A caller
+        # showing this must say where it came from — `expDateBasis` is the
+        # sentence to show.
+        "expDateDerived": result.get("exp_date_derived"),
+        "expDateBasis": result.get("exp_date_basis"),
         # Per-field 0-1. The UI marks low-confidence fields and focuses them
         # first, so this is load-bearing rather than decorative. Renamed to
         # match the field names the contract uses.
@@ -135,4 +148,9 @@ async def ocr(images: Annotated[list[UploadFile], File()]) -> dict[str, Any]:
         # there is nothing to localise. The contract allows omitting this, and
         # the UI degrades to fields-only rather than showing invented regions.
         "regions": {},
+        "rawText": result.get("raw_text") or [],
+        # Packaging MEASUREMENTS for Zone 4 — numbers, never conclusions. The
+        # backend applies the thresholds and writes every word the user reads,
+        # so a tampered payload cannot mint a clean packaging panel.
+        "packagingEvidence": result.get("packaging_evidence"),
     }

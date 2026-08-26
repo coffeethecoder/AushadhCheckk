@@ -152,7 +152,41 @@
       "outcomeOutside": "Outside typical tolerance",
       "outcomeNotAssessed": "Not assessed",
       "confidence": "confidence {{value}}%",
-      "unavailable": "No packaging checks ran for this scan. They require a photo of the strip."
+      "unavailable": "No packaging checks ran for this scan. They require a photo of the strip.",
+      "checks": {
+        "date_order": "Expiry date falls after the manufacturing date",
+        "expiry_passed": "Printed expiry date has not passed",
+        "batch_on_label": "Batch number appears on the strip",
+        "manufacturer_known": "Manufacturer name is one CDSCO has published about",
+        "drug_name_known": "Medicine name matches one CDSCO has published about",
+        "print_alignment": "Printed text lines share a consistent baseline",
+        "batch_marker": "Batch number label found on the strip",
+        "expiry_marker": "Expiry date label found on the strip",
+        "mfg_marker": "Manufacturing date label found on the strip",
+        "licence_marker": "Manufacturing licence found on the strip",
+        "logo_geometry": "Manufacturer logo matches our reference image"
+      },
+      "notes": {
+        "datesUnreadable": "Both dates could not be read from the strip.",
+        "expiryNotAfterMfg": "The expiry ({{exp}}) is not after the manufacturing date ({{mfg}}). This is often a misread digit — check the strip.",
+        "expiryUnreadable": "The expiry date could not be read from the strip.",
+        "expiryPassed": "The printed expiry was {{date}}. Speak to your pharmacist.",
+        "noBatch": "No batch number to compare.",
+        "batchNotOnLabel": "The batch number checked was not found in the text read from the photo. That often means it was edited by hand, or the print is unclear.",
+        "noManufacturer": "No manufacturer name to compare.",
+        "manufacturerAbsent": "This maker is not in the published alert data. Most manufacturers are not — CDSCO lists only those whose samples have been tested.",
+        "manufacturerNotOnLabel": "The manufacturer checked was not found in the text read from the photo.",
+        "noDrugName": "No medicine name to compare.",
+        "drugVocabularyEmpty": "The registry holds no medicine names to compare against.",
+        "drugNearMiss": "Closest published name is “{{closest}}”. Usually an OCR misread — check the spelling on the strip against the packet.",
+        "drugAbsent": "This medicine is not in the published alert data. Most are not — CDSCO lists only those whose samples have been tested.",
+        "markerNotFound": "Not found in the text read — often just unclear print.",
+        "alignmentTooFewLines": "Too few clear lines of text were read to compare alignment.",
+        "alignmentSpread": "Text lines vary in angle by about {{degrees}} degrees. Curved or creased packaging does this too — worth looking at the strip itself.",
+        "logoNoReferencesLoaded": "No reference logos are loaded, so the logo was not compared.",
+        "logoNotCompared": "The logo could not be matched to any reference image we hold. We have references for only a few manufacturers, and glare or a curved strip defeats the comparison as well.",
+        "logoMatched": "Matched our reference image for {{brand}}."
+      }
     },
     "monitoring": {
       "title": "We'll watch this batch for you",

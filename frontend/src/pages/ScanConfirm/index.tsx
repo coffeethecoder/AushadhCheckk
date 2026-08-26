@@ -92,6 +92,14 @@ export default function ScanConfirm() {
         ...(values.manufacturer.trim() ? { manufacturer: values.manufacturer.trim() } : {}),
         ...(values.mfgDate.trim() ? { mfgDate: values.mfgDate.trim() } : {}),
         ...(values.expDate.trim() ? { expDate: values.expDate.trim() } : {}),
+        // What OCR actually read, carried through for the Zone 4 packaging
+        // checks. The user's corrections are compared against it — they do not
+        // replace it (Invariant I5: observations about what was printed).
+        ...(extracted?.rawText?.length ? { rawText: extracted.rawText } : {}),
+        // Measurements from the photo, passed through untouched. The photo
+        // itself does not survive this step, so this is the only way the
+        // Zone 4 image checks can run at verify time.
+        ...(extracted?.packagingEvidence ? { packagingEvidence: extracted.packagingEvidence } : {}),
       }),
     onSuccess: (result) => {
       void navigate(`/scan/result/${result.id}`);

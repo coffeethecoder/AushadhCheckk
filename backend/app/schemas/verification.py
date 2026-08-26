@@ -3,6 +3,7 @@
 import uuid
 from datetime import datetime
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
@@ -126,6 +127,77 @@ class Coverage(CamelModel):
     monitored_batch_count: int = 0
 
 
+class PackagingCheck(CamelModel):
+    """One observation about the packaging (Invariant I5).
+
+    An OBSERVATION, never a verdict. `outcome` is deliberately
+    `consistent` / `outside_tolerance` / `not_assessed` — never "genuine",
+    "counterfeit", "pass" or "fail". We do not have the labelled data to justify
+    a counterfeit claim, and asserting one about a named manufacturer is
+    indefensible both technically and legally.
+    """
+
+    id: str
+    label: str
+    outcome: Literal["consistent", "outside_tolerance", "not_assessed"]
+    confidence: float | None = None
+    note: str | None = None
+    # Translation handles for the two strings above. The UI is available in
+    # English, Hindi and Marathi; these are written here, so without a key to
+    # look up, a Hindi user reads an English panel. The English `label`/`note`
+    # stay populated as the fallback — for a stored check written before a key
+    # existed, and for any consumer that is not our frontend.
+    note_key: str | None = None
+    note_params: dict[str, str] | None = None
+
+
+class PackagingEvidence(CamelModel):
+    """Measurements taken from the photo, carried between the two scan steps.
+
+    NUMBERS, NEVER CONCLUSIONS. The photo exists only at `/scan/image` and the
+    confirmed fields only at `/scan/verify`, so these travel back through the
+    client in between — the same route `raw_text` already takes.
+
+    Passing measurements rather than finished observations is the point. A
+    client that could round-trip a completed "consistent" check could mint a
+    clean packaging panel, screenshot it, and present it as our assessment of a
+    strip it never photographed. Zone 4 carries our name and our numbers, which
+    is exactly what makes a forged one worth having. With measurements, the
+    backend applies its own thresholds and writes every word the user reads, so
+    tampering can only make the reading worse or unusable — never cleaner.
+
+    Bounded on every field: this arrives from a client and is hostile until
+    proven otherwise (§3.3).
+    """
+
+    # Standard deviation of text-baseline angles across the label, in degrees.
+    # None when too few lines were legible to compare.
+    skew_spread_degrees: float | None = Field(default=None, ge=0.0, le=90.0)
+    lines_measured: int = Field(default=0, ge=0, le=500)
+
+    # Fraction of a reference logo's keypoints that matched on the strip, the
+    # brand whose crop produced it, and how many crops we hold. All null when
+    # we have no reference for the maker — which is most of them, and says
+    # nothing about the strip.
+    logo_match_ratio: float | None = Field(default=None, ge=0.0, le=1.0)
+    logo_brand: str | None = Field(default=None, max_length=64)
+    references_available: int = Field(default=0, ge=0, le=10_000)
+
+
+class PackagingAnalysis(CamelModel):
+    """Zone 4 — what was examined on the strip, and what was seen.
+
+    `model_accuracy` and `test_set_size` are quoted inline in the UI, so they
+    are real measured numbers or null, never a placeholder. Both are null for
+    the deterministic text checks: no model is involved, so there is nothing to
+    measure an accuracy against, and inventing one would be worse than a blank.
+    """
+
+    checks: list[PackagingCheck] = Field(default_factory=list)
+    model_accuracy: float | None = None
+    test_set_size: int | None = None
+
+
 class Monitoring(CamelModel):
     """Backward-channel enrolment state. Always present in the response."""
 
@@ -160,8 +232,20 @@ class VerifyScanRequest(CamelModel):
     manufacturer: str | None = Field(
         default=None, max_length=NAME_MAX, description="Confirmed manufacturer name"
     )
-    mfg_date: str | None = Field(default=None, description="Confirmed manufacturing date string")
-    exp_date: str | None = Field(default=None, description="Confirmed expiry date string")
+    mfg_date: str | None = Field(
+        default=None, description="Confirmed manufacturing date string"
+    )
+    exp_date: str | None = Field(
+        default=None, description="Confirmed expiry date string"
+    )
+    # Verbatim OCR lines from `/scan/image`, passed back so the packaging checks
+    # can read what was printed rather than only the corrected fields. Absent for
+    # manual entry, which is what makes `packaging` null there.
+    #
+    # Text from a photo we did not author: it is DATA. Matched against patterns,
+    # never interpreted, executed, or placed in a prompt (§3.6).
+    raw_text: list[str] | None = Field(default=None, max_length=80)
+    packaging_evidence: PackagingEvidence | None = None
 
 
 class VerificationRequest(CamelModel):
@@ -170,11 +254,23 @@ class VerificationRequest(CamelModel):
     batch_number: str = Field(
         ..., description="Batch number extracted from package or entered manually"
     )
-    drug_name: str | None = Field(default=None, description="Optional brand or drug name")
-    manufacturer: str | None = Field(default=None, description="Optional manufacturer name")
+    drug_name: str | None = Field(
+        default=None, description="Optional brand or drug name"
+    )
+    manufacturer: str | None = Field(
+        default=None, description="Optional manufacturer name"
+    )
     ocr_confidence: float | None = Field(
         default=None, description="Optional OCR extraction confidence score"
     )
+    # Photo-only. Their absence is what makes `packaging` null for a manual
+    # entry — there is no packaging to examine (Zone 4, Invariant I5).
+    mfg_date: str | None = Field(
+        default=None, description="Confirmed manufacturing date"
+    )
+    exp_date: str | None = Field(default=None, description="Confirmed expiry date")
+    raw_text: list[str] | None = Field(default=None, description="Verbatim OCR lines")
+    packaging_evidence: PackagingEvidence | None = None
 
 
 class TextRegion(CamelModel):
@@ -209,6 +305,14 @@ class ExtractedFieldsOut(CamelModel):
     confidence: dict[str, float] = Field(default_factory=dict)
     regions: dict[str, TextRegion] = Field(default_factory=dict)
     image_url: str | None = None
+    raw_text: list[str] = Field(default_factory=list)
+    # Measurements for the Zone 4 checks, returned so the confirm step can hand
+    # them to `/scan/verify` — the photo does not survive past this endpoint.
+    packaging_evidence: PackagingEvidence | None = None
+
+
+# Alias for backward compatibility
+ExtractedFieldsResponse = ExtractedFieldsOut
 
 
 class ScanHistoryItem(CamelModel):
@@ -265,6 +369,7 @@ class VerificationResponse(CamelModel):
     verified_at: datetime
     latency_ms: float
     registry_updated_at: datetime | None = None
+    log_id: uuid.UUID | None = None
 
     # State A only.
     matched_record: BatchRecordOut | None = None
@@ -276,7 +381,9 @@ class VerificationResponse(CamelModel):
     coverage: Coverage | None = None
     # Zone 4 stays None until the ML service exists. Returning a placeholder
     # accuracy would be worse than returning nothing (api-contract.md).
-    packaging: None = None
+    # Null when no photo was submitted — a manual entry has no packaging to
+    # examine, and an empty panel would imply we looked (contract, §packaging).
+    packaging: PackagingAnalysis | None = None
 
     # Always present.
     monitoring: Monitoring = Field(default_factory=Monitoring)

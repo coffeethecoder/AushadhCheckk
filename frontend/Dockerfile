@@ -13,8 +13,10 @@ COPY . .
 # Pass only the API base URL and public config here — never a secret.
 ARG VITE_API_BASE_URL
 ARG VITE_APP_ENV=production
+ARG VITE_USE_MOCKS=false
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL \
-    VITE_APP_ENV=$VITE_APP_ENV
+  VITE_APP_ENV=$VITE_APP_ENV \
+  VITE_USE_MOCKS=$VITE_USE_MOCKS
 RUN npm run build
 
 FROM nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de AS serve
