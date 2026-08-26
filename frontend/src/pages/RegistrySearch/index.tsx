@@ -11,7 +11,16 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import {
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  Factory,
+  FileText,
+  ListFilter,
+  Search,
+  TestTube,
+} from 'lucide-react';
 import * as registryApi from '../../api/registry';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -21,7 +30,14 @@ import { formatCount, formatDate } from '../../lib/format';
 const PAGE_SIZE = 20;
 
 const selectClass =
-  'mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900';
+  'mt-1 w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-8 text-sm text-slate-900 shadow-sm transition focus-visible:border-brand-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900';
+
+const fieldIconClass =
+  'pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400';
+
+function findingTone(reason: string): 'recalled' | 'no_alert_on_record' {
+  return /label|packaging|description/i.test(reason) ? 'no_alert_on_record' : 'recalled';
+}
 
 type Sort = 'published_desc' | 'published_asc';
 
@@ -93,11 +109,23 @@ export default function RegistrySearch() {
   const filtered = Boolean(query) || activeFilters > 0;
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-      <h1 className="text-xl font-semibold text-brand-900">{t('registry.title')}</h1>
-      <p className="mt-2 max-w-prose text-sm text-slate-600">{t('registry.lead')}</p>
+    <div className="min-h-screen bg-slate-50">
+      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+        <header className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white px-5 py-6 shadow-[0_4px_20px_rgba(0,0,0,0.05)] sm:px-7">
+          <div className="relative z-10">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-info">
+              CDSCO alert registry
+            </p>
+            <h1 className="text-xl font-semibold text-brand-900">{t('registry.title')}</h1>
+            <p className="mt-2 max-w-prose text-sm text-slate-600">{t('registry.lead')}</p>
+          </div>
+          <div aria-hidden className="absolute -right-3 -top-6 text-brand-900/[0.06]">
+            <FileText className="size-36" strokeWidth={1} />
+            <Search className="absolute bottom-1 right-0 size-20" strokeWidth={1.5} />
+          </div>
+        </header>
 
-      <Card className="mt-6">
+      <Card className="mt-6 border-slate-200 shadow-[0_4px_20px_rgba(0,0,0,0.05)]">
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -107,16 +135,19 @@ export default function RegistrySearch() {
           <label className="block">
             <span className="text-sm font-medium text-slate-800">{t('registry.queryLabel')}</span>
             <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-              <input
-                value={draft}
-                onChange={(event) => {
-                  setDraft(event.target.value);
-                }}
-                placeholder={t('registry.queryPlaceholder')}
-                autoCorrect="off"
-                spellCheck={false}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900"
-              />
+              <div className="relative w-full">
+                <Search aria-hidden className={fieldIconClass} />
+                <input
+                  value={draft}
+                  onChange={(event) => {
+                    setDraft(event.target.value);
+                  }}
+                  placeholder={t('registry.queryPlaceholder')}
+                  autoCorrect="off"
+                  spellCheck={false}
+                  className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-base text-slate-900 shadow-sm transition focus-visible:border-brand-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900"
+                />
+              </div>
               <Button type="submit" size="lg" className="shrink-0">
                 <Search aria-hidden className="size-4" />
                 {t('registry.submit')}
@@ -130,56 +161,65 @@ export default function RegistrySearch() {
             <span className="block font-medium text-slate-800">
               {t('registry.filters.manufacturer')}
             </span>
-            <select
-              value={manufacturer}
-              onChange={(event) => {
-                update({ manufacturer: event.target.value });
-              }}
-              className={selectClass}
-            >
-              <option value="">{t('registry.filters.allManufacturers')}</option>
-              {(facets?.manufacturers ?? []).map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
+            <div className="relative">
+              <Factory aria-hidden className={fieldIconClass} />
+              <select
+                value={manufacturer}
+                onChange={(event) => {
+                  update({ manufacturer: event.target.value });
+                }}
+                className={selectClass}
+              >
+                <option value="">{t('registry.filters.allManufacturers')}</option>
+                {(facets?.manufacturers ?? []).map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </select>
+            </div>
           </label>
 
           <label className="text-sm text-slate-700">
             <span className="block font-medium text-slate-800">{t('registry.filters.reason')}</span>
-            <select
-              value={reason}
-              onChange={(event) => {
-                update({ reason: event.target.value });
-              }}
-              className={selectClass}
-            >
-              <option value="">{t('registry.filters.allReasons')}</option>
-              {(facets?.reasons ?? []).map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
+            <div className="relative">
+              <TestTube aria-hidden className={fieldIconClass} />
+              <select
+                value={reason}
+                onChange={(event) => {
+                  update({ reason: event.target.value });
+                }}
+                className={selectClass}
+              >
+                <option value="">{t('registry.filters.allReasons')}</option>
+                {(facets?.reasons ?? []).map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </select>
+            </div>
           </label>
 
           <label className="text-sm text-slate-700">
             <span className="block font-medium text-slate-800">{t('registry.filters.lab')}</span>
-            <select
-              value={lab}
-              onChange={(event) => {
-                update({ lab: event.target.value });
-              }}
-              className={selectClass}
-            >
-              <option value="">{t('registry.filters.allLabs')}</option>
-              {(facets?.labs ?? []).map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
+            <div className="relative">
+              <ListFilter aria-hidden className={fieldIconClass} />
+              <select
+                value={lab}
+                onChange={(event) => {
+                  update({ lab: event.target.value });
+                }}
+                className={selectClass}
+              >
+                <option value="">{t('registry.filters.allLabs')}</option>
+                {(facets?.labs ?? []).map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </select>
+            </div>
           </label>
 
           <label className="text-sm text-slate-700">
@@ -274,7 +314,10 @@ export default function RegistrySearch() {
             </Card>
           ) : (
             <>
-              <Card flush className="mt-3 overflow-x-auto">
+              <Card
+                flush
+                className="mt-3 overflow-x-auto border-slate-200 shadow-[0_4px_20px_rgba(0,0,0,0.05)]"
+              >
                 <table className="w-full min-w-[52rem] text-sm">
                   <thead>
                     <tr className="border-b border-slate-200 text-left text-slate-500">
@@ -310,7 +353,12 @@ export default function RegistrySearch() {
                           {record.batchNumber}
                         </td>
                         <td className="px-4 py-3 text-slate-700">{record.manufacturer}</td>
-                        <td className="px-4 py-3 text-slate-700">{record.nsqReason}</td>
+                        <td className="px-4 py-3">
+                          <Badge tone={findingTone(record.nsqReason)}>
+                            <AlertTriangle aria-hidden className="mr-1 size-3.5" />
+                            {record.nsqReason}
+                          </Badge>
+                        </td>
                         <td className="px-4 py-3 whitespace-nowrap text-slate-600">
                           {formatDate(record.alertPublishedAt)}
                         </td>
@@ -357,6 +405,7 @@ export default function RegistrySearch() {
           )}
         </>
       )}
+      </div>
     </div>
   );
 }
