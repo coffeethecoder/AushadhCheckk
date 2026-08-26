@@ -61,3 +61,46 @@ export function search(params: SearchParams): Promise<SearchResults> {
 export function facets(): Promise<RegistryFacets> {
   return request<RegistryFacets>('/batches/facets');
 }
+
+
+
+export interface RecallStats {
+  monthly: Array<{
+    month: string;
+    count: number;
+  }>;
+
+  byState: Array<{
+    state: string;
+    zone?: string;
+    count: number;
+  }>;
+
+  byZone: Array<{
+    zone: string;
+    count: number;
+  }>;
+
+  totalAlerts: number;
+
+  dateRange?: {
+    from: string;
+    to: string;
+  };
+}
+
+export async function recallStats(params?: {
+  from?: string;
+  to?: string;
+  state?: string;
+  zone?: string;
+}): Promise<RecallStats> {
+  return request<RecallStats>('/batches/stats/recalls', {
+    query: {
+      ...(params?.from ? { from: params.from } : {}),
+      ...(params?.to ? { to: params.to } : {}),
+      ...(params?.state ? { state: params.state } : {}),
+      ...(params?.zone ? { zone: params.zone } : {}),
+    },
+  });
+}

@@ -18,9 +18,7 @@ from app.models.batch import Batch
 from app.models.cdsco_alert import CDSCOAlert
 from app.models.manufacturer import Manufacturer
 from app.models.medicine import Medicine
-
-if TYPE_CHECKING:
-    from app.schemas.registry import RecallAnalyticsResponse
+from app.schemas.registry import RecallAnalyticsResponse
 
 
 class AlertRepository:
@@ -90,7 +88,8 @@ class AlertRepository:
             # to the same company. It is dropped only in that literal form — a
             # blanket "leading ms" strip would mangle real makers like MSN
             # Laboratories.
-            entity = re.sub(r"^\s*M/s\.?\s*", "", manufacturer.split(",")[0], flags=re.I)
+            entity = re.sub(r"^\s*M/s\.?\s*", "",
+                            manufacturer.split(",")[0], flags=re.I)
             entity_key = re.sub(r"[^A-Za-z0-9]", "", entity).lower()
             if entity_key:
                 stmt = stmt.where(
@@ -137,7 +136,8 @@ class AlertRepository:
         total = int((await self.session.execute(total_stmt)).scalar_one())
 
         rows_stmt = (
-            base.options(selectinload(CDSCOAlert.source), selectinload(CDSCOAlert.batch))
+            base.options(selectinload(CDSCOAlert.source),
+                         selectinload(CDSCOAlert.batch))
             .order_by(*order_by)
             .offset((page - 1) * limit)
             .limit(limit)
@@ -187,7 +187,8 @@ class AlertRepository:
             .join(Manufacturer, Batch.manufacturer_id == Manufacturer.id)
             .where(
                 self._entity_name(Manufacturer.name).in_(
-                    [func.btrim(func.split_part(name, ",", 1)) for name in entities]
+                    [func.btrim(func.split_part(name, ",", 1))
+                     for name in entities]
                 )
             )
             .order_by(*self._SORTS["published_desc"])
@@ -231,7 +232,8 @@ class AlertRepository:
         signal and must never be shown as a clean record.
         """
         stmt = select(Manufacturer.id).where(
-            self._entity_name(Manufacturer.name) == self._entity_name(normalised_name)
+            self._entity_name(Manufacturer.name) == self._entity_name(
+                normalised_name)
         )
         return (await self.session.execute(stmt.limit(1))).first() is not None
 
@@ -252,7 +254,8 @@ class AlertRepository:
         """
         from sqlalchemy.orm import selectinload
 
-        match = self._entity_name(Manufacturer.name) == self._entity_name(normalised_name)
+        match = self._entity_name(
+            Manufacturer.name) == self._entity_name(normalised_name)
 
         base = (
             select(CDSCOAlert)
@@ -286,7 +289,8 @@ class AlertRepository:
         Same reasoning as `manufacturer_is_known`: an unrecognised medicine must
         not be reported as one with a clean history.
         """
-        stmt = select(Medicine.id).where(Medicine.brand_name == normalised_brand).limit(1)
+        stmt = select(Medicine.id).where(
+            Medicine.brand_name == normalised_brand).limit(1)
         return (await self.session.execute(stmt)).first() is not None
 
     async def drug_history(
@@ -322,7 +326,8 @@ class AlertRepository:
             .order_by(func.count(CDSCOAlert.id).desc())
             .limit(10)
         )
-        distribution = {reason: int(n) for reason, n in reasons.all() if reason}
+        distribution = {reason: int(n)
+                        for reason, n in reasons.all() if reason}
         return int(alert_count), int(manufacturer_count), earliest, distribution
 
     async def facets(self, limit_each: int = 200) -> dict[str, list[str]]:
@@ -354,7 +359,8 @@ class AlertRepository:
         Bound parameter, exact match, no pattern — a `LIKE` here would let a
         caller probe the registry one character at a time.
         """
-        stmt = select(CDSCOAlert.id).where(CDSCOAlert.nsq_reason == reason).limit(1)
+        stmt = select(CDSCOAlert.id).where(
+            CDSCOAlert.nsq_reason == reason).limit(1)
         return (await self.session.execute(stmt)).first() is not None
 
     async def earliest_alert_date(self) -> date | None:
