@@ -11,12 +11,15 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
   Camera,
   ClipboardList,
   FileSpreadsheet,
   HelpCircle,
   Package,
   Receipt,
+  ShieldCheck,
 } from 'lucide-react';
 import * as inventoryApi from '../../../api/inventory';
 import type { InventoryItem } from '../../../api/types';
@@ -34,25 +37,33 @@ function StatTile({
 }: {
   value: string;
   label: string;
-  tone?: 'neutral' | 'alert';
+  tone?: 'neutral' | 'warning' | 'alert';
   icon: typeof Package;
 }) {
+  const styles =
+    tone === 'alert'
+      ? 'border-rose-200 bg-rose-50/80'
+      : tone === 'warning'
+        ? 'border-amber-200 bg-amber-50/70'
+        : 'border-sky-100 bg-sky-50/60';
   return (
-    <Card
-      className={
-        tone === 'alert' ? 'border-verdict-recalled-border bg-verdict-recalled-bg' : undefined
-      }
-    >
+    <Card className={`h-full rounded-2xl p-5 shadow-[0_8px_24px_rgba(15,23,42,0.04)] ${styles}`}>
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-2xl font-semibold tabular-nums tracking-tight text-brand-900">
+          <p className="text-3xl font-bold tabular-nums tracking-tight text-brand-900">
             {value}
           </p>
           <p className="mt-1 text-sm text-slate-600">{label}</p>
         </div>
         <Icon
           aria-hidden
-          className={`size-5 shrink-0 ${tone === 'alert' ? 'text-verdict-recalled' : 'text-slate-400'}`}
+          className={`size-5 shrink-0 ${
+            tone === 'alert'
+              ? 'text-verdict-recalled'
+              : tone === 'warning'
+                ? 'text-amber-700'
+                : 'text-sky-700'
+          }`}
         />
       </div>
     </Card>
@@ -118,23 +129,37 @@ export default function PharmacyDashboard() {
 
   const flaggedRows = flagged.data?.results ?? [];
   const unverifiedRows = unverified.data?.results ?? [];
+  const reviewCoverage = summary.data
+    ? Math.round(
+        ((summary.data.totalItems - summary.data.unverified) / Math.max(summary.data.totalItems, 1)) *
+          100,
+      )
+    : 0;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-brand-900">{t('pharmacy.title')}</h1>
-          <p className="mt-1 text-sm text-slate-600">{user?.pharmacy?.name ?? user?.name}</p>
+    <div className="min-h-screen bg-slate-50/70">
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-info">Operations</p>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-brand-900">
+              {t('pharmacy.title')}
+            </h1>
+            <p className="mt-1 text-sm text-slate-600">{user?.pharmacy?.name ?? user?.name}</p>
+          </div>
+          {summary.data && (
+            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50/80 px-3 py-1.5 text-xs font-semibold text-emerald-800">
+              <span className="size-2 animate-pulse rounded-full bg-emerald-500" />
+              CDSCO Registry Live
+              <span className="font-normal text-emerald-700">
+                · Updated {formatDate(summary.data.registryUpdatedAt)}
+              </span>
+            </span>
+          )}
         </div>
-        {summary.data && (
-          <p className="text-xs text-slate-500">
-            {t('pharmacy.registry', { date: formatDate(summary.data.registryUpdatedAt) })}
-          </p>
-        )}
-      </div>
 
       {/* Stat row */}
-      <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-6 grid items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatTile
           icon={Package}
           value={summary.data ? formatCount(summary.data.totalItems) : '—'}
@@ -148,6 +173,7 @@ export default function PharmacyDashboard() {
         />
         <StatTile
           icon={HelpCircle}
+          tone="warning"
           value={summary.data ? formatCount(summary.data.unverified) : '—'}
           label={t('pharmacy.stats.unverified')}
         />
@@ -160,12 +186,12 @@ export default function PharmacyDashboard() {
           }
           label={t('pharmacy.stats.lastCheck')}
         />
-      </div>
+        </div>
 
-      <div className="mt-6 grid gap-4 lg:grid-cols-3">
+        <div className="mt-6 grid items-stretch gap-5 lg:grid-cols-3">
         {/* Flagged stock — the reason this page exists, so it gets two thirds. */}
-        <section className="lg:col-span-2">
-          <Card flush>
+          <section className="h-full lg:col-span-2">
+            <Card flush className="h-full rounded-2xl shadow-[0_10px_30px_rgba(15,23,42,0.05)]">
             <CardHeader>
               <div>
                 <CardTitle>{t('pharmacy.flagged.title')}</CardTitle>
@@ -192,14 +218,21 @@ export default function PharmacyDashboard() {
             {flagged.isError && <p className="p-5 text-sm text-slate-600">{t('pharmacy.error')}</p>}
 
             {flagged.data && flaggedRows.length === 0 && (
-              <div className="p-5">
-                <p className="text-sm font-medium text-slate-800">{t('pharmacy.flagged.empty')}</p>
+              <div className="p-6 sm:p-8">
+                <div className="flex items-start gap-4">
+                  <div className="grid size-12 shrink-0 place-items-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700">
+                    <ShieldCheck aria-hidden className="size-6" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-slate-800">{t('pharmacy.flagged.empty')}</p>
                 {/* Zero flagged items is NOT an all-clear. Same reasoning as
                     State B: absence of a published alert is not evidence of
                     quality (Invariant I2). */}
-                <p className="mt-2 max-w-prose text-sm text-slate-600">
+                    <p className="mt-2 max-w-prose text-sm leading-6 text-slate-600">
                   {t('pharmacy.flagged.emptyNote')}
-                </p>
+                    </p>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -210,43 +243,50 @@ export default function PharmacyDashboard() {
                 ))}
               </ul>
             )}
-          </Card>
-        </section>
+            </Card>
+          </section>
 
-        <div className="space-y-4">
+          <div className="flex h-full flex-col gap-5">
           {/* Quick actions */}
-          <Card>
+            <Card className="rounded-2xl shadow-[0_10px_30px_rgba(15,23,42,0.05)]">
             <CardTitle>{t('pharmacy.actions.title')}</CardTitle>
-            <div className="mt-4 flex flex-col gap-2">
-              <Link to="/scan">
-                <Button className="w-full justify-start">
-                  <Camera aria-hidden className="size-4" />
-                  {t('pharmacy.actions.scan')}
-                </Button>
+              <div className="mt-4 grid grid-cols-2 gap-3">
+                <Link to="/scan" className="h-full">
+                <ActionTile icon={Camera} label={t('pharmacy.actions.scan')} primary />
               </Link>
-              <Link to="/pharmacy/bulk-check">
-                <Button variant="secondary" className="w-full justify-start">
-                  <FileSpreadsheet aria-hidden className="size-4" />
-                  {t('pharmacy.actions.bulk')}
-                </Button>
+                <Link to="/pharmacy/bulk-check" className="h-full">
+                <ActionTile icon={FileSpreadsheet} label={t('pharmacy.actions.bulk')} />
               </Link>
-              <Link to="/pharmacy/bill">
-                <Button variant="secondary" className="w-full justify-start">
-                  <Receipt aria-hidden className="size-4" />
-                  {t('pharmacy.actions.bill')}
-                </Button>
+                <Link to="/pharmacy/bill" className="h-full">
+                <ActionTile icon={Receipt} label={t('pharmacy.actions.bill')} />
               </Link>
-              <Link to="/pharmacy/inventory">
-                <Button variant="secondary" className="w-full justify-start">
-                  <Package aria-hidden className="size-4" />
-                  {t('pharmacy.actions.inventory')}
-                </Button>
+                <Link to="/pharmacy/inventory" className="h-full">
+                <ActionTile icon={Package} label={t('pharmacy.actions.inventory')} />
               </Link>
+              </div>
+            </Card>
+
+            <Card className="rounded-2xl border-sky-100 bg-sky-50/50 shadow-[0_10px_30px_rgba(15,23,42,0.05)]">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <CardTitle>Inventory review coverage</CardTitle>
+                <p className="mt-1 text-sm leading-6 text-slate-600">
+                  Batches checked against the CDSCO registry.
+                </p>
+              </div>
+              <div
+                className="grid size-20 shrink-0 place-items-center rounded-full"
+                style={{ background: `conic-gradient(#0f766e ${reviewCoverage}%, #dbeafe 0)` }}
+              >
+                <div className="grid size-14 place-items-center rounded-full bg-white text-sm font-bold text-brand-900">
+                  {summary.data ? `${reviewCoverage}%` : '—'}
+                </div>
+              </div>
             </div>
-          </Card>
+            </Card>
 
           {/* Unverified stock */}
-          <Card flush>
+            <Card flush className="rounded-2xl shadow-[0_10px_30px_rgba(15,23,42,0.05)]">
             <CardHeader>
               <CardTitle>{t('pharmacy.unverified.title')}</CardTitle>
             </CardHeader>
@@ -271,13 +311,13 @@ export default function PharmacyDashboard() {
                 </>
               )}
             </div>
-          </Card>
+            </Card>
+          </div>
         </div>
-      </div>
 
       {/* Alerts filtered to manufacturers actually stocked — without that filter
           this is just the public feed. */}
-      <Card flush className="mt-4">
+        <Card flush className="mt-5 rounded-2xl shadow-[0_10px_30px_rgba(15,23,42,0.05)]">
         <CardHeader>
           <div>
             <CardTitle>{t('pharmacy.relevant.title')}</CardTitle>
@@ -286,7 +326,12 @@ export default function PharmacyDashboard() {
         </CardHeader>
 
         {relevant.data && relevant.data.length === 0 && (
-          <p className="p-5 text-sm text-slate-600">{t('pharmacy.relevant.empty')}</p>
+          <div className="flex items-center gap-4 p-6 sm:p-8">
+            <div className="grid size-12 shrink-0 place-items-center rounded-2xl border border-sky-200 bg-sky-50 text-sky-700">
+              <CheckCircle2 aria-hidden className="size-6" />
+            </div>
+            <p className="text-sm leading-6 text-slate-600">{t('pharmacy.relevant.empty')}</p>
+          </div>
         )}
 
         {relevant.data && relevant.data.length > 0 && (
@@ -309,7 +354,34 @@ export default function PharmacyDashboard() {
             ))}
           </ul>
         )}
-      </Card>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function ActionTile({
+  icon: Icon,
+  label,
+  primary = false,
+}: {
+  icon: typeof Camera;
+  label: string;
+  primary?: boolean;
+}) {
+  return (
+    <div
+      className={`group flex min-h-24 flex-col justify-between rounded-xl border p-3 transition hover:-translate-y-0.5 hover:shadow-md ${
+        primary
+          ? 'border-brand-800 bg-gradient-to-br from-brand-900 to-emerald-800 text-white'
+          : 'border-slate-200 bg-white text-slate-700 hover:border-sky-200'
+      }`}
+    >
+      <Icon aria-hidden className={`size-5 ${primary ? 'text-emerald-200' : 'text-sky-700'}`} />
+      <span className="flex items-center justify-between gap-1 text-sm font-medium">
+        {label}
+        <ArrowRight aria-hidden className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+      </span>
     </div>
   );
 }
