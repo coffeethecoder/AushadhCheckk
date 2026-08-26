@@ -185,7 +185,8 @@
         "alignmentSpread": "Text lines vary in angle by about {{degrees}} degrees. Curved or creased packaging does this too — worth looking at the strip itself.",
         "logoNoReferencesLoaded": "No reference logos are loaded, so the logo was not compared.",
         "logoNotCompared": "The logo could not be matched to any reference image we hold. We have references for only a few manufacturers, and glare or a curved strip defeats the comparison as well.",
-        "logoMatched": "Matched our reference image for {{brand}}."
+        "logoMatched": "Matched our reference image for {{brand}}.",
+        "logoTooWeak": "The logo was compared against our reference image, but the result was too weak to rely on. Glare and curved foil do this."
       }
     },
     "monitoring": {

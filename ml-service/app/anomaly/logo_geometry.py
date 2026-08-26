@@ -61,6 +61,41 @@ def _slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", (name or "").lower())
 
 
+def _reference_for(manufacturer: str | None, references: dict[str, Any]) -> str | None:
+    """The reference crop for the maker printed on the label, if we hold one.
+
+    Matched on prefix rather than equality: files are named for the company
+    ("abbott.png") while labels print the full legal entity ("Abbott India
+    Limited"), so an exact comparison never fired and the lookup fell through
+    to searching every reference — which is where the false matches came from.
+    """
+    slug = _slug(manufacturer or "")
+    if not slug:
+        return None
+    if slug in references:
+        return slug
+    # Longest first, so a specific reference wins over a shorter one.
+    for brand in sorted(references, key=len, reverse=True):
+        if slug.startswith(brand) or brand.startswith(slug):
+            return brand
+
+    # Then containment, because the reader keeps the role prefix: med7's maker
+    # arrives as "Manutactured by:Abbott India limited", where "abbott" is in
+    # the middle. Only for names long enough to be distinctive — "vxl" or "ipca"
+    # would turn up inside unrelated words.
+    #
+    # Landing on the wrong reference is survivable: a mismatched comparison
+    # scores near zero, falls under the match floor, and the check abstains.
+    return next(
+        (
+            b
+            for b in sorted(references, key=len, reverse=True)
+            if len(b) >= 5 and b in slug
+        ),
+        None,
+    )
+
+
 def _load_references() -> dict[str, Any]:
     """Read and describe every reference crop once, on first use.
 
@@ -142,17 +177,22 @@ def measure_logo(image: Any, manufacturer: str | None = None) -> dict[str, Any]:
         return blank
 
     matcher = cv2.BFMatcher(cv2.NORM_HAMMING)
-    hint = _slug(manufacturer or "")
-    candidates = {hint: references[hint]} if hint and hint in references else references
 
-    best_brand: str | None = None
-    best_ratio = 0.0
-    for brand, descriptors in candidates.items():
-        ratio = _match_ratio(matcher, descriptors, strip_descriptors)
-        if ratio is not None and ratio > best_ratio:
-            best_brand, best_ratio = brand, ratio
-
+    # ONLY the reference for the maker the label claims. Searching all of them
+    # and reporting the best was measured and abandoned: on med7, a genuine
+    # Abbott product with abbott.png present, the top match was "emcure" at
+    # 0.075 with the correct reference SECOND at 0.065. Right and wrong are
+    # indistinguishable at that scale, so "best of 28" is a random brand name
+    # dressed up as a finding — and it produced one on every scan.
+    #
+    # With no reference for the claimed maker there is nothing to compare
+    # against, and null is the honest answer.
+    best_brand = _reference_for(manufacturer, references)
     if best_brand is None:
+        return blank
+
+    best_ratio = _match_ratio(matcher, references[best_brand], strip_descriptors)
+    if best_ratio is None:
         return blank
 
     return {

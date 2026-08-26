@@ -552,12 +552,14 @@ async def test_unknown_medicine_name_is_not_a_warning(db_session: AsyncSession):
             {"logoMatchRatio": 0.42, "logoBrand": "cipla", "referencesAvailable": 4},
             "consistent",
         ),
-        # A weak-but-real match is still a match. The ML service refuses to
-        # report a ratio below its own keypoint floor, so anything that arrives
-        # here already cleared that bar.
+        # A weak match is NOT a match. Measured against the reference set,
+        # unrelated brands reach 0.075, and on a genuine Abbott product the
+        # correct reference scored 0.065 — BEHIND an unrelated company. Anything
+        # at this level is noise, so the check abstains rather than confirm a
+        # coincidence under our own name.
         (
             {"logoMatchRatio": 0.05, "logoBrand": "cipla", "referencesAvailable": 4},
-            "consistent",
+            "not_assessed",
         ),
     ],
 )

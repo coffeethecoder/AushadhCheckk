@@ -65,19 +65,34 @@ NEAR_MISS = 78.0
 # costs a pharmacist's trust for a check that is not worth it.
 SKEW_SPREAD_TOLERANCE = 8.0
 
-# Whether a reference logo matched at all is the signal; how *strongly* it
-# matched is not. Measured against our five sample strips, cropping a region
-# from each and matching it back: every strip matched its own crop (ratios
-# 0.05, 0.06, 0.22, 0.26, 0.28) and every one of the twenty cross-pairs failed
-# to produce a ratio at all. A five-fold spread on identical pixels says the
-# magnitude tracks how much texture the crop happens to contain, so thresholding
-# on it would be a number we invented. The ML service already refuses to report
-# a ratio below its own keypoint floor, and that floor is the discriminator.
+# Match strength required before the logo counts as confirmed.
 #
-# So this check has no `outside_tolerance` branch. Calling a logo wrong needs a
-# validation set of genuine strips photographed in bad conditions, and we have
-# five clean photos — a threshold guessed from those would fire on glare and
-# accuse a named manufacturer. Confirmed or not confirmed, until that changes.
+# An earlier version of this file argued that no threshold was needed — that
+# the ML service's own keypoint floor was discriminator enough, since matching
+# our five sample strips against crops taken FROM THOSE SAME PHOTOS produced a
+# ratio for every self-pair and none for any cross-pair. That measurement was
+# far too easy: it compared identical pixels.
+#
+# Repeating it against twenty-eight real manufacturer logos gave the opposite
+# answer. Unrelated brands reach 0.04 to 0.075, and on a genuine Abbott product
+# with abbott.png present the CORRECT reference scored 0.065 — behind an
+# unrelated company at 0.075. The keypoint floor lets all of that through, so
+# without a threshold every scan produced a confident match to a random brand.
+#
+# 0.20 sits comfortably above that noise, which means nothing currently clears
+# it. That is the intended state: the references are website artwork while the
+# strips are phone photos of ink on curved foil, and the check abstains until
+# the crops are photographed from real packs.
+LOGO_MATCH_CONSISTENT = 0.20
+
+# There is still no `outside_tolerance` branch, and that has not changed:
+# confirming a logo needs only a good match, but calling one WRONG would need a
+# validation set of genuine strips shot in bad conditions. Guessing that
+# threshold would fire on glare and accuse a named manufacturer. Confirmed or
+# not confirmed, nothing in between.
+#
+# Confidence, when a match does clear the bar, stays low throughout — one weak
+# signal from a phone photo against a small reference set.
 LOGO_CONFIDENCE_FLOOR = 0.35
 LOGO_CONFIDENCE_CEILING = 0.7
 
@@ -404,8 +419,9 @@ class PackagingService:
 
         Two outcomes only, `consistent` or `not_assessed`. See the note on
         LOGO_CONFIDENCE_FLOOR for why there is no failing branch: with no
-        reference for this maker, or a photo too poor to match, the honest
-        answer is that we could not compare — not that the strip is wrong. We
+        reference for this maker, a photo too poor to match, or a match too
+        weak to separate from coincidence, the honest answer is that we could
+        not compare — not that the strip is wrong. We
         hold crops for a handful of manufacturers out of thousands, and absence
         is a fact about our collection, not about the medicine in someone's hand.
         """
@@ -426,6 +442,30 @@ class PackagingService:
                     else "No reference logos are loaded, so the logo was not compared."
                 ),
                 note_key="logoNotCompared" if held else "logoNoReferencesLoaded",
+            )
+
+        # Above the noise floor, and measured rather than chosen. Matching each
+        # sample strip against all 28 reference logos, WRONG brands scored 0.04
+        # to 0.075 — and on a genuine Abbott product the correct reference came
+        # SECOND at 0.065, behind an unrelated company at 0.075. Right and wrong
+        # are not separable at that scale.
+        #
+        # The references are website artwork; the strips are phone photos of ink
+        # on curved foil. Until the crops are photographed from real packs, no
+        # threshold can tell a match from a coincidence, so the check abstains
+        # rather than confirming something it cannot see. A blank row is honest;
+        # "logo verified" against a number indistinguishable from noise is not.
+        if evidence.logo_match_ratio < LOGO_MATCH_CONSISTENT:
+            return PackagingCheck(
+                id="logo_geometry",
+                label=label,
+                outcome="not_assessed",
+                confidence=None,
+                note=(
+                    "The logo was compared against our reference image, but the result "
+                    "was too weak to rely on. Glare and curved foil do this."
+                ),
+                note_key="logoTooWeak",
             )
 
         # Confidence rises with the ratio but stays low throughout: one weak
