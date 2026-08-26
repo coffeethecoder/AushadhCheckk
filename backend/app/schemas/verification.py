@@ -232,12 +232,8 @@ class VerifyScanRequest(CamelModel):
     manufacturer: str | None = Field(
         default=None, max_length=NAME_MAX, description="Confirmed manufacturer name"
     )
-    mfg_date: str | None = Field(
-        default=None, description="Confirmed manufacturing date string"
-    )
-    exp_date: str | None = Field(
-        default=None, description="Confirmed expiry date string"
-    )
+    mfg_date: str | None = Field(default=None, description="Confirmed manufacturing date string")
+    exp_date: str | None = Field(default=None, description="Confirmed expiry date string")
     # Verbatim OCR lines from `/scan/image`, passed back so the packaging checks
     # can read what was printed rather than only the corrected fields. Absent for
     # manual entry, which is what makes `packaging` null there.
@@ -254,20 +250,14 @@ class VerificationRequest(CamelModel):
     batch_number: str = Field(
         ..., description="Batch number extracted from package or entered manually"
     )
-    drug_name: str | None = Field(
-        default=None, description="Optional brand or drug name"
-    )
-    manufacturer: str | None = Field(
-        default=None, description="Optional manufacturer name"
-    )
+    drug_name: str | None = Field(default=None, description="Optional brand or drug name")
+    manufacturer: str | None = Field(default=None, description="Optional manufacturer name")
     ocr_confidence: float | None = Field(
         default=None, description="Optional OCR extraction confidence score"
     )
     # Photo-only. Their absence is what makes `packaging` null for a manual
     # entry — there is no packaging to examine (Zone 4, Invariant I5).
-    mfg_date: str | None = Field(
-        default=None, description="Confirmed manufacturing date"
-    )
+    mfg_date: str | None = Field(default=None, description="Confirmed manufacturing date")
     exp_date: str | None = Field(default=None, description="Confirmed expiry date")
     raw_text: list[str] | None = Field(default=None, description="Verbatim OCR lines")
     packaging_evidence: PackagingEvidence | None = None

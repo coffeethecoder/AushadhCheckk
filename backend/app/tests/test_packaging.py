@@ -97,9 +97,7 @@ async def test_manual_entry_has_no_packaging(client: AsyncClient):
     Null rather than an empty analysis: an empty panel would imply we looked at
     the strip and had nothing to say.
     """
-    body = (
-        await client.post("/scan/manual", json={"batchNumber": "PKG-MANUAL-01"})
-    ).json()
+    body = (await client.post("/scan/manual", json={"batchNumber": "PKG-MANUAL-01"})).json()
     assert body["packaging"] is None
 
 
@@ -154,9 +152,7 @@ async def test_expiry_before_manufacture_is_flagged(db_session: AsyncSession):
 
     check = next(c for c in analysis.checks if c.id == "date_order")
     assert check.outcome == "outside_tolerance"
-    assert "misread digit" in (
-        check.note or ""
-    ), "the likeliest cause is stated, not forgery"
+    assert "misread digit" in (check.note or ""), "the likeliest cause is stated, not forgery"
 
 
 @pytest.mark.asyncio
@@ -223,9 +219,7 @@ async def test_unknown_manufacturer_is_not_reported_as_suspicious(
     )
 
     check = next(c for c in analysis.checks if c.id == "manufacturer_known")
-    assert (
-        check.outcome == "not_assessed"
-    ), "absence of data is not evidence of a problem"
+    assert check.outcome == "not_assessed", "absence of data is not evidence of a problem"
     assert "most manufacturers are not" in (check.note or "").lower()
 
 
@@ -243,9 +237,9 @@ async def test_missing_markers_are_not_assessed_not_defects(db_session: AsyncSes
     outcomes = _outcomes(analysis)
     assert outcomes["licence_marker"] == "not_assessed"
     assert outcomes["expiry_marker"] == "not_assessed"
-    assert (
-        "outside_tolerance" not in outcomes.values()
-    ), "an unreadable photo must not produce warnings"
+    assert "outside_tolerance" not in outcomes.values(), (
+        "an unreadable photo must not produce warnings"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -264,9 +258,7 @@ async def test_no_check_ever_says_genuine_or_counterfeit(db_session: AsyncSessio
         exp_date="03/2025",
     )
 
-    assert (
-        analysis.model_accuracy is None
-    ), "no model ran — a number here would be invented"
+    assert analysis.model_accuracy is None, "no model ran — a number here would be invented"
     assert analysis.test_set_size is None
 
     for check in analysis.checks:
@@ -279,15 +271,11 @@ async def test_no_check_ever_says_genuine_or_counterfeit(db_session: AsyncSessio
         # "pass" and "fail" only in their VERDICT sense. "has not passed" is
         # about a date elapsing — a statement of fact, and exactly what we want.
         for verdict_word in (r"\bpass\b", r"\bfail\b", r"\bfailed\b"):
-            assert (
-                re.search(verdict_word, text) is None
-            ), f"{check.id} rendered a pass/fail verdict"
+            assert re.search(verdict_word, text) is None, f"{check.id} rendered a pass/fail verdict"
 
 
 @pytest.mark.asyncio
-async def test_packaging_does_not_change_the_verdict(
-    client: AsyncClient, db_session: AsyncSession
-):
+async def test_packaging_does_not_change_the_verdict(client: AsyncClient, db_session: AsyncSession):
     """I1: the verdict is a registry lookup, and packaging is a sibling of it.
 
     Same recalled batch, twice: once with a clean strip, once with a strip that
@@ -317,18 +305,12 @@ async def test_packaging_does_not_change_the_verdict(
     )
 
     assert clean.json()["verdict"] == "recalled"
-    assert (
-        alarming.json()["verdict"] == "recalled"
-    ), "packaging must not influence the verdict"
+    assert alarming.json()["verdict"] == "recalled", "packaging must not influence the verdict"
     assert alarming.json()["matchedRecord"] is not None
 
     # And the observations did differ, so the test is actually exercising them.
-    clean_outcomes = {
-        c["id"]: c["outcome"] for c in clean.json()["packaging"]["checks"]
-    }
-    bad_outcomes = {
-        c["id"]: c["outcome"] for c in alarming.json()["packaging"]["checks"]
-    }
+    clean_outcomes = {c["id"]: c["outcome"] for c in clean.json()["packaging"]["checks"]}
+    bad_outcomes = {c["id"]: c["outcome"] for c in alarming.json()["packaging"]["checks"]}
     assert clean_outcomes["batch_on_label"] == "consistent"
     assert bad_outcomes["batch_on_label"] == "outside_tolerance"
 
@@ -409,9 +391,7 @@ async def test_observations_survive_to_the_result_screen(client: AsyncClient):
     replay = (await client.get(f"/scan/{verify['id']}")).json()
 
     assert verify["packaging"] is not None
-    assert (
-        replay["packaging"] is not None
-    ), "the result screen would show an empty panel"
+    assert replay["packaging"] is not None, "the result screen would show an empty panel"
     assert len(replay["packaging"]["checks"]) == len(verify["packaging"]["checks"])
 
 
@@ -477,8 +457,7 @@ async def test_a_client_cannot_author_its_own_observation(client: AsyncClient):
     labels = [c["label"] for c in body["packaging"]["checks"]]
     assert "Everything is perfect" not in labels
     assert all(
-        c["confidence"] is None or c["confidence"] <= 0.95
-        for c in body["packaging"]["checks"]
+        c["confidence"] is None or c["confidence"] <= 0.95 for c in body["packaging"]["checks"]
     )
 
 
@@ -507,9 +486,7 @@ async def test_known_medicine_name_reads_as_consistent(
 ):
     """Matched against ~4,900 names from our own registry, not a bundled list."""
     _, maker = await _recalled_batch(db_session)
-    known = (
-        await db_session.execute(select(Medicine.brand_name).limit(1))
-    ).scalar_one()
+    known = (await db_session.execute(select(Medicine.brand_name).limit(1))).scalar_one()
 
     analysis = await PackagingService(db_session).analyse(
         raw_text=STRIP, batch_number="AM825005", drug_name=known, manufacturer=maker
@@ -608,12 +585,8 @@ async def test_the_logo_check_never_fails_a_strip(client: AsyncClient):
                 },
             )
         ).json()
-        check = next(
-            c for c in body["packaging"]["checks"] if c["id"] == "logo_geometry"
-        )
-        assert (
-            check["outcome"] != "outside_tolerance"
-        ), f"ratio {ratio} accused the strip"
+        check = next(c for c in body["packaging"]["checks"] if c["id"] == "logo_geometry")
+        assert check["outcome"] != "outside_tolerance", f"ratio {ratio} accused the strip"
 
 
 @pytest.mark.asyncio
@@ -681,9 +654,7 @@ async def test_run_together_words_are_not_a_spelling_problem(db_session: AsyncSe
     their spelling against the packet. Comparing with spaces removed scores it
     100 and the row goes quiet.
     """
-    known = (
-        await db_session.execute(select(Medicine.brand_name).limit(1))
-    ).scalar_one()
+    known = (await db_session.execute(select(Medicine.brand_name).limit(1))).scalar_one()
     run_together = known.replace(" ", "")
 
     analysis = await PackagingService(db_session).analyse(

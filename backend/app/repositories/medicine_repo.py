@@ -27,9 +27,7 @@ class MedicineRepository:
         changes only when the registry does.
         """
         stmt = select(Medicine.brand_name).distinct().limit(limit)
-        return [
-            name for name in (await self.session.execute(stmt)).scalars().all() if name
-        ]
+        return [name for name in (await self.session.execute(stmt)).scalars().all() if name]
 
     async def get_by_id(self, medicine_id: uuid.UUID) -> Medicine | None:
         """Retrieve medicine by primary key UUID."""

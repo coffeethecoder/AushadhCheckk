@@ -61,9 +61,7 @@ class ExtractedFields:
 class MLClient:
     """Talks to the ml-service over HTTP."""
 
-    def __init__(
-        self, base_url: str | None = None, timeout: float | None = None
-    ) -> None:
+    def __init__(self, base_url: str | None = None, timeout: float | None = None) -> None:
         self.base_url = (base_url or settings.ML_SERVICE_URL).rstrip("/")
         self.timeout = timeout or getattr(settings, "ML_SERVICE_TIMEOUT_SECONDS", 30.0)
 
@@ -76,9 +74,7 @@ class MLClient:
         except httpx.HTTPError:
             return False
 
-    async def extract_fields(
-        self, images: list[tuple[str, bytes, str]]
-    ) -> ExtractedFields:
+    async def extract_fields(self, images: list[tuple[str, bytes, str]]) -> ExtractedFields:
         """Run OCR over one or two strip photos.
 
         `images` is a list of (filename, content, content_type) — already
@@ -86,8 +82,7 @@ class MLClient:
         re-encoded JPEG, never the bytes the client sent.
         """
         files = [
-            ("images", (name, content, content_type))
-            for name, content, content_type in images
+            ("images", (name, content, content_type)) for name, content, content_type in images
         ]
 
         try:
@@ -134,9 +129,7 @@ class MLClient:
                 if response.status_code == 404:
                     # Fallback to /ml/ocr
                     files_ocr = [("images", (filename, image_bytes, content_type))]
-                    response = await client.post(
-                        f"{self.base_url}/ml/ocr", files=files_ocr
-                    )
+                    response = await client.post(f"{self.base_url}/ml/ocr", files=files_ocr)
 
                 if response.status_code != 200:
                     logger.error(
@@ -151,9 +144,7 @@ class MLClient:
 
                 return response.json()
         except httpx.ConnectError as exc:
-            logger.error(
-                "Failed to connect to ML service at %s: %s", self.base_url, exc
-            )
+            logger.error("Failed to connect to ML service at %s: %s", self.base_url, exc)
             raise MLServiceUnavailableError(
                 "ML service is currently unreachable",
                 status_code=503,

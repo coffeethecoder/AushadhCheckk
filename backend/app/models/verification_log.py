@@ -94,4 +94,6 @@ class VerificationLog(Base):
     )
 
     def __repr__(self) -> str:
-        return f"<VerificationLog(id={self.id}, batch='{self.batch_input}', verdict='{self.verdict}')>"
+        return (
+            f"<VerificationLog(id={self.id}, batch='{self.batch_input}', verdict='{self.verdict}')>"
+        )

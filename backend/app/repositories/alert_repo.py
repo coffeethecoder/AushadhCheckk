@@ -3,7 +3,7 @@
 import re
 import uuid
 from datetime import date
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,6 +12,9 @@ from app.models.batch import Batch
 from app.models.cdsco_alert import CDSCOAlert
 from app.models.manufacturer import Manufacturer
 from app.models.medicine import Medicine
+
+if TYPE_CHECKING:
+    from app.schemas.registry import RecallAnalyticsResponse
 
 
 class AlertRepository:
@@ -451,3 +454,107 @@ class AlertRepository:
             source_reference=source_reference,
         )
         return created, True
+
+    async def recall_analytics(
+        self,
+        *,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        state_filter: str | None = None,
+        zone_filter: str | None = None,
+    ) -> RecallAnalyticsResponse:
+        """Compute aggregated monthly, state, zone, and time-series metrics from published CDSCO alerts."""
+        from app.core.geo import extract_state, get_zone_for_state
+        from app.schemas.registry import (
+            DateRangeOut,
+            MonthlyRecallCount,
+            RecallAnalyticsResponse,
+            StateRecallCount,
+            TimeSeriesRecallCount,
+            ZoneRecallCount,
+        )
+
+        stmt = select(CDSCOAlert.alert_date, CDSCOAlert.manufacturer_reported).where(
+            CDSCOAlert.alert_date.is_not(None)
+        )
+
+        if date_from:
+            stmt = stmt.where(CDSCOAlert.alert_date >= date_from)
+        if date_to:
+            stmt = stmt.where(CDSCOAlert.alert_date <= date_to)
+
+        stmt = stmt.order_by(CDSCOAlert.alert_date.asc())
+
+        rows = (await self.session.execute(stmt)).all()
+
+        total_alerts = 0
+        min_date: date | None = None
+        max_date: date | None = None
+
+        monthly_counts: dict[str, int] = {}
+        state_counts: dict[tuple[str, str], int] = {}
+        zone_counts: dict[str, int] = {}
+        ts_counts: dict[tuple[str, str, str], int] = {}
+
+        target_state_clean = state_filter.strip().lower() if state_filter else None
+        target_zone_clean = zone_filter.strip().lower() if zone_filter else None
+
+        for row in rows:
+            alert_date: date = row[0]
+            mfg_reported: str = row[1] or ""
+
+            state = extract_state(mfg_reported)
+            zone = get_zone_for_state(state)
+
+            if target_state_clean and state.lower() != target_state_clean:
+                continue
+            if target_zone_clean and zone.lower() != target_zone_clean:
+                continue
+
+            total_alerts += 1
+            if min_date is None or alert_date < min_date:
+                min_date = alert_date
+            if max_date is None or alert_date > max_date:
+                max_date = alert_date
+
+            month_key = alert_date.strftime("%Y-%m")
+            monthly_counts[month_key] = monthly_counts.get(month_key, 0) + 1
+
+            state_key = (state, zone)
+            state_counts[state_key] = state_counts.get(state_key, 0) + 1
+
+            zone_counts[zone] = zone_counts.get(zone, 0) + 1
+
+            ts_key = (month_key, state, zone)
+            ts_counts[ts_key] = ts_counts.get(ts_key, 0) + 1
+
+        # Format sorted results
+        monthly = [
+            MonthlyRecallCount(month=m, count=c)
+            for m, c in sorted(monthly_counts.items(), key=lambda x: x[0])
+        ]
+        by_state = [
+            StateRecallCount(state=s, zone=z, count=c)
+            for (s, z), c in sorted(state_counts.items(), key=lambda x: (-x[1], x[0][0]))
+        ]
+        by_zone = [
+            ZoneRecallCount(zone=z, count=c)
+            for z, c in sorted(zone_counts.items(), key=lambda x: (-x[1], x[0]))
+        ]
+        time_series = [
+            TimeSeriesRecallCount(month=m, state=s, zone=z, count=c)
+            for (m, s, z), c in sorted(ts_counts.items(), key=lambda x: (x[0][0], -x[1], x[0][1]))
+        ]
+
+        # Use effective filter range if specified, otherwise data min/max
+        effective_from = date_from or min_date
+        effective_to = date_to or max_date
+
+        return RecallAnalyticsResponse(
+            total_alerts=total_alerts,
+            date_range=DateRangeOut(from_=effective_from, to=effective_to),
+            monthly=monthly,
+            by_state=by_state,
+            by_zone=by_zone,
+            time_series=time_series,
+        )

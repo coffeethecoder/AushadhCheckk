@@ -12,7 +12,12 @@ from app.repositories.batch_repo import BatchRepository
 from app.repositories.monitoring_repo import MonitoringRepository
 from app.repositories.scan_repo import ScanRepository
 from app.repositories.source_repo import SourceRepository
-from app.schemas.registry import RegistryFacets, RegistryStats, SearchResults
+from app.schemas.registry import (
+    RecallAnalyticsResponse,
+    RegistryFacets,
+    RegistryStats,
+    SearchResults,
+)
 from app.schemas.verification import BatchRecordOut, Coverage, RecordSource
 
 
@@ -171,3 +176,35 @@ class RegistryService:
         )
         await cache.set_json(key, facets.model_dump(mode="json"))
         return facets
+
+    async def recall_analytics(
+        self,
+        *,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        state: str | None = None,
+        zone: str | None = None,
+    ) -> RecallAnalyticsResponse:
+        """Aggregated recall counts across months, states, zones, and combined time series."""
+        last_ingest = await self.source_repo.latest_ingested_at()
+        key = version_key(
+            "recall_analytics",
+            last_ingest,
+            date_from.isoformat() if date_from else None,
+            date_to.isoformat() if date_to else None,
+            state.strip().lower() if state else None,
+            zone.strip().lower() if zone else None,
+        )
+
+        cached = await cache.get_json(key)
+        if cached is not None:
+            return RecallAnalyticsResponse.model_validate(cached)
+
+        response = await self.alert_repo.recall_analytics(
+            date_from=date_from,
+            date_to=date_to,
+            state_filter=state,
+            zone_filter=zone,
+        )
+        await cache.set_json(key, response.model_dump(mode="json"))
+        return response

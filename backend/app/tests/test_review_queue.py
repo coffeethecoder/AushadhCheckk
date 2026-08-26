@@ -253,9 +253,9 @@ async def test_reviewer_edits_are_what_gets_committed(
             select(CDSCOAlert).where(CDSCOAlert.id == uuid.UUID(body["committedAlertId"]))
         )
     ).scalar_one()
-    assert (
-        committed.drug_name_reported == corrected
-    ), "the reviewer's correction is what gets committed, not the parser's guess"
+    assert committed.drug_name_reported == corrected, (
+        "the reviewer's correction is what gets committed, not the parser's guess"
+    )
 
 
 @pytest.mark.asyncio

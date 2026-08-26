@@ -278,9 +278,7 @@ async def get_scan(
     status_code=status.HTTP_200_OK,
     summary="Watch this batch for future alerts",
 )
-async def monitor_scan(
-    scan_id: uuid.UUID, user: CurrentUser, db: DbSession
-) -> MonitorEnrolment:
+async def monitor_scan(scan_id: uuid.UUID, user: CurrentUser, db: DbSession) -> MonitorEnrolment:
     """Enrol the batch behind this scan in the backward channel (Zone 5).
 
     Signing in already enrols every scan automatically, so this endpoint exists

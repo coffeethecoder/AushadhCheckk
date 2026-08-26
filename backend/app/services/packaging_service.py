@@ -140,18 +140,14 @@ def _name_similarity(query: str, candidate: str, **_: object) -> float:
     flat_query = query.replace(" ", "")
     if len(flat_query) < MIN_DESPACED_QUERY:
         return token_score
-    return max(
-        token_score, float(fuzz.partial_ratio(flat_query, candidate.replace(" ", "")))
-    )
+    return max(token_score, float(fuzz.partial_ratio(flat_query, candidate.replace(" ", ""))))
 
 
 def _clean(lines: list[str] | None) -> list[str]:
     """Bound and normalise untrusted OCR text before any check reads it."""
     if not lines:
         return []
-    return [
-        line.strip()[:MAX_LINE] for line in lines[:MAX_LINES] if line and line.strip()
-    ]
+    return [line.strip()[:MAX_LINE] for line in lines[:MAX_LINES] if line and line.strip()]
 
 
 class PackagingService:
@@ -398,9 +394,7 @@ class PackagingService:
                     outcome="consistent" if found else "not_assessed",
                     confidence=0.7 if found else None,
                     note=(
-                        None
-                        if found
-                        else "Not found in the text read — often just unclear print."
+                        None if found else "Not found in the text read — often just unclear print."
                     ),
                     note_key=None if found else "markerNotFound",
                 )
@@ -630,9 +624,7 @@ class PackagingService:
 
         # Confidence rises as the spread falls, capped well short of certainty:
         # one weak signal read off a phone photo.
-        confidence = round(
-            max(0.4, min(0.75, 1.0 - (spread / SKEW_SPREAD_TOLERANCE))), 2
-        )
+        confidence = round(max(0.4, min(0.75, 1.0 - (spread / SKEW_SPREAD_TOLERANCE))), 2)
         return PackagingCheck(
             id="print_alignment",
             label=label,

@@ -106,9 +106,9 @@ async def test_description_is_stored_as_data_not_interpreted(client: AsyncClient
     )
 
     inbox = (await client.get("/reports")).json()
-    assert any(
-        r["description"] == injection for r in inbox["results"]
-    ), "stored verbatim — a reviewer must see exactly what was submitted"
+    assert any(r["description"] == injection for r in inbox["results"]), (
+        "stored verbatim — a reviewer must see exactly what was submitted"
+    )
 
     # And the database is intact.
     assert (await client.get("/auth/me")).status_code == 200

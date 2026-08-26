@@ -13,9 +13,11 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BeforeValidator
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import InvalidInputError, NotFoundError
+from app.core.geo import VALID_ZONES
 from app.db import get_db
 from app.schemas.registry import (
+    RecallAnalyticsResponse,
     RegistryFacets,
     RegistryStats,
     SearchResults,
@@ -47,6 +49,40 @@ OptionalDate = Annotated[date | None, BeforeValidator(_blank_to_none)]
 async def stats(db: DbSession) -> RegistryStats:
     """Registry size and freshness."""
     return await RegistryService(db).stats()
+
+
+@router.get(
+    "/stats/recalls",
+    response_model=RecallAnalyticsResponse,
+    summary="Recall analytics for graphs and dashboard",
+    description="Aggregated monthly, state, zone, and time-series recall metrics from published CDSCO alerts.",
+)
+async def recall_analytics(
+    db: DbSession,
+    date_from: Annotated[OptionalDate, Query(alias="from")] = None,
+    date_to: Annotated[OptionalDate, Query(alias="to")] = None,
+    state: Annotated[str | None, Query(max_length=100)] = None,
+    zone: Annotated[str | None, Query(max_length=50)] = None,
+) -> RecallAnalyticsResponse:
+    """Aggregated recall analytics with optional date, state, and zone filters."""
+    if date_from and date_to and date_from > date_to:
+        raise InvalidInputError("'from' date cannot be after 'to' date.")
+
+    canonical_zone: str | None = None
+    if zone and zone.strip():
+        z_clean = zone.strip().lower()
+        matched_zone = next((z for z in VALID_ZONES if z.lower() == z_clean), None)
+        if not matched_zone:
+            valid_list = ", ".join(sorted(VALID_ZONES))
+            raise InvalidInputError(f"Invalid zone '{zone}'. Must be one of: {valid_list}")
+        canonical_zone = matched_zone
+
+    return await RegistryService(db).recall_analytics(
+        date_from=date_from,
+        date_to=date_to,
+        state=state.strip() if state and state.strip() else None,
+        zone=canonical_zone,
+    )
 
 
 @router.get("/recent", response_model=list[BatchRecordOut], summary="Newest alerts")
