@@ -168,20 +168,91 @@ ingestion service is idempotent, so repeating that command does not create
 duplicate alerts. If no hosted database is configured, the workflow fails before
 committing the feed rather than reporting a partially completed refresh.
 
-### 6. Run it
+### 5b. Demo data and demo scripts
+
+Optional for development, **required before demoing**. All are idempotent.
 
 ```bash
-cd backend && .venv/bin/python -m uvicorn app.main:app --reload
+cd backend
+
+# A pharmacy with real flagged stock: 15 items, 6 matching published alerts.
+# Feeds /pharmacy, /pharmacy/inventory and /pharmacy/flagged.
+.venv/bin/python scripts/seed_demo_inventory.py --clear
+
+# Show the backward channel end to end in under a minute.
+# Scan and enrol a batch in the app first, then pass that batch number.
+.venv/bin/python scripts/demo_backward_channel.py --list        # enrolled batches
+.venv/bin/python scripts/demo_backward_channel.py <BATCH>       # publish + notify
+.venv/bin/python scripts/demo_backward_channel.py --undo        # reset and repeat
+
+# Plain-language explanations, if OPENROUTER_API_KEY is set (see below).
+.venv/bin/python scripts/warm_explanations.py --status
+.venv/bin/python scripts/warm_explanations.py --limit 10
+```
+
+`seed_demo_inventory.py` needs a **pharmacist account to own the stock**, since
+inventory is per-user and lives in the database, not in the repo. Register one in
+the app first (`/register`, role *pharmacist*), then either use
+`pharmacy-demo@example.com` or pass `--email you@example.com`. Running it against
+a fresh database without that account exits with a message saying so.
+
+It reads `docs/sample-pharmacy-stock.csv` — the same file to upload when demoing
+the bulk check at `/pharmacy/bulk-check`. Its headers are deliberately the ones a
+pharmacy's own export would use, so column mapping auto-detects.
+
+`demo_backward_channel.py` goes through the real ingestion service and the same
+`AlertService.sweep()` the monthly cron runs, so what appears is a genuine
+registry record — not a hand-inserted row. It refuses to run against a database
+whose URL does not look local.
+
+**Explanations are optional.** Without `OPENROUTER_API_KEY` the recalled screen
+simply omits the "What that means" row — no error, and at most 1.2s of delay.
+With a key, warm the cache first: free models rate-limit and rarely answer
+inside the inline budget, but a cached answer is served in ~5ms. Warming needs
+`REDIS_URL` set and Redis running, or nothing persists.
+
+### 6. Run it
+
+Three terminals. Postgres runs on its own (step 4).
+
+```bash
+cd backend && .venv/bin/python -m alembic upgrade head && .venv/bin/python -m uvicorn app.main:app --reload
+```
+
+```bash
+cd ml-service && .venv/bin/python -m uvicorn app.main:app --port 8001
 ```
 
 ```bash
 npm run dev --prefix frontend
 ```
 
+The ml-service reads photos. Skip it and the app still works — manual entry and
+every other screen are unaffected — but photo scans return "That check could not
+be completed".
+
+Note the `.venv/bin/python -m uvicorn` form for ml-service rather than a bare
+`uvicorn`. A bare command takes whichever interpreter is first on `PATH`, and
+starting it under the backend's venv gives a service that answers `/health` with
+`ok` while being unable to read anything, because the OCR models load lazily.
+
 Frontend on **http://localhost:5173** — that exact origin, since the backend's CORS
 allowlist is pinned to it and any other port fails as a misleading "could not reach the
-server". Backend health on http://localhost:8000/health, and
-http://localhost:8000/batches/stats should report ~6,364 batch records.
+server".
+
+Check all three before assuming it works:
+
+| | expected |
+| --- | --- |
+| http://localhost:8000/health | `{"status":"ok"}` |
+| http://localhost:8000/batches/stats | ~6,364 batch records |
+| **http://localhost:8001/ready** | `{"status":"ready","ocr":true}` |
+
+`/ready` is the one that matters for ml-service. `/health` answers before the
+models load, by design, so it says `ok` even when the reader is broken.
+
+Use `localhost`, not a LAN IP: the camera needs a secure context, `localhost`
+counts as one, and `getUserMedia` fails **silently** over plain HTTP.
 
 ---
 
@@ -200,6 +271,8 @@ http://localhost:8000/batches/stats should report ~6,364 batch records.
 | `JWT_SECRET is still the placeholder` | step 2's secret generation skipped | run it |
 | Every scan returns `no_alert_on_record` | registry empty | step 5's seed |
 | `Refusing to run tests against database 'aushadhcheck'` | `pytest` pointed at the dev DB | `createdb aushadhcheck_test` |
+| Photo scans fail with "That check could not be completed", but `:8001/health` says `ok` | ml-service started with the **wrong interpreter** — `/health` answers before the OCR models load, by design, so it reports healthy while unable to read anything | check `http://localhost:8001/ready`, not `/health`. It names the missing module (typically `No module named 'cv2'`). Restart with `cd ml-service && .venv/bin/python -m uvicorn app.main:app --port 8001` — the `.venv/bin/python -m` form matters, since bare `uvicorn` takes whichever is first on `PATH` |
+| Recalled screen shows no "What that means" row | `OPENROUTER_API_KEY` unset, the reason is not cached, or the model missed the 1.2s budget | expected and harmless. To fix: set the key, start Redis, and run `scripts/warm_explanations.py` |
 
 ### Browsing the database
 
