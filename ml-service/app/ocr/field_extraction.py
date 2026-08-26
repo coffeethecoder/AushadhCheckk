@@ -32,6 +32,23 @@ class MedicineOCREngine:
         "INC",
         "CO",
     ]
+    _COMMON_NAME_WORDS: ClassVar[set[str]] = {
+        "CAUTION",
+        "COMPOSITION",
+        "CONTAINS",
+        "DOSAGE",
+        "EXPIRY",
+        "FORMULATION",
+        "KEEP",
+        "MEDICINE",
+        "STORAGE",
+        "TABLET",
+        "TABLETS",
+        "TO",
+        "BY",
+        "FROM",
+        "WARNING",
+    }
 
     MIN_CONFIDENCE = 0.45
 
@@ -102,34 +119,33 @@ class MedicineOCREngine:
         return bool(match and match[1] >= 75)
 
     @classmethod
-    def _clean_date_string(cls, val: str) -> str:
+    def _clean_date_string(cls, val: str) -> str | None:
         val = val.upper().strip(" :.-_")
-        val = re.sub(r"\b0([A-Za-z]{2})\b", r"O\1", val)
+        month_names = (
+            "JANUARY|FEBRUARY|MARCH|APRIL|MAY|JUNE|JULY|AUGUST|"
+            "SEPTEMBER|OCTOBER|NOVEMBER|DECEMBER|JAN|FEB|MAR|APR|JUN|"
+            "JUL|AUG|SEP|OCT|NOV|DEC"
+        )
+        month_year = re.compile(
+            rf"^(?:(?:0?[1-9]|1[0-2])[./ -](?:\d{{2}}|\d{{4}})|"
+            rf"(?:\d{{2}}|\d{{4}})[./ -](?:0?[1-9]|1[0-2])|"
+            rf"(?:{month_names})[./ -](?:\d{{2}}|\d{{4}}))$",
+            re.IGNORECASE,
+        )
+        day_month_year = re.compile(
+            rf"^(?:\d{{1,2}}[./ -])?(?:(?:0?[1-9]|1[0-2])[./ -](?:\d{{2}}|\d{{4}})|"
+            rf"(?:{month_names})[./ -](?:\d{{2}}|\d{{4}}))$",
+            re.IGNORECASE,
+        )
+        if not month_year.fullmatch(val) and not day_month_year.fullmatch(val):
+            return None
 
-        m1 = re.match(r"^([A-Z]{3})[\.\-/\s]?(\d{2})$", val)
-        if m1:
-            val = f"{m1.group(1)} 20{m1.group(2)}"
-        else:
-            m2 = re.match(r"^(0[1-9]|1[0-2])[\.\-/\s]?(\d{2})$", val)
-            if m2:
-                val = f"{m2.group(1)}/20{m2.group(2)}"
-            else:
-                m3 = re.match(r"^(\d{1,2})[\.\-/](0[1-9]|1[0-2])[\.\-/](\d{2})$", val)
-                if m3:
-                    val = f"{m3.group(2)}/20{m3.group(3)}"
-                else:
-                    m4 = re.match(r"^(\d{1,2})[\.\-/](0[1-9]|1[0-2])[\.\-/](\d{4})$", val)
-                    if m4:
-                        val = f"{m4.group(2)}/{m4.group(3)}"
-                    else:
-                        m5 = re.match(r"^(\d{4})[\.\-/](0[1-9]|1[0-2])$", val)
-                        if m5:
-                            val = f"{m5.group(2)}/{m5.group(1)}"
+        numeric_year = re.search(r"(?:^|[./ -])(\d{2}|\d{4})$", val)
+        if numeric_year and len(numeric_year.group(1)) == 2:
+            val = f"{val[: numeric_year.start(1)]}20{numeric_year.group(1)}"
 
         parsed = dateparser.parse(val, settings={"PREFER_DAY_OF_MONTH": "first"})
-        if parsed:
-            return parsed.strftime("%m/%Y")
-        return val
+        return parsed.strftime("%m/%Y") if parsed else None
 
     @staticmethod
     def _parse_month_year(date_str: str | None):
@@ -320,7 +336,7 @@ class MedicineOCREngine:
                 best_raw_score = score
                 best_raw_match = cleaned
 
-        if best_raw_match and (best_raw_score >= 85 or conf < 0.85):
+        if best_raw_match and (best_raw_score >= 78 or conf < 0.85):
             return best_raw_match
         return candidate
 
@@ -612,6 +628,19 @@ class MedicineOCREngine:
 
     def _name_candidate_score(self, c: dict[str, Any], image_height: int) -> float:
         text = c["cleaned_text"]
+        words = re.findall(r"[A-Z]+", text.upper())
+        if len(text) < 3 or re.fullmatch(r"[\d\s./%-]+(?:MG|MCG|G|ML|IU)?", text.upper()):
+            return 0.0
+        if words and all(word in self._COMMON_NAME_WORDS for word in words):
+            return 0.0
+        if self._is_dosage_form_phrase(text) or self._looks_like_label_value(text):
+            return 0.0
+        if any(self._is_corp_word(word) for word in words):
+            return 0.0
+        if c.get("non_product_line"):
+            return 0.0
+        if c.get("near_corporate_context"):
+            return 0.0
         s = c["height"]
         if image_height and c["y_top"] < image_height * 0.4:
             s *= 1.3
@@ -636,6 +665,10 @@ class MedicineOCREngine:
         dict_score = c.get("dict_score", 0.0)
         s *= 1.0 + 2.5 * dict_score
         s *= c.get("prominence", 1.0)
+        s *= 1.0 + min(c.get("raw_frequency", 1), 3) * 0.35
+        s *= 1.0 + c.get("ner_score", 0.0) * 8.0
+        if text.isupper() and text.isalpha():
+            s *= 1.2
 
         if c.get("is_composition_text"):
             # This text was already confidently identified as the active
@@ -645,12 +678,6 @@ class MedicineOCREngine:
             # products sold under their generic name, it may legitimately be
             # the only good candidate.
             s *= 0.5
-
-        if dict_score < 0.5 and self._is_dosage_form_phrase(text):
-            s *= 0.15
-
-        if self._looks_like_label_value(text):
-            s *= 0.1
 
         return s
 
@@ -662,6 +689,7 @@ class MedicineOCREngine:
         composition_names: list[str] | None = None,
     ) -> str | None:
         merged = self._group_into_lines(blocks)
+        ner_candidates = self._ner_name_candidates(raw_lines)
         candidates = []
         seen = set()
         for m in merged:
@@ -676,7 +704,9 @@ class MedicineOCREngine:
                 )
                 prominence = max((b.get("prominence", 1.0) for b in m["blocks"]), default=1.0)
                 is_composition_text = bool(composition_names) and any(
-                    fuzz.ratio(cleaned_t.upper(), name.upper()) >= 90 for name in composition_names
+                    fuzz.ratio(cleaned_t.upper(), name.upper()) >= 90
+                    or fuzz.token_set_ratio(cleaned_t.upper(), name.upper()) >= 95
+                    for name in composition_names
                 )
                 candidates.append(
                     {
@@ -688,16 +718,197 @@ class MedicineOCREngine:
                         "conf": avg_conf,
                         "dict_score": self._drug_dict_score(cleaned_t),
                         "prominence": prominence,
+                        "raw_frequency": sum(
+                            1 for raw_line in raw_lines if cleaned_t.upper() == raw_line.upper()
+                        ),
+                        "ner_score": max(
+                            (
+                                score
+                                for entity, score in ner_candidates
+                                if fuzz.ratio(cleaned_t, entity) >= 90
+                            ),
+                            default=0.0,
+                        ),
+                        "exact_ner": any(
+                            fuzz.ratio(cleaned_t, entity) >= 90 for entity, _ in ner_candidates
+                        ),
                         "is_composition_text": is_composition_text,
+                        "non_product_line": self._is_non_product_line(cleaned_t, ner_candidates),
+                        "near_corporate_context": self._has_corporate_context(cleaned_t, raw_lines),
                     }
                 )
+
+        existing = {candidate["cleaned_text"].upper() for candidate in candidates}
+        for raw_line in raw_lines:
+            cleaned_t = re.sub(r"^[^\w\s]+|[^\w\s]+$", "", raw_line).strip()
+            if (
+                cleaned_t.upper() in existing
+                or len(cleaned_t) < 3
+                or self._is_excluded(cleaned_t)
+                or self._name_is_invalid(cleaned_t)
+                or self._is_non_product_line(cleaned_t, ner_candidates)
+            ):
+                continue
+            ner_score = max(
+                (score for entity, score in ner_candidates if fuzz.ratio(cleaned_t, entity) >= 90),
+                default=0.0,
+            )
+            if not ner_score:
+                continue
+            candidates.append(
+                {
+                    "cleaned_text": cleaned_t,
+                    "height": 1.0,
+                    "width": len(cleaned_t),
+                    "y_top": image_height,
+                    "word_count": len(cleaned_t.split()),
+                    "conf": 1.0,
+                    "dict_score": self._drug_dict_score(cleaned_t),
+                    "prominence": 1.0,
+                    "raw_frequency": sum(
+                        1 for raw_value in raw_lines if cleaned_t.upper() == raw_value.upper()
+                    ),
+                    "ner_score": ner_score,
+                    "exact_ner": True,
+                    "is_composition_text": False,
+                    "non_product_line": False,
+                    "near_corporate_context": self._has_corporate_context(cleaned_t, raw_lines),
+                }
+            )
+
+        existing = {candidate["cleaned_text"].upper() for candidate in candidates}
+        for raw_line in raw_lines:
+            cleaned_t = re.sub(r"^[^\w\s]+|[^\w\s]+$", "", raw_line).strip()
+            if (
+                cleaned_t.upper() in existing
+                or not re.fullmatch(r"[A-Z][A-Z0-9&./-]{2,24}", cleaned_t)
+                or self._name_is_invalid(cleaned_t)
+                or self._is_non_product_line(cleaned_t, ner_candidates)
+            ):
+                continue
+            candidates.append(
+                {
+                    "cleaned_text": cleaned_t,
+                    "height": 1.0,
+                    "width": len(cleaned_t),
+                    "y_top": image_height,
+                    "word_count": 1,
+                    "conf": 1.0,
+                    "dict_score": self._drug_dict_score(cleaned_t),
+                    "prominence": 1.0,
+                    "raw_frequency": sum(
+                        1 for raw_value in raw_lines if cleaned_t.upper() == raw_value.upper()
+                    ),
+                    "ner_score": 0.8,
+                    "exact_ner": False,
+                    "is_composition_text": False,
+                    "non_product_line": False,
+                    "near_corporate_context": self._has_corporate_context(cleaned_t, raw_lines),
+                }
+            )
 
         if not candidates:
             return None
 
+        candidates = [
+            candidate
+            for candidate in candidates
+            if self._name_candidate_score(candidate, image_height) > 0
+        ]
+        if not candidates:
+            return None
         candidates.sort(key=lambda c: self._name_candidate_score(c, image_height), reverse=True)
+        non_composition = [candidate for candidate in candidates if not candidate["is_composition_text"]]
+        if non_composition:
+            candidates = non_composition
+        uppercase_brands = [
+            candidate
+            for candidate in candidates
+            if candidate["cleaned_text"].isalpha()
+            and candidate["cleaned_text"].isupper()
+            and not candidate.get("near_corporate_context")
+            and (
+                candidate.get("exact_ner")
+                or candidate.get("raw_frequency", 0) > 1
+                or candidate.get("dict_score", 0.0) >= 0.5
+            )
+        ]
+        if uppercase_brands:
+            candidates = uppercase_brands
         top = candidates[0]
-        return self._refine_name(top["cleaned_text"], raw_lines, conf=top["conf"])
+        refined = self._refine_name(top["cleaned_text"], raw_lines, conf=top["conf"])
+        if refined and not self._name_is_invalid(refined):
+            return refined
+        return None
+
+    def _ner_name_candidates(self, raw_lines: list[str]) -> list[tuple[str, float]]:
+        """Return model-backed product candidates when an optional NER model exists."""
+        self._ner_entities = []
+        if self.nlp_gen is None or not raw_lines:
+            return []
+        try:
+            doc = self.nlp_gen("\n".join(raw_lines))
+        except Exception:
+            return []
+        candidates = []
+        for entity in doc.ents:
+            text = entity.text.strip()
+            self._ner_entities.append((text, entity.label_))
+            if entity.label_ not in {"PRODUCT", "ORG"} or len(text) < 3:
+                continue
+            if any(fuzz.token_set_ratio(text, line) >= 92 for line in raw_lines):
+                candidates.append((text, 1.0 if entity.label_ == "PRODUCT" else 0.8))
+        return candidates
+
+    def _is_non_product_line(
+        self, value: str, ner_candidates: list[tuple[str, float]]
+    ) -> bool:
+        if re.search(
+            r"\b(?:PLOT|ROAD|ROUTE|NAGAR|ESTATE|INDUSTRIAL|FLOOR|UNIT|PIN|DIST|EMAIL|TEL|PHONE)\b",
+            value,
+            re.I,
+        ):
+            return True
+        if re.search(r"\b\d{6}\b|\b\d{2,5}[/-]\d{2,5}\b", value):
+            return True
+        return any(
+            label in {"LOC", "GPE", "CARDINAL", "ORDINAL", "PERSON"}
+            and fuzz.token_set_ratio(value, entity) >= 90
+            for entity, label in getattr(self, "_ner_entities", [])
+        )
+
+    @staticmethod
+    def _has_corporate_context(value: str, raw_lines: list[str]) -> bool:
+        for index, line in enumerate(raw_lines):
+            if line.strip().upper() != value.strip().upper():
+                continue
+            nearby = " ".join(raw_lines[max(0, index - 2) : index + 3])
+            return bool(
+                re.search(
+                    r"\b(?:LABORATOR(?:Y|IES)|PHARMA|MANUFACTURED|MARKETED|PRIVATE|LIMITED)\b",
+                    nearby,
+                    re.I,
+                )
+                or any(
+                    MedicineOCREngine._is_corp_word(word)
+                    for word in re.findall(r"[A-Za-z]+", nearby)
+                    if len(word) >= 6
+                )
+            )
+        return False
+
+    @classmethod
+    def _name_is_invalid(cls, value: str) -> bool:
+        words = re.findall(r"[A-Z]+", value.upper())
+        return (
+            len(value.strip()) < 3
+            or bool(re.match(r"^(?:TO|BY|FROM|FOR|THE)\b", value.strip(), re.I))
+            or cls._is_dosage_form_phrase(value)
+            or bool(cls._LABEL_VALUE_RE.match(value.strip().upper()))
+            or bool(words) and all(word in cls._COMMON_NAME_WORDS for word in words)
+            or bool(words) and any(cls._is_corp_word(word) for word in words)
+            or bool(re.fullmatch(r"[\d\s./%-]*(?:MG|MCG|G|ML|IU)(?:[\d\s./%-]*(?:MG|MCG|G|ML|IU))*", value.upper()))
+        )
 
     _STRENGTH_RE = re.compile(r"\d+(?:\.\d+)?\s?(?:MG|MCG|G|ML|%|IU)\b", re.IGNORECASE)
 
@@ -715,15 +926,16 @@ class MedicineOCREngine:
                     continue
                 name = ent.text.strip()
                 key = name.upper()
-                if len(name) < 3 or key in seen:
+                evidence = self._chemical_ocr_evidence(name, raw_lines)
+                if not evidence or key in seen:
                     continue
                 seen.add(key)
-
-                window = full_text[ent.end_char : ent.end_char + 20]
-                strength_match = self._STRENGTH_RE.search(window)
+                strength_match = self._STRENGTH_RE.search(evidence)
                 strength = (
                     strength_match.group(0).upper().replace(" ", "") if strength_match else None
                 )
+                if not strength:
+                    continue
                 composition.append(
                     {
                         "name": name,
@@ -732,6 +944,20 @@ class MedicineOCREngine:
                         "source": "scispacy",
                     }
                 )
+
+            composition = [
+                item
+                for item in composition
+                if not any(
+                    item is other
+                    or re.sub(r"\W+", "", item["name"]).upper()
+                    == re.sub(r"\W+", "", other["name"]).upper()
+                    or re.sub(r"\W+", "", item["name"]).upper()
+                    not in re.sub(r"\W+", "", other["name"]).upper()
+                    for other in composition
+                    if len(other["name"]) > len(item["name"])
+                )
+            ]
 
         if not composition and getattr(self, "drug_dict", None):
             for line in raw_lines:
@@ -762,6 +988,32 @@ class MedicineOCREngine:
 
         return composition
 
+    def _chemical_ocr_evidence(self, entity: str, raw_lines: list[str]) -> str | None:
+        """Return nearby OCR text only for a plausible active ingredient entity."""
+        entity_clean = re.sub(r"\W+", "", entity).upper()
+        if len(entity_clean) < 4 or self._is_excluded(entity):
+            return None
+        matches = []
+        for index, line in enumerate(raw_lines):
+            line_clean = re.sub(r"\W+", "", line).upper()
+            if entity_clean not in line_clean:
+                continue
+            context = raw_lines[index : min(len(raw_lines), index + 2)]
+            context_text = " ".join(context)
+            if re.search(r"EXCIPIENT|COLOUR|COLOR|FLAVOUR|FLAVOR|Q\.S\b", context_text, re.I):
+                return None
+            if self._is_dosage_form_phrase(line) or self._looks_mashed(line):
+                continue
+            strength_on_line = bool(self._STRENGTH_RE.search(line))
+            strength_on_next = index + 1 < len(raw_lines) and bool(
+                self._STRENGTH_RE.search(raw_lines[index + 1])
+            )
+            matches.append((strength_on_line, strength_on_next, -len(line_clean), context_text))
+        if not matches:
+            return None
+        matches.sort(reverse=True)
+        return matches[0][3]
+
     @staticmethod
     def _format_composition(composition: list[dict[str, Any]]) -> str | None:
         if not composition:
@@ -772,7 +1024,7 @@ class MedicineOCREngine:
         return " + ".join(parts)
 
     _CORP_KEYWORDS = re.compile(
-        r"\b(?:PVT|LTD|LIMITED|PHARMA|PHARMACEUTICALS|LABORATORIES|LABS|INC|CO|CORP)\b",
+        r"\b(?:PVT|LTD|LIMITED|PHARMA|PHARMACEUTICALS|LABORATORIES|LABS|INDUSTRIES|INC|CO|CORP)\b",
         re.IGNORECASE,
     )
     _MFG_EXCLUDE = re.compile(
@@ -834,21 +1086,6 @@ class MedicineOCREngine:
             if cleaned:
                 candidates.append((cleaned, b.get("conf", 1.0), t))
 
-        if self.nlp_gen:
-            full_text = "\n".join(
-                line["text"] for line in lines if not self._MFG_EXCLUDE.search(line["text"])
-            )
-            doc = self.nlp_gen(full_text)
-            for ent in doc.ents:
-                if ent.label_ != "ORG":
-                    continue
-                org = ent.text.strip()
-                if self._MFG_EXCLUDE.search(org) or not self._CORP_KEYWORDS.search(org):
-                    continue
-                cleaned = self._clean_mfg_candidate(org)
-                if cleaned:
-                    candidates.append((cleaned, self._get_field_conf(cleaned, blocks), org))
-
         if not candidates:
             return None
 
@@ -870,7 +1107,6 @@ class MedicineOCREngine:
         candidate = re.sub(
             r"\b\d+\s*(?:TABLETS?|TABS?|CAPSULES?|CAPS?)\b", "", candidate, flags=re.I
         )
-        candidate = re.sub(r"^[a-zA-Z0-9]{3,7}\s+(?=[A-Z])", "", candidate)
         words = candidate.split()
         valid_words = [w for w in words if len(w) > 1 or w.isupper()]
         return " ".join(valid_words).strip(" :.-,()")
@@ -991,11 +1227,15 @@ class MedicineOCREngine:
                     after_key = t[match_k.end() :]
                     match_v = self._DATE_VAL_PATTERN.search(after_key)
                     if match_v:
-                        mfg_date = self._clean_date_string(match_v.group(1))
+                        parsed_date = self._clean_date_string(match_v.group(1))
+                        if parsed_date:
+                            mfg_date = parsed_date
                     elif i + 1 < len(lines) and not self._LIC_KEY.search(lines[i + 1]["text"]):
                         match_v = self._DATE_VAL_PATTERN.search(lines[i + 1]["text"])
                         if match_v:
-                            mfg_date = self._clean_date_string(match_v.group(1))
+                            parsed_date = self._clean_date_string(match_v.group(1))
+                            if parsed_date:
+                                mfg_date = parsed_date
 
             if not exp_date:
                 match_k = self._EXP_KEY.search(t)
@@ -1003,18 +1243,38 @@ class MedicineOCREngine:
                     after_key = t[match_k.end() :]
                     match_v = self._DATE_VAL_PATTERN.search(after_key)
                     if match_v:
-                        exp_date = self._clean_date_string(match_v.group(1))
+                        parsed_date = self._clean_date_string(match_v.group(1))
+                        if parsed_date:
+                            exp_date = parsed_date
                     elif i + 1 < len(lines):
                         match_v = self._DATE_VAL_PATTERN.search(lines[i + 1]["text"])
                         if match_v:
-                            exp_date = self._clean_date_string(match_v.group(1))
+                            parsed_date = self._clean_date_string(match_v.group(1))
+                            if parsed_date:
+                                exp_date = parsed_date
 
         if not batch_number:
             batch_number = self._batch_from_bare_no(lines)
         if not batch_number and self._has_batch_key(lines):
             batch_number = self._orphan_batch(lines, mfg_date, exp_date)
+        if batch_number:
+            batch_number = self._merge_split_batch(batch_number, lines)
 
         return batch_number, mfg_date, exp_date
+
+    def _merge_split_batch(self, batch_number: str, lines: list[dict[str, Any]]) -> str:
+        """Join a truncated batch value with an adjacent OCR fragment when safe."""
+        noise_suffixes = ("MAX", "MRP", "RS", "PRICE", "TAX", "INCL")
+        for line in lines:
+            fragments = re.findall(r"[A-Z0-9][A-Z0-9\-/]{2,14}", line["text"].upper())
+            for fragment in fragments:
+                if (
+                    fragment.startswith(batch_number.upper())
+                    and len(fragment) > len(batch_number)
+                    and not fragment.endswith(noise_suffixes)
+                ):
+                    return fragment
+        return batch_number
 
     def _batch_from_next_line(self, text: str) -> str | None:
         """Value on the line after the key — common when the code is ink-jetted.
