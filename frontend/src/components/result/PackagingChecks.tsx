@@ -1,4 +1,5 @@
 import { AlertTriangle, Check, Minus } from 'lucide-react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Card, CardTitle } from '../ui/Card';
 import { formatPercent } from '../../lib/format';
@@ -36,6 +37,27 @@ const OUTCOME: Record<
   },
 };
 
+/**
+ * Resolve a check's wording into the reader's language.
+ *
+ * The backend composes these strings, so it sends a stable key alongside the
+ * English text and the copy lives here with the rest of the translations. The
+ * English falls back in for a check stored before its key existed — packaging
+ * observations are replayed from the scan row, so old rows outlive new code.
+ */
+function checkLabel(t: TFunction, check: PackagingCheck): string {
+  const key = `result.packaging.checks.${check.id}`;
+  const translated = t(key, { defaultValue: '' });
+  return translated || check.label;
+}
+
+function checkNote(t: TFunction, check: PackagingCheck): string | null {
+  if (!check.noteKey) return check.note;
+  const key = `result.packaging.notes.${check.noteKey}`;
+  const translated = t(key, { ...(check.noteParams ?? {}), defaultValue: '' });
+  return translated || check.note;
+}
+
 export function PackagingChecks({ analysis }: { analysis: PackagingAnalysis | null }) {
   const { t } = useTranslation();
 
@@ -67,13 +89,14 @@ export function PackagingChecks({ analysis }: { analysis: PackagingAnalysis | nu
         {analysis.checks.map((check) => {
           const outcome = OUTCOME[check.outcome];
           const Icon = outcome.icon;
+          const note = checkNote(t, check);
           return (
             <li key={check.id} className="flex items-start gap-2.5 text-sm">
               <Icon aria-hidden className={`mt-0.5 size-4 shrink-0 ${outcome.className}`} />
               <span className="min-w-0">
-                <span className="text-slate-800">{check.label}</span>
+                <span className="text-slate-800">{checkLabel(t, check)}</span>
                 <span className="sr-only"> — {t(outcome.labelKey)}</span>
-                {check.note && <span className="block text-xs text-slate-500">{check.note}</span>}
+                {note && <span className="block text-xs text-slate-500">{note}</span>}
                 {check.confidence !== null && (
                   <span className="block text-xs text-slate-500">
                     {t('result.packaging.confidence', {

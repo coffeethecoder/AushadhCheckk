@@ -30,6 +30,7 @@ from app.schemas.alerts import MonitorEnrolment
 from app.schemas.verification import (
     ExtractedFieldsOut,
     ManualScanRequest,
+    PackagingEvidence,
     ScanHistoryResults,
     ScanSummary,
     TextRegion,
@@ -95,6 +96,7 @@ async def verify_scan(
         mfg_date=payload.mfg_date,
         exp_date=payload.exp_date,
         raw_text=payload.raw_text,
+        packaging_evidence=payload.packaging_evidence,
     )
     return await service.verify(request, user_id=user.id if user else None)
 
@@ -170,6 +172,11 @@ async def scan_image(
         regions={k: TextRegion(**v) for k, v in fields.regions.items()},
         image_url=None,
         raw_text=fields.raw_text,
+        packaging_evidence=(
+            PackagingEvidence.model_validate(fields.packaging_evidence)
+            if fields.packaging_evidence
+            else None
+        ),
     )
 
 
@@ -271,7 +278,9 @@ async def get_scan(
     status_code=status.HTTP_200_OK,
     summary="Watch this batch for future alerts",
 )
-async def monitor_scan(scan_id: uuid.UUID, user: CurrentUser, db: DbSession) -> MonitorEnrolment:
+async def monitor_scan(
+    scan_id: uuid.UUID, user: CurrentUser, db: DbSession
+) -> MonitorEnrolment:
     """Enrol the batch behind this scan in the backward channel (Zone 5).
 
     Signing in already enrols every scan automatically, so this endpoint exists

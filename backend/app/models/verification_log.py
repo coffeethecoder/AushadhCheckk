@@ -2,10 +2,10 @@
 
 import uuid
 from datetime import datetime
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from sqlalchemy import DateTime, Float, ForeignKey, String, func
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
@@ -69,6 +69,17 @@ class VerificationLog(Base):
         nullable=True,
         index=True,
     )
+    # Zone 4 observations, stored as served (Invariant I5: observations only).
+    #
+    # Persisted rather than recomputed because the result screen reads through
+    # GET /scan/{id}, and the inputs — the OCR text and the image measurements —
+    # exist only during the scan. Without this the checks were computed on every
+    # scan and thrown away, and the panel always read "no packaging checks ran".
+    #
+    # Same reasoning as `verdict` itself: a user revisiting a scan sees what
+    # they were originally shown, not a fresh interpretation.
+    packaging: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -83,6 +94,4 @@ class VerificationLog(Base):
     )
 
     def __repr__(self) -> str:
-        return (
-            f"<VerificationLog(id={self.id}, batch='{self.batch_input}', verdict='{self.verdict}')>"
-        )
+        return f"<VerificationLog(id={self.id}, batch='{self.batch_input}', verdict='{self.verdict}')>"

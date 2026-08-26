@@ -25,6 +25,8 @@ from app.schemas.verification import (
     Coverage,
     DrugProfile,
     ManufacturerProfile,
+    PackagingAnalysis,
+    PackagingEvidence,
     RecordSource,
     ScanHistoryItem,
     ScanHistoryResults,
@@ -86,7 +88,7 @@ class VerificationService:
         raw_batch, raw_drug, raw_mfg, ocr_conf = self._unpack(request)
         # Only present when the scan came from a photo. Manual entry has no
         # packaging to examine, which is what keeps `packaging` null there.
-        raw_text, mfg_date, exp_date = self._packaging_inputs(request)
+        raw_text, mfg_date, exp_date, evidence = self._packaging_inputs(request)
 
         # 1. Input normalisation.
         norm_batch = normalize_batch_number(str(raw_batch) if raw_batch else "")
@@ -117,6 +119,7 @@ class VerificationService:
                 raw_text=raw_text,
                 mfg_date=mfg_date,
                 exp_date=exp_date,
+                evidence=evidence,
             )
 
         # 3. Deterministic exact batch lookup.
@@ -135,7 +138,9 @@ class VerificationService:
                 matched_batch_id=None,
                 matched_record=None,
                 coverage=await self._coverage(),
-                manufacturer_profile=await self.profiles.manufacturer_profile(norm_mfg or ""),
+                manufacturer_profile=await self.profiles.manufacturer_profile(
+                    norm_mfg or ""
+                ),
                 drug_profile=await self.profiles.drug_profile(norm_drug or ""),
                 registry_updated_at=registry_updated_at,
                 now=now,
@@ -144,23 +149,36 @@ class VerificationService:
                 raw_text=raw_text,
                 mfg_date=mfg_date,
                 exp_date=exp_date,
+                evidence=evidence,
             )
 
         # 4. Resolve the best matching batch and its published alerts.
         primary_batch = matched_batches[0]
         if len(matched_batches) > 1:
             for b in matched_batches:
-                if norm_drug and b.medicine and norm_drug in b.medicine.brand_name.upper():
+                if (
+                    norm_drug
+                    and b.medicine
+                    and norm_drug in b.medicine.brand_name.upper()
+                ):
                     primary_batch = b
                     break
-                if norm_mfg and b.manufacturer and norm_mfg in b.manufacturer.name.upper():
+                if (
+                    norm_mfg
+                    and b.manufacturer
+                    and norm_mfg in b.manufacturer.name.upper()
+                ):
                     primary_batch = b
                     break
 
         alerts = await self.alert_repo.find_alerts_for_batch(primary_batch.id)
 
-        brand_name = primary_batch.medicine.brand_name if primary_batch.medicine else None
-        manufacturer_name = primary_batch.manufacturer.name if primary_batch.manufacturer else None
+        brand_name = (
+            primary_batch.medicine.brand_name if primary_batch.medicine else None
+        )
+        manufacturer_name = (
+            primary_batch.manufacturer.name if primary_batch.manufacturer else None
+        )
 
         if alerts:
             return await self._respond(
@@ -180,6 +198,7 @@ class VerificationService:
                 raw_text=raw_text,
                 mfg_date=mfg_date,
                 exp_date=exp_date,
+                evidence=evidence,
             )
 
         # Batch is known but carries no published alert — still State B. Here we
@@ -194,7 +213,9 @@ class VerificationService:
             matched_batch_id=primary_batch.id,
             matched_record=None,
             coverage=await self._coverage(),
-            manufacturer_profile=await self.profiles.manufacturer_profile(manufacturer_name or ""),
+            manufacturer_profile=await self.profiles.manufacturer_profile(
+                manufacturer_name or ""
+            ),
             drug_profile=await self.profiles.drug_profile(brand_name or ""),
             registry_updated_at=registry_updated_at,
             now=now,
@@ -203,6 +224,7 @@ class VerificationService:
             raw_text=raw_text,
             mfg_date=mfg_date,
             exp_date=exp_date,
+            evidence=evidence,
         )
 
     async def get_scan(
@@ -243,7 +265,9 @@ class VerificationService:
             else None
         )
         drug_profile = (
-            await self.profiles.drug_profile(log.drug_input or "") if is_state_b else None
+            await self.profiles.drug_profile(log.drug_input or "")
+            if is_state_b
+            else None
         )
 
         return VerificationResponse(
@@ -262,6 +286,13 @@ class VerificationService:
             coverage=coverage,
             manufacturer_profile=manufacturer_profile,
             drug_profile=drug_profile,
+            # Replayed from the row, not recomputed: the OCR text and image
+            # measurements these came from existed only during the scan.
+            packaging=(
+                PackagingAnalysis.model_validate(log.packaging)
+                if log.packaging
+                else None
+            ),
             monitoring=await self.alerts.monitoring_state(user_id, log.batch_input),
         )
 
@@ -313,7 +344,9 @@ class VerificationService:
         return ScanSummary(
             total_scans=sum(counts.values()),
             with_published_alert=counts.get(VerificationVerdict.RECALLED.value, 0),
-            no_alert_on_record=counts.get(VerificationVerdict.NO_ALERT_ON_RECORD.value, 0),
+            no_alert_on_record=counts.get(
+                VerificationVerdict.NO_ALERT_ON_RECORD.value, 0
+            ),
             not_matched=counts.get(VerificationVerdict.NOT_IN_REGISTRY.value, 0),
             # This one IS the user's own count, unlike the global figure Zone 5
             # shows: the dashboard tile is answering "how many of my batches are
@@ -328,21 +361,31 @@ class VerificationService:
     @staticmethod
     def _packaging_inputs(
         request: "VerificationRequest | dict[str, Any] | str",
-    ) -> tuple[list[str] | None, str | None, str | None]:
+    ) -> tuple[list[str] | None, str | None, str | None, PackagingEvidence | None]:
         """Photo-only inputs for the Zone 4 checks.
 
-        All three are absent for a manual batch entry, which is exactly what
+        All of these are absent for a manual batch entry, which is exactly what
         makes `packaging` null there — a manual entry has no packaging to look
         at, and an empty panel would imply we looked.
+
+        `packaging_evidence` holds the measurements ml-service took at photo
+        time, carried back through the confirm step the same way `raw_text` is.
+        Measurements, not conclusions — see `PackagingEvidence` for why.
         """
         if isinstance(request, str):
-            return None, None, None
+            return None, None, None, None
         if isinstance(request, dict):
-            return request.get("raw_text"), request.get("mfg_date"), request.get("exp_date")
+            return (
+                request.get("raw_text"),
+                request.get("mfg_date"),
+                request.get("exp_date"),
+                request.get("packaging_evidence"),
+            )
         return (
             getattr(request, "raw_text", None),
             getattr(request, "mfg_date", None),
             getattr(request, "exp_date", None),
+            getattr(request, "packaging_evidence", None),
         )
 
     @staticmethod
@@ -422,7 +465,9 @@ class VerificationService:
             total_batch_records=await self.batch_repo.count_all(),
             total_alerts_ingested=await self.alert_repo.count_all(),
             last_ingest_date=await self.source_repo.latest_ingested_at(),
-            earliest_alert_date=_as_datetime(await self.alert_repo.earliest_alert_date()),
+            earliest_alert_date=_as_datetime(
+                await self.alert_repo.earliest_alert_date()
+            ),
             monitored_batch_count=await self.alerts.monitoring.count_all(),
         )
 
@@ -447,6 +492,7 @@ class VerificationService:
         raw_text: list[str] | None = None,
         mfg_date: str | None = None,
         exp_date: str | None = None,
+        evidence: PackagingEvidence | None = None,
     ) -> VerificationResponse:
         """Write the audit row and build the response.
 
@@ -454,6 +500,20 @@ class VerificationService:
         traceable to the query that produced it.
         """
         latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
+
+        # Zone 4. Computed AFTER the verdict above and stored alongside it, so
+        # revisiting the scan shows the observations that were actually served.
+        # Invariant I1 is untouched: these cannot influence a verdict that has
+        # already been decided by the registry lookup.
+        packaging = await self.packaging.analyse(
+            raw_text=raw_text,
+            batch_number=batch_number,
+            drug_name=drug_name,
+            manufacturer=manufacturer,
+            mfg_date=mfg_date,
+            exp_date=exp_date,
+            evidence=evidence,
+        )
 
         log = VerificationLog(
             batch_input=batch_number[:100],
@@ -466,6 +526,7 @@ class VerificationService:
             # None for a guest scan, which is deliberate: guest scans are
             # session-scoped and not linked to a person (§3.9).
             user_id=user_id,
+            packaging=packaging.model_dump(mode="json") if packaging else None,
         )
         self.session.add(log)
         await self.session.commit()
@@ -485,16 +546,6 @@ class VerificationService:
             await self.session.commit()
 
         monitoring = await self.alerts.monitoring_state(user_id, batch_number)
-
-        # Zone 4. Runs AFTER the verdict above and cannot influence it
-        # (Invariant I1) — in the response these are siblings, never inputs.
-        packaging = await self.packaging.analyse(
-            raw_text=raw_text,
-            batch_number=batch_number,
-            manufacturer=manufacturer,
-            mfg_date=mfg_date,
-            exp_date=exp_date,
-        )
 
         return VerificationResponse(
             id=log.id,

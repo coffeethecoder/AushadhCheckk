@@ -96,6 +96,10 @@ export default function ScanConfirm() {
         // checks. The user's corrections are compared against it — they do not
         // replace it (Invariant I5: observations about what was printed).
         ...(extracted?.rawText?.length ? { rawText: extracted.rawText } : {}),
+        // Measurements from the photo, passed through untouched. The photo
+        // itself does not survive this step, so this is the only way the
+        // Zone 4 image checks can run at verify time.
+        ...(extracted?.packagingEvidence ? { packagingEvidence: extracted.packagingEvidence } : {}),
       }),
     onSuccess: (result) => {
       void navigate(`/scan/result/${result.id}`);

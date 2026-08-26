@@ -23,7 +23,9 @@ class MLServiceUnavailableError(Exception):
     """The ML service could not be reached or did not answer in time."""
 
     def __init__(
-        self, message: str = "ML service is currently unreachable", status_code: int = 503
+        self,
+        message: str = "ML service is currently unreachable",
+        status_code: int = 503,
     ) -> None:
         super().__init__(message)
         self.message = message
@@ -51,12 +53,17 @@ class ExtractedFields:
     confidence: dict[str, float] = field(default_factory=dict)
     regions: dict[str, dict[str, float]] = field(default_factory=dict)
     raw_text: list[str] = field(default_factory=list)
+    # Packaging measurements from the label geometry. Numbers only — the
+    # backend decides what they mean (app/services/packaging_service.py).
+    packaging_evidence: dict[str, Any] | None = None
 
 
 class MLClient:
     """Talks to the ml-service over HTTP."""
 
-    def __init__(self, base_url: str | None = None, timeout: float | None = None) -> None:
+    def __init__(
+        self, base_url: str | None = None, timeout: float | None = None
+    ) -> None:
         self.base_url = (base_url or settings.ML_SERVICE_URL).rstrip("/")
         self.timeout = timeout or getattr(settings, "ML_SERVICE_TIMEOUT_SECONDS", 30.0)
 
@@ -69,7 +76,9 @@ class MLClient:
         except httpx.HTTPError:
             return False
 
-    async def extract_fields(self, images: list[tuple[str, bytes, str]]) -> ExtractedFields:
+    async def extract_fields(
+        self, images: list[tuple[str, bytes, str]]
+    ) -> ExtractedFields:
         """Run OCR over one or two strip photos.
 
         `images` is a list of (filename, content, content_type) — already
@@ -77,7 +86,8 @@ class MLClient:
         re-encoded JPEG, never the bytes the client sent.
         """
         files = [
-            ("images", (name, content, content_type)) for name, content, content_type in images
+            ("images", (name, content, content_type))
+            for name, content, content_type in images
         ]
 
         try:
@@ -105,6 +115,8 @@ class MLClient:
             confidence=payload.get("confidence") or {},
             regions=payload.get("regions") or {},
             raw_text=payload.get("raw_text") or payload.get("rawText") or [],
+            packaging_evidence=payload.get("packagingEvidence")
+            or payload.get("packaging_evidence"),
         )
 
     async def extract_medicine_info(
@@ -122,11 +134,15 @@ class MLClient:
                 if response.status_code == 404:
                     # Fallback to /ml/ocr
                     files_ocr = [("images", (filename, image_bytes, content_type))]
-                    response = await client.post(f"{self.base_url}/ml/ocr", files=files_ocr)
+                    response = await client.post(
+                        f"{self.base_url}/ml/ocr", files=files_ocr
+                    )
 
                 if response.status_code != 200:
                     logger.error(
-                        "ML service returned error %d: %s", response.status_code, response.text
+                        "ML service returned error %d: %s",
+                        response.status_code,
+                        response.text,
                     )
                     raise MLServiceUnavailableError(
                         f"ML service error: {response.text}",
@@ -135,7 +151,9 @@ class MLClient:
 
                 return response.json()
         except httpx.ConnectError as exc:
-            logger.error("Failed to connect to ML service at %s: %s", self.base_url, exc)
+            logger.error(
+                "Failed to connect to ML service at %s: %s", self.base_url, exc
+            )
             raise MLServiceUnavailableError(
                 "ML service is currently unreachable",
                 status_code=503,

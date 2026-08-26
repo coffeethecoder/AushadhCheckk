@@ -141,4 +141,9 @@ async def ocr_endpoint(images: Annotated[list[UploadFile], File()]) -> dict[str,
         # there is nothing to localise. The contract allows omitting this, and
         # the UI degrades to fields-only rather than showing invented regions.
         "regions": {},
+        "rawText": result.get("raw_text") or [],
+        # Packaging MEASUREMENTS for Zone 4 — numbers, never conclusions. The
+        # backend applies the thresholds and writes every word the user reads,
+        # so a tampered payload cannot mint a clean packaging panel.
+        "packagingEvidence": result.get("packaging_evidence"),
     }

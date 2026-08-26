@@ -15,6 +15,22 @@ class MedicineRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
+    async def all_brand_names(self, limit: int = 20_000) -> list[str]:
+        """Every distinct medicine name in the registry, for fuzzy comparison.
+
+        The vocabulary behind the packaging spelling check. This is a better
+        source than a bundled word list: it is our own data, it needs no
+        external fetch, and it is exactly the set of medicines CDSCO writes
+        about — which is the vocabulary a strip in an Indian pharmacy will use.
+
+        Bounded, and cached by the caller against the ingest stamp: the list
+        changes only when the registry does.
+        """
+        stmt = select(Medicine.brand_name).distinct().limit(limit)
+        return [
+            name for name in (await self.session.execute(stmt)).scalars().all() if name
+        ]
+
     async def get_by_id(self, medicine_id: uuid.UUID) -> Medicine | None:
         """Retrieve medicine by primary key UUID."""
         stmt = select(Medicine).where(Medicine.id == medicine_id)
