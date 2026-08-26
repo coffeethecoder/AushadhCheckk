@@ -11,6 +11,7 @@ python-dateutil==2.9.0.post0
 
 # --- fetching (allowlisted hosts only, public-IP check — SSRF guard) ---
 httpx==0.28.1
+requests==2.32.4
 tenacity==9.1.4
 
 # --- validation (every row, Invariant I3) ---

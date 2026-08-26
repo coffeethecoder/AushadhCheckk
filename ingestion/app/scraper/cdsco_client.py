@@ -126,8 +126,9 @@ def row_to_record(row: dict[str, Any], month_param: str) -> dict[str, Any] | Non
 
 
 def fetch_live_records(
-    limit: int | None = 10,
+    limit: int | None = None,
     session: requests.Session | None = None,
+    fail_on_error: bool = False,
 ) -> list[dict[str, Any]]:
     """Scrape CDSCO portal and return a list of structured dictionary records."""
     if session is None:
@@ -135,13 +136,15 @@ def fetch_live_records(
 
     years = fetch_reporting_years(session)
     records: list[dict[str, Any]] = []
+    failures: list[str] = []
 
     for year in reversed(years):  # newest years first
         for month in reversed(MONTHS):
             month_param = f"{month}-{year}"
             try:
                 rows = fetch_month(session, month_param)
-            except Exception:
+            except Exception as exc:
+                failures.append(f"{month_param}: {type(exc).__name__}")
                 continue
 
             if not rows:
@@ -155,7 +158,38 @@ def fetch_live_records(
                         return records
             time.sleep(0.2)
 
+    if fail_on_error and failures:
+        raise RuntimeError(
+            f"CDSCO fetch failed for {len(failures)} month(s): {', '.join(failures[:5])}"
+        )
     return records
+
+
+def write_records(records: list[dict[str, Any]], output_dir: str) -> None:
+    """Write the aligned JSON feed and CSV export used by the registry loader."""
+    from pathlib import Path
+
+    directory = Path(output_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    columns = {
+        "drug_name": [r["drug_name"] for r in records],
+        "batch_number": [r["batch_number"] for r in records],
+        "manufacturer": [r["manufacturer"] for r in records],
+        "mfg_date": [r["mfg_date"] for r in records],
+        "exp_date": [r["exp_date"] for r in records],
+        "nsq_result": [r["nsq_result"] for r in records],
+        "reporting_lab": [r["reporting_lab"] for r in records],
+        "reported_by": [r["reported_by"] for r in records],
+        "source_month": [r["source_month"] for r in records],
+    }
+
+    with (directory / "nsq_data.json").open("w", encoding="utf-8") as output:
+        json.dump(columns, output, indent=2)
+
+    with (directory / "nsq_data.csv").open("w", newline="", encoding="utf-8") as output:
+        writer = csv.DictWriter(output, fieldnames=list(columns.keys()))
+        writer.writeheader()
+        writer.writerows(records)
 
 
 # ---------------------------------------------------------------- main

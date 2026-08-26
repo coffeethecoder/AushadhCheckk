@@ -147,6 +147,27 @@ That loads ~6,400 real CDSCO NSQ records. Without it you get a running API over 
 registry, and every scan returns `no_alert_on_record`. Windows: `.venv\Scripts\python.exe`
 in place of `.venv/bin/python`.
 
+### Monthly CDSCO refresh
+
+`.github/workflows/ingest-cron.yml` runs on GitHub's hosted runner at 02:00 IST
+on the 2nd of every month. It fetches the complete CDSCO JSON feed and commits
+changed `backend/data/cdsco/nsq_data.json` and `nsq_data.csv`, while retaining a
+90-day workflow artifact. Your laptop does not need to be online.
+
+Test it from **Actions -> Ingest Cron -> Run workflow**. Add the hosted database
+connection string as the `INGEST_DATABASE_URL` repository or environment secret.
+It should use a restricted ingestion database user, include TLS where the
+provider supports it, and use the SQLAlchemy async form
+`postgresql+asyncpg://...`. The workflow runs Alembic migrations and then the
+idempotent `seed_cdsco.py --commit` command before committing the refreshed feed.
+The repository must allow workflows to write contents, and workflow changes must
+be merged into the default branch before the schedule can run.
+
+The hosted database is now refreshed in the same monthly run. The database
+ingestion service is idempotent, so repeating that command does not create
+duplicate alerts. If no hosted database is configured, the workflow fails before
+committing the feed rather than reporting a partially completed refresh.
+
 ### 6. Run it
 
 ```bash

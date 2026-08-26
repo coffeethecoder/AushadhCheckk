@@ -1,21 +1,25 @@
-"""Ingestion worker entrypoint (cron).
+"""One-shot CDSCO JSON ingestion entrypoint for scheduled runners."""
 
-Scaffold state: does nothing and exits 0.
-
-Intended run order: discover -> download (allowlisted hosts, public-IP check)
--> store raw PDF + checksum immutably -> parse -> normalise -> validate
--> commit valid rows, queue the rest for review.
-
-Never fetches a URL derived from user input, and every LLM-extracted row goes to
-the review queue rather than the registry (Invariants I3, I7 · CLAUDE.md §3.5).
-"""
-
+import os
 import sys
+
+from app.scraper.cdsco_client import fetch_live_records, write_records
 
 
 def main() -> int:
-    """Run one ingest cycle. Returns a process exit code."""
-    # TODO: wire scraper -> parser -> normalise -> validate -> loader.
+    """Fetch the complete CDSCO feed and write durable JSON/CSV exports."""
+    try:
+        records = fetch_live_records(limit=None, fail_on_error=True)
+        if not records:
+            raise RuntimeError(
+                "CDSCO returned no usable records; refusing to overwrite the feed"
+            )
+        output_dir = os.environ.get("INGEST_OUTPUT_DIR", "backend/data/cdsco")
+        write_records(records, output_dir)
+        sys.stdout.write(f"Wrote {len(records)} CDSCO records to {output_dir}\n")
+    except Exception as exc:
+        sys.stderr.write(f"CDSCO ingestion failed: {type(exc).__name__}: {exc}\n")
+        return 1
     return 0
 
 
