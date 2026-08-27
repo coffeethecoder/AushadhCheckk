@@ -402,7 +402,7 @@ function RecallAnalytics() {
 
   const filteredMonthlyData = useMemo(() => {
     if (selectedYear === 'all') {
-      return monthlyData;
+      return monthlyData.slice(-12);
     }
 
     return monthlyData.filter((item) => {
