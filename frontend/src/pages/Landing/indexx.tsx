@@ -1,16 +1,17 @@
 // P1 — Landing / Home · /
 //
 // AushadhCheck landing page.
-// Guest scanning is allowed: the core flow is never gated behind signup. 
+// Guest scanning is allowed: the core flow is never gated behind signup.
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 
 import {
+  AlertCircle,
   Camera,
-  FileSearch,
+  FileText,
   Info,
   Keyboard,
   Layers,
@@ -32,6 +33,9 @@ import {
   CartesianGrid,
   Tooltip,
 } from 'recharts';
+
+import LandingHeroImg from '../../assets/landingpage.png';
+import { GlobalSpotlight, ParticleCard } from '../../components/ui/MagicBento';
 
 import * as registryApi from '../../api/registry';
 
@@ -98,25 +102,26 @@ interface StatCardProps {
 
 function StatCard({ icon: Icon, value, label, description }: StatCardProps) {
   return (
-    <Card className="group relative overflow-hidden border-slate-200 bg-white p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-sm">
-      <div className="flex items-start justify-between gap-4">
+    <ParticleCard
+      className="magic-bento-card magic-bento-card--border-glow group relative border-slate-200 bg-white p-5 hover:-translate-y-0.5 hover:shadow-md hover:bg-gradient-to-br hover:from-white hover:to-brand-50/50"
+      enableTilt={true}
+      enableMagnetism={false}
+      clickEffect={true}
+      particleCount={8}
+    >
+      <div className="flex items-start justify-between gap-4 relative z-10">
         <div className="min-w-0">
-          <dd className="text-2xl font-semibold tracking-tight text-brand-900">{value}</dd>
-
-          <dt className="mt-1 text-sm font-medium text-slate-700">{label}</dt>
-
-          {description && <p className="mt-1 text-xs text-slate-500">{description}</p>}
+          <dd className="text-3xl lg:text-4xl font-bold tracking-tight text-brand-900">{value}</dd>
+          <dt className="mt-2 truncate text-sm font-medium text-slate-700">{label}</dt>
+          {description && (
+            <p className="mt-1 text-xs text-slate-500">{description}</p>
+          )}
         </div>
-
-        {/* Minimal transparent icon */}
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-lg">
-          <Icon
-            aria-hidden
-            className="size-5 text-brand-700 transition-transform duration-200 group-hover:scale-110"
-          />
+        <div className="flex shrink-0 items-center justify-center rounded-full bg-brand-50 p-3 text-brand-700 transition-colors group-hover:bg-brand-100">
+          <Icon className="h-6 w-6" aria-hidden="true" />
         </div>
       </div>
-    </Card>
+    </ParticleCard>
   );
 }
 
@@ -126,6 +131,7 @@ function StatCard({ icon: Icon, value, label, description }: StatCardProps) {
 
 function StatsStrip() {
   const { t } = useTranslation();
+  const bentoGridRef = useRef<HTMLDListElement>(null);
 
   const { data, isPending, isError } = useQuery({
     queryKey: ['registry', 'stats'],
@@ -134,18 +140,18 @@ function StatsStrip() {
 
   return (
     <section aria-labelledby="stats-title" className="border-y border-slate-200 bg-slate-50/50">
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
         {/* Section heading */}
         <div className="mb-7">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">
+          <p className="text-sm font-semibold uppercase tracking-[0.16em] text-brand-700">
             AushadhCheck
           </p>
 
-          <h2 id="stats-title" className="mt-1 text-xl font-semibold tracking-tight text-brand-900">
+          <h2 id="stats-title" className="mt-2 text-3xl sm:text-4xl font-bold tracking-tight text-brand-900">
             Registry at a glance
           </h2>
 
-          <p className="mt-2 max-w-2xl text-sm text-slate-600">
+          <p className="mt-3 max-w-2xl text-base sm:text-lg text-slate-600">
             Live regulatory data, verification performance and platform capabilities in one place.
           </p>
         </div>
@@ -154,79 +160,94 @@ function StatsStrip() {
             SIX STAT CARDS
         ================================================= */}
 
-        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {/* 1 — LIVE REGISTRY */}
-          <StatCard
-            icon={Layers}
-            value={
-              isPending ? (
-                <span className="inline-block h-8 w-20 animate-pulse rounded bg-slate-200" />
-              ) : isError || data?.batchRecords === undefined ? (
-                '—'
-              ) : (
-                formatCount(data.batchRecords)
-              )
-            }
-            label="Live Registry Records"
-            description="Current batch records"
-          />
+        <div className="bento-section" ref={bentoGridRef}>
+          <GlobalSpotlight gridRef={bentoGridRef} glowColor="16, 185, 129" />
+          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {/* 1 — LIVE REGISTRY */}
+            <div className="h-full animate-fade-in-up stagger-1">
+              <StatCard
+                icon={Layers}
+                value={
+                  isPending ? (
+                    <span className="inline-block h-8 w-20 animate-pulse rounded bg-slate-200" />
+                  ) : isError || data?.batchRecords === undefined ? (
+                    '—'
+                  ) : (
+                    formatCount(data.batchRecords)
+                  )
+                }
+                label="Live Registry Records"
+                description="Current batch records"
+              />
+            </div>
 
-          {/* 2 — LIVE RECALL ALERTS */}
-          <StatCard
-            icon={Info}
-            value={
-              isPending ? (
-                <span className="inline-block h-8 w-20 animate-pulse rounded bg-slate-200" />
-              ) : isError || data?.alerts === undefined ? (
-                '—'
-              ) : (
-                formatCount(data.alerts)
-              )
-            }
-            label="Recall Alerts"
-            description="Published NSQ alerts"
-          />
+            {/* 2 — LIVE RECALL ALERTS */}
+            <div className="h-full animate-fade-in-up stagger-2">
+              <StatCard
+                icon={AlertCircle}
+                value={
+                  isPending ? (
+                    <span className="inline-block h-8 w-20 animate-pulse rounded bg-slate-200" />
+                  ) : isError || data?.alerts === undefined ? (
+                    '—'
+                  ) : (
+                    formatCount(data.alerts)
+                  )
+                }
+                label="Recall Alerts"
+                description="Published NSQ alerts"
+              />
+            </div>
 
-          {/* 3 — SCANS */}
-          <StatCard
-            icon={Camera}
-            value={
-              isPending ? (
-                <span className="inline-block h-8 w-20 animate-pulse rounded bg-slate-200" />
-              ) : isError || data?.scansPerformed === undefined ? (
-                '—'
-              ) : (
-                formatCount(data.scansPerformed)
-              )
-            }
-            label="Scans Performed"
-            description="Medicine verification scans"
-          />
+            {/* 3 — SCANS */}
+            <div className="h-full animate-fade-in-up stagger-3">
+              <StatCard
+                icon={Camera}
+                value={
+                  isPending ? (
+                    <span className="inline-block h-8 w-20 animate-pulse rounded bg-slate-200" />
+                  ) : isError || data?.scansPerformed === undefined ? (
+                    '—'
+                  ) : (
+                    formatCount(data.scansPerformed)
+                  )
+                }
+                label="Scans Performed"
+                description="Medicine verification scans"
+              />
+            </div>
 
-          {/* 4 — OCR ACCURACY */}
-          <StatCard
-            icon={TrendingUp}
-            value="78%"
-            label="OCR Model Accuracy"
-            description="Current recognition accuracy"
-          />
+            {/* 4 — OCR ACCURACY */}
+            <div className="h-full animate-fade-in-up stagger-4">
+              <StatCard
+                icon={TrendingUp}
+                value="78%"
+                label="OCR Model Accuracy"
+                description="Current recognition accuracy"
+              />
+            </div>
 
-          {/* 5 — DATA COVERAGE */}
-          <StatCard
-            icon={FileSearch}
-            value="2019–Present"
-            label="Recall Data Coverage"
-            description="Historical CDSCO recall data"
-          />
+            {/* 5 — DATA COVERAGE */}
+            <div className="h-full animate-fade-in-up stagger-5">
+              <StatCard
+                icon={FileText}
+                value="2019–Present"
+                label="Recall Data Coverage"
+                description="Historical CDSCO recall data"
+              />
+            </div>
 
-          {/* 6 — VERIFICATION SPEED */}
-          <StatCard
-            icon={Search}
-            value="< 2 sec"
-            label="Batch Verification"
-            description="Typical verification response"
-          />
-        </dl>
+            {/* 6 — VERIFICATION SPEED */}
+            <div className="h-full animate-fade-in-up stagger-6">
+              <StatCard
+                icon={Search}
+                value="< 2 sec"
+                label="Batch Verification"
+                description="Typical verification response"
+              />
+            </div>
+          </dl>
+        </div>
 
         {/* Last updated */}
         {data && (
@@ -555,19 +576,19 @@ function RecallAnalytics() {
       {/* HEADER */}
 
       <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">
+        <div className="mb-7">
+          <p className="text-sm font-semibold uppercase tracking-[0.16em] text-brand-700">
             Registry Insights
           </p>
 
           <h2
             id="recall-analytics-title"
-            className="mt-1 text-2xl font-semibold tracking-tight text-brand-900"
+            className="mt-2 text-3xl font-bold tracking-tight text-brand-900 sm:text-4xl"
           >
             Recall trends across India
           </h2>
 
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
+          <p className="mt-3 max-w-2xl text-base leading-relaxed text-slate-600 sm:text-lg">
             Explore live CDSCO recall activity and understand how NSQ alerts are distributed across
             monthly publication cycles, states and geographic zones.
           </p>
@@ -1110,52 +1131,126 @@ function RecentAlerts() {
 export default function Landing() {
   const { t } = useTranslation();
 
+  // Same query the stats strip uses, so it is served from cache rather than
+  // refetched. The eyebrow states a live, checkable figure instead of a claim.
+  const { data: registry } = useQuery({
+    queryKey: ['registry', 'stats'],
+    queryFn: () => registryApi.stats(),
+  });
+
   return (
     <>
       {/* =================================================
           HERO
       ================================================= */}
 
-      <section className="bg-brand-900">
-        <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
-          <h1 className="max-w-3xl">
-            <span className="block text-4xl font-semibold tracking-tight text-white sm:text-5xl">
-              {t('app.name')}
-            </span>
+      <section className="relative isolate overflow-hidden bg-brand-950">
+        {/* Depth, in three cheap layers. The previous hero asked for a radial
+            gradient from `brand-700`, which was never defined as a token, so it
+            rendered as one flat fill. */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(75%_60%_at_50%_0%,var(--color-brand-700)_0%,var(--color-brand-900)_45%,var(--color-brand-950)_100%)]"
+        />
+        {/* Faint grid, to stop a large dark area reading as empty. Masked so it
+            fades out before it reaches the copy. */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 -z-10 opacity-[0.07] [background-image:linear-gradient(to_right,white_1px,transparent_1px),linear-gradient(to_bottom,white_1px,transparent_1px)] [background-size:56px_56px] [mask-image:radial-gradient(70%_60%_at_50%_0%,black,transparent)]"
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -top-24 left-1/2 -z-10 size-[38rem] -translate-x-1/2 rounded-full bg-brand-500/10 blur-[120px]"
+        />
 
-            <span className="mt-3 block text-lg font-normal text-brand-100 sm:text-xl">
-              {t('landing.what')}
-            </span>
-          </h1>
+        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20 lg:py-24">
+          <div className="grid items-center gap-12 lg:grid-cols-[1.05fr_0.95fr] lg:gap-10">
+            {/* TEXT COLUMN */}
+            <div className="max-w-2xl">
+              {/* Eyebrow. Carries a real, checkable number rather than a slogan —
+                  the point of the product is that this data is verifiable. */}
+              <div className="animate-fade-in-up stagger-1 inline-flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 backdrop-blur-sm">
+                <span className="text-xs font-medium tracking-wide text-brand-100">
+                  {t('landing.eyebrow')}
+                </span>
+                {registry?.alerts !== undefined && (
+                  <>
+                    {/* Hidden once the badge wraps, otherwise the separator is
+                        left stranded at the end of the first line. */}
+                    <span aria-hidden className="hidden size-1 rounded-full bg-brand-400/70 sm:block" />
+                    <span className="font-mono text-xs tabular-nums text-brand-200">
+                      {t('landing.heroAlerts', { count: formatCount(registry.alerts) })}
+                    </span>
+                  </>
+                )}
+              </div>
 
-          <p className="mt-6 max-w-2xl text-base leading-7 text-brand-100">
-            {t('landing.subhead')}
-          </p>
+              <h1 className="mt-6">
+                <span className="animate-fade-in-up stagger-1 block text-[2.75rem] font-semibold leading-[1.05] tracking-tight text-white sm:text-6xl lg:text-[4.25rem]">
+                  {t('app.name')}
+                </span>
+                <span className="animate-fade-in-up stagger-2 mt-5 block max-w-xl text-xl font-normal leading-snug text-brand-100 sm:text-2xl">
+                  {t('landing.what')}
+                </span>
+              </h1>
 
-          <div className="mt-8 flex flex-wrap items-center gap-3">
-            <Link to="/scan">
-              <Button size="lg" variant="secondary">
-                <Camera aria-hidden className="size-5" />
+              <div className="animate-fade-in-up stagger-4 mt-9 flex flex-wrap items-center gap-3">
+                <Link to="/scan">
+                  <Button
+                    size="lg"
+                    variant="secondary"
+                    className="group border-0 shadow-lg shadow-brand-950/40 transition-transform duration-200 hover:-translate-y-0.5"
+                  >
+                    <Camera
+                      aria-hidden
+                      className="size-5 transition-transform duration-200 group-hover:scale-110"
+                    />
+                    {t('landing.ctaScan')}
+                  </Button>
+                </Link>
 
-                {t('landing.ctaScan')}
-              </Button>
-            </Link>
+                {/* Outlined, not ghost. As a ghost this sat on a dark fill with
+                    no border and read as inert text rather than a control. */}
+                <Link to="/registry">
+                  <Button
+                    size="lg"
+                    variant="ghost"
+                    className="border border-white/25 text-white backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-white/40 hover:bg-white/10 focus-visible:outline-white"
+                  >
+                    <Search aria-hidden className="size-5" />
+                    {t('landing.ctaRegistry')}
+                  </Button>
+                </Link>
+              </div>
 
-            <Link to="/registry">
-              <Button
-                size="lg"
-                variant="ghost"
-                className="text-white hover:bg-white/10 focus-visible:outline-white"
-              >
-                <Search aria-hidden className="size-5" />
+              <p className="animate-fade-in-up stagger-5 mt-6 flex items-center gap-2 text-sm text-brand-200/75">
+                <span aria-hidden className="size-1.5 rounded-full bg-brand-400/80" />
+                {t('landing.guestNote')}
+              </p>
+            </div>
 
-                {t('landing.ctaRegistry')}
-              </Button>
-            </Link>
+            {/* VISUAL COLUMN */}
+            <div className="animate-fade-in-up stagger-3 relative mx-auto hidden w-full max-w-lg lg:block">
+              <div
+                aria-hidden
+                className="pointer-events-none absolute left-1/2 top-1/2 size-3/4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand-500/20 blur-[100px]"
+              />
+              <div className="relative flex aspect-4/3 w-full items-center justify-center p-6">
+                <img
+                  src={LandingHeroImg}
+                  alt=""
+                  className="size-full object-contain drop-shadow-2xl transition-transform duration-500 hover:scale-[1.03]"
+                />
+              </div>
+            </div>
           </div>
-
-          <p className="mt-4 text-sm text-brand-100">{t('landing.guestNote')}</p>
         </div>
+
+        {/* Seam into the stats strip below, instead of a hard colour edge. */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-linear-to-b from-transparent to-black/15"
+        />
       </section>
 
       {/* =================================================
@@ -1216,7 +1311,7 @@ export default function Landing() {
                 {t('landing.roles.pharmacistBody')}
               </p>
 
-              <Link to="/register" className="mt-4">
+              <Link to="/register" state={{ role: 'pharmacist' }} className="mt-4">
                 <Button variant="secondary" className="w-full sm:w-auto">
                   {t('landing.roles.pharmacistCta')}
                 </Button>
