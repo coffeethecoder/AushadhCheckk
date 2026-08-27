@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useMutation } from '@tanstack/react-query';
+import { Pill } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { ApiError } from '../../api/types';
 import { Button } from '../../components/ui/Button';
@@ -138,11 +139,20 @@ export default function Register() {
   );
 
   return (
-    <div className="mx-auto max-w-lg px-4 py-8 sm:px-6 sm:py-12">
-      <h1 className="text-xl font-semibold text-brand-900">{t('auth.register.title')}</h1>
-      <p className="mt-2 text-sm text-slate-600">{t('auth.register.lead')}</p>
+    <div className="relative min-h-screen overflow-hidden bg-slate-50 px-4 py-8 sm:px-6 sm:py-12">
+      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden text-emerald-800/10">
+        <Pill className="absolute -left-6 top-20 size-32 rotate-[-28deg] sm:left-[8%] sm:top-28 sm:size-40" strokeWidth={1} />
+        <Pill className="absolute right-[-1.5rem] top-[14%] size-40 rotate-12 sm:right-[8%] sm:size-48" strokeWidth={1} />
+        <Pill className="absolute bottom-10 left-[5%] size-24 rotate-[-12deg] sm:size-32" strokeWidth={1} />
+        <Pill className="absolute bottom-[-1rem] right-[10%] size-28 rotate-[35deg] sm:size-36" strokeWidth={1} />
+      </div>
+      <div className="relative mx-auto max-w-lg">
+        <div className="text-center">
+          <h1 className="text-3xl font-bold tracking-tight text-brand-900">{t('auth.register.title')}</h1>
+          <p className="mt-2 text-sm leading-6 text-slate-700">{t('auth.register.lead')}</p>
+        </div>
 
-      <Card className="mt-6">
+      <Card className="mt-7 border-emerald-200/80 bg-white/75 shadow-[0_24px_70px_rgba(15,23,42,0.14)] backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-emerald-300 hover:bg-white/85 hover:shadow-[0_28px_80px_rgba(15,23,42,0.18)]">
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -333,12 +343,13 @@ export default function Register() {
         </form>
       </Card>
 
-      <p className="mt-6 text-center text-sm text-slate-600">
+      <p className="mt-6 text-center text-sm text-slate-700">
         {t('auth.register.haveAccount')}{' '}
         <Link to="/login" className="text-info underline underline-offset-2 hover:no-underline">
           {t('auth.register.signIn')}
         </Link>
       </p>
+      </div>
     </div>
   );
 }

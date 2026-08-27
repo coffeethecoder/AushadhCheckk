@@ -6,7 +6,7 @@
 //        does not decide anything.
 //   I2 — there is no "safe" state, and no green in the palette.
 //   I7 — we only claim data sources we actually ingest.
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   AlertTriangle,
@@ -31,28 +31,15 @@ const missionPoints = [
   { icon: Users, titleKey: 'mission.point3.title', descKey: 'mission.point3.desc' },
 ];
 
+// Deliberately neutral. These were rose and amber, which are the recalled and
+// no-alert verdict colours (Invariant I2) — spending them on "alerts are
+// published as PDFs" teaches the reader a colour code that means something
+// specific elsewhere in the product, and weakens it where it counts. Nothing on
+// this page is a verdict, so nothing on it wears a verdict colour.
 const problemStats = [
-  {
-    valueKey: 'problem.stat1.value',
-    labelKey: 'problem.stat1.label',
-    icon: FileText,
-    className: 'border-rose-200 bg-rose-50',
-    iconClassName: 'bg-rose-100 text-rose-700',
-  },
-  {
-    valueKey: 'problem.stat2.value',
-    labelKey: 'problem.stat2.label',
-    icon: Search,
-    className: 'border-amber-200 bg-amber-50',
-    iconClassName: 'bg-amber-100 text-amber-700',
-  },
-  {
-    valueKey: 'problem.stat3.value',
-    labelKey: 'problem.stat3.label',
-    icon: BellRing,
-    className: 'border-slate-200 bg-slate-100',
-    iconClassName: 'bg-slate-200 text-slate-700',
-  },
+  { valueKey: 'problem.stat1.value', labelKey: 'problem.stat1.label', icon: FileText },
+  { valueKey: 'problem.stat2.value', labelKey: 'problem.stat2.label', icon: Search },
+  { valueKey: 'problem.stat3.value', labelKey: 'problem.stat3.label', icon: BellRing },
 ];
 
 const methodologySteps = [
@@ -81,27 +68,36 @@ const faqs = [
 
 function FaqItem({ question, answer }: { question: string; answer: string }) {
   const [open, setOpen] = useState(false);
+  const panelId = useId();
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 transition-shadow hover:shadow-sm">
-      <button
-        type="button"
-        onClick={() => {
-          setOpen((prev) => !prev);
-        }}
-        aria-expanded={open}
-        className="flex w-full items-center justify-between gap-4 py-4 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900"
+    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white transition-colors hover:border-brand-200">
+      <h3>
+        <button
+          type="button"
+          onClick={() => {
+            setOpen((prev) => !prev);
+          }}
+          aria-expanded={open}
+          aria-controls={panelId}
+          className="flex w-full items-center justify-between gap-4 px-4 py-4 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-900"
+        >
+          <span className="text-sm font-semibold text-slate-800">{question}</span>
+          <ChevronDown
+            aria-hidden
+            className={`size-5 shrink-0 text-brand-600 transition-transform duration-300 ${open ? 'rotate-180' : ''}`}
+          />
+        </button>
+      </h3>
+      {/* `hidden` when collapsed, not just zero-height. The grid-rows trick
+          animates nicely but leaves the answer in the accessibility tree, so a
+          screen reader read every answer whether or not it was open. */}
+      <div
+        id={panelId}
+        hidden={!open}
+        className="border-t border-slate-100 bg-slate-50/60 px-4 py-4"
       >
-        <span className="text-sm font-semibold text-slate-800">{question}</span>
-        <ChevronDown
-          aria-hidden
-          className={`size-5 shrink-0 text-emerald-600 transition-transform duration-300 ${open ? 'rotate-180' : ''}`}
-        />
-      </button>
-      <div className={`grid transition-[grid-template-rows] duration-300 ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
-        <div className="overflow-hidden">
-          <p className="pb-4 pr-6 text-sm leading-relaxed text-slate-700">{answer}</p>
-        </div>
+        <p className="text-sm leading-relaxed text-slate-700">{answer}</p>
       </div>
     </div>
   );
@@ -114,9 +110,14 @@ export default function About() {
     <div className="min-h-screen bg-slate-50 px-4 py-6 sm:px-6 sm:py-10">
       <div className="mx-auto max-w-5xl">
       {/* Hero */}
-      <header className="relative mx-auto mb-10 max-w-4xl overflow-hidden rounded-3xl border border-emerald-200 bg-[radial-gradient(circle_at_top_right,_rgba(251,191,36,0.24),_transparent_38%),linear-gradient(135deg,_#ecfdf5_0%,_#f8fafc_58%,_#fff7ed_100%)] px-6 py-12 text-center shadow-[0_10px_35px_rgba(15,23,42,0.08)] sm:px-12 sm:py-16">
-        <div aria-hidden className="absolute -left-16 -top-20 size-56 rounded-full border-[24px] border-white/40" />
-        <span className="relative mb-5 inline-flex items-center gap-2 rounded-full bg-white/80 px-4 py-2 text-xs font-semibold text-brand-900 shadow-sm ring-1 ring-emerald-200 backdrop-blur">
+      {/* Tokens, not raw hexes. The amber in the old gradient was
+          `rgba(251,191,36,…)` — the no-alert verdict hue used as decoration. */}
+      <header className="relative mx-auto mb-10 max-w-4xl overflow-hidden rounded-3xl border border-brand-200 bg-linear-to-br from-brand-50 via-white to-brand-50 px-6 py-12 text-center shadow-[0_10px_35px_rgba(15,23,42,0.06)] sm:px-12 sm:py-16">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -right-20 -top-24 size-72 rounded-full bg-brand-200/35 blur-3xl"
+        />
+        <span className="relative mb-5 inline-flex items-center gap-2 rounded-full bg-white/85 px-4 py-2 text-xs font-semibold text-brand-900 shadow-sm ring-1 ring-brand-200 backdrop-blur">
           <BookOpen aria-hidden className="size-3.5" />
           {t('hero.eyebrow')}
         </span>
@@ -127,7 +128,9 @@ export default function About() {
       </header>
 
       {/* Mission */}
-      <section className="mb-10 grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <section className="mb-10">
+        <h2 className="mb-4 text-lg font-semibold text-brand-900">{t('mission.missionTitle')}</h2>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {missionPoints.map((point) => {
           const Icon = point.icon;
           return (
@@ -135,11 +138,12 @@ export default function About() {
               <span className="mb-4 inline-flex size-10 items-center justify-center rounded-full bg-brand-50">
                 <Icon aria-hidden className="size-5 text-brand-900" />
               </span>
-              <h2 className="mb-1.5 text-sm font-semibold text-brand-900">{t(point.titleKey)}</h2>
+              <h3 className="mb-1.5 text-sm font-semibold text-brand-900">{t(point.titleKey)}</h3>
               <p className="text-xs leading-relaxed text-slate-700">{t(point.descKey)}</p>
             </Card>
           );
         })}
+        </div>
       </section>
 
       {/* The problem */}
@@ -152,10 +156,19 @@ export default function About() {
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           {problemStats.map((stat) => (
-            <div key={stat.labelKey} className={`rounded-2xl border px-5 py-6 shadow-sm ${stat.className}`}>
-              <stat.icon aria-hidden className={`mb-5 size-5 rounded-lg p-1 ${stat.iconClassName}`} />
-              <p className="text-2xl font-semibold text-brand-900">{t(stat.valueKey)}</p>
-              <p className="mt-2 text-xs leading-snug text-slate-700">{t(stat.labelKey)}</p>
+            <div
+              key={stat.labelKey}
+              className="rounded-2xl border border-slate-200 bg-white px-5 py-6 shadow-sm"
+            >
+              <span className="mb-5 inline-flex size-9 items-center justify-center rounded-lg bg-slate-100">
+                <stat.icon aria-hidden className="size-4.5 text-slate-600" />
+              </span>
+              {/* Not a number, so it does not get number styling — these read
+                  "Monthly", "No search", "No channel". Sized as a statement. */}
+              <p className="text-lg font-semibold tracking-tight text-brand-900">
+                {t(stat.valueKey)}
+              </p>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{t(stat.labelKey)}</p>
             </div>
           ))}
         </div>
@@ -173,7 +186,7 @@ export default function About() {
           {methodologySteps.map((step, index) => {
             const Icon = step.icon;
             return (
-              <li className="relative lg:after:absolute lg:after:left-full lg:after:top-10 lg:after:h-px lg:after:w-4 lg:after:bg-emerald-200 last:lg:after:hidden" key={step.titleKey}>
+              <li className="relative lg:after:absolute lg:after:left-full lg:after:top-10 lg:after:h-px lg:after:w-4 lg:after:bg-brand-200 last:lg:after:hidden" key={step.titleKey}>
                 <Card className="relative h-full border-slate-200 p-5 shadow-[0_4px_20px_rgba(15,23,42,0.05)]">
                   <div className="mb-5 flex items-center justify-between">
                   <span className="flex size-10 items-center justify-center rounded-xl bg-brand-900 text-sm font-semibold text-white">
@@ -236,16 +249,19 @@ export default function About() {
 
       {/* Contact */}
       <section className="relative isolate overflow-hidden rounded-3xl bg-brand-900 p-6 text-center text-white shadow-[0_12px_35px_rgba(6,78,59,0.25)] sm:p-10">
-        <div aria-hidden className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_85%_15%,_rgba(52,211,153,0.35),_transparent_34%)]" />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(circle_at_85%_15%,var(--color-brand-500)_0%,transparent_38%)] opacity-35"
+        />
         <h2 className="mb-1.5 text-lg font-semibold">{t('contact.title')}</h2>
-        <p className="mx-auto mb-5 max-w-md text-sm leading-relaxed text-emerald-100">
+        <p className="mx-auto mb-5 max-w-md text-sm leading-relaxed text-brand-100">
           {t('contact.desc')}
         </p>
         <a
           href="https://cdsco.gov.in/opencms/opencms/en/Home/"
           target="_blank"
           rel="noreferrer noopener"
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-6 py-3 text-sm font-semibold text-brand-900 shadow-lg shadow-black/10 transition hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-6 py-3 text-sm font-semibold text-brand-900 shadow-lg shadow-black/10 transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
           <ExternalLink aria-hidden className="size-4" />
           {t('contact.cdscoLink')}

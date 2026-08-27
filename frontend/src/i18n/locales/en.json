@@ -69,7 +69,8 @@
       "title": "Recently published alerts",
       "empty": "No alerts loaded yet.",
       "batch": "Batch",
-      "manufacturer": "Manufacturer"
+      "manufacturer": "Manufacturer",
+      "testedAt": "Tested at"
     },
     "limits": {
       "title": "What this cannot tell you",
@@ -882,7 +883,8 @@
       "point3": {
         "title": "Who we serve",
         "desc": "Pharmacists checking stock, and patients checking what is already in the house."
-      }
+      },
+      "missionTitle": "What we set out to do"
     },
     "problem": {
       "title": "The problem we are solving",

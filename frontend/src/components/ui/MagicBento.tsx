@@ -22,6 +22,33 @@ const DEFAULT_SPOTLIGHT_RADIUS = 300;
 const DEFAULT_GLOW_COLOR = '52, 211, 153';
 const MOBILE_BREAKPOINT = 768;
 
+/**
+ * True on a viewport narrow enough that these effects should not run.
+ *
+ * The spotlight, tilt and magnetism are all driven by a hovering pointer, which
+ * a touch screen does not have — so on a phone they cost GSAP work and paint
+ * every frame while producing nothing the user can see. This app is used at a
+ * pharmacy counter on a phone, so that is the common case, not the edge one.
+ */
+function useIsMobile(): boolean {
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const query = window.matchMedia(`(max-width: ${String(MOBILE_BREAKPOINT - 1)}px)`);
+    const update = () => {
+      setIsMobile(query.matches);
+    };
+
+    update();
+    query.addEventListener('change', update);
+    return () => {
+      query.removeEventListener('change', update);
+    };
+  }, []);
+
+  return isMobile;
+}
+
 const createParticleElement = (x: number, y: number, color: string = DEFAULT_GLOW_COLOR): HTMLDivElement => {
   const el = document.createElement('div');
   el.className = 'particle';
@@ -318,9 +345,10 @@ export const GlobalSpotlight: React.FC<{
 }) => {
   const spotlightRef = useRef<HTMLDivElement | null>(null);
   const isInsideSection = useRef(false);
+  const isMobile = useIsMobile();
 
   useEffect(() => {
-    if (disableAnimations || !gridRef?.current || !enabled) return;
+    if (disableAnimations || isMobile || !gridRef?.current || !enabled) return;
 
     const spotlight = document.createElement('div');
     spotlight.className = 'global-spotlight';
@@ -436,7 +464,7 @@ export const GlobalSpotlight: React.FC<{
       document.removeEventListener('mouseleave', handleMouseLeave);
       spotlightRef.current?.parentNode?.removeChild(spotlightRef.current);
     };
-  }, [gridRef, disableAnimations, enabled, spotlightRadius, glowColor]);
+  }, [gridRef, disableAnimations, isMobile, enabled, spotlightRadius, glowColor]);
 
   return null;
 };
