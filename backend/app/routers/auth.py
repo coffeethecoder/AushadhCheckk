@@ -39,7 +39,7 @@ def _set_session_cookies(response: Response, tokens: SessionTokens) -> None:
     common: dict[str, Any] = {
         "httponly": True,
         "secure": settings.cookies_secure,
-        "samesite": settings.COOKIE_SAMESITE,
+        "samesite": settings.cookie_samesite,
         "path": "/",
     }
     response.set_cookie(
@@ -59,7 +59,7 @@ def _set_session_cookies(response: Response, tokens: SessionTokens) -> None:
 def _clear_session_cookies(response: Response) -> None:
     """Remove both cookies. Server-side revocation happens separately."""
     for name in (ACCESS_COOKIE, REFRESH_COOKIE):
-        response.delete_cookie(name, path="/", samesite=settings.COOKIE_SAMESITE)
+        response.delete_cookie(name, path="/", samesite=settings.cookie_samesite)
 
 
 def _client_ip(request: Request) -> str:
