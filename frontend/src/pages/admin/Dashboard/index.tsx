@@ -108,10 +108,12 @@ function StatusPill({ status }: { status: string }) {
 
 function StatCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="rounded-lg border border-brand-100 bg-white p-5">
-      <Eyebrow>{label}</Eyebrow>
-      <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-brand-950">{value}</p>
-      {sub && <p className="mt-1 text-xs text-slate-500">{sub}</p>}
+    <div className="flex h-full flex-col justify-between rounded-xl border border-brand-100 bg-white p-5 shadow-sm transition-all duration-300 ease-out hover:-translate-y-0.5 hover:shadow-md">
+      <div>
+        <Eyebrow>{label}</Eyebrow>
+        <p className="mt-2 font-mono text-3xl font-semibold tracking-tight text-brand-950 tabular-nums">{value}</p>
+      </div>
+      {sub && <p className="mt-2 text-xs text-slate-500">{sub}</p>}
     </div>
   );
 }
@@ -126,9 +128,9 @@ function SectionCard({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-brand-100 bg-white">
-      <div className="flex items-center justify-between border-b border-brand-100 px-5 py-3.5">
-        <h2 className="text-sm font-semibold text-brand-900">{title}</h2>
+    <div className="rounded-xl border border-brand-100 bg-white shadow-sm hover:shadow transition-shadow duration-300 overflow-hidden">
+      <div className="flex items-center justify-between bg-brand-50 px-5 py-4">
+        <h2 className="text-sm font-semibold text-brand-950 tracking-tight">{title}</h2>
         {action}
       </div>
       <div className="p-5">{children}</div>
@@ -151,10 +153,11 @@ function GrowthSparkline({ data }: { data: { month: string; cumulative: number }
   const max = Math.max(...values);
   const min = Math.min(...values);
   const range = max - min || 1;
-  const stepX = data.length > 1 ? width / (data.length - 1) : 0;
+  const paddingX = 8;
+  const stepX = data.length > 1 ? (width - paddingX * 2) / (data.length - 1) : 0;
 
   const pointAt = (i: number, cumulative: number) => {
-    const x = i * stepX;
+    const x = paddingX + i * stepX;
     const y = height - ((cumulative - min) / range) * (height - 16) - 8;
     return { x, y };
   };
@@ -172,17 +175,17 @@ function GrowthSparkline({ data }: { data: { month: string; cumulative: number }
         <polyline
           points={polylinePoints}
           fill="none"
-          className="stroke-brand-600"
-          strokeWidth={2.5}
+          className="stroke-brand-500 animate-draw-line"
+          strokeWidth={3}
           strokeLinecap="round"
           strokeLinejoin="round"
         />
         {data.map((d, i) => {
           const p = pointAt(i, d.cumulative);
-          return <circle key={d.month} cx={p.x} cy={p.y} r={3.5} className="fill-brand-600" />;
+          return <circle key={d.month} cx={p.x} cy={p.y} r={4} className="fill-brand-600 animate-fade-in-up" style={{ animationDelay: `${i * 100 + 500}ms` }} />;
         })}
       </svg>
-      <div className="mt-1 flex justify-between text-xs text-slate-500">
+      <div className="mt-2 flex justify-between text-xs font-medium text-slate-400">
         {data.map((d) => (
           <span key={d.month}>{d.month}</span>
         ))}
@@ -198,15 +201,15 @@ function VerdictBars({ data, total }: { data: VerdictDatum[]; total: number }) {
         const pct = total > 0 ? Math.round((d.count / total) * 100) : 0;
         const c = verdictClasses[d.verdict];
         return (
-          <div key={d.verdict}>
-            <div className="mb-1 flex items-center justify-between text-sm">
+          <div key={d.verdict} className="group cursor-default">
+            <div className="mb-1.5 flex items-center justify-between text-sm">
               <span className={`font-medium ${c.text}`}>{d.label}</span>
-              <span className="font-mono text-brand-900">
+              <span className="font-mono text-brand-900 font-medium">
                 {d.count.toLocaleString('en-IN')} ({pct}%)
               </span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-              <div className={`h-full rounded-full ${c.bar}`} style={{ width: `${pct}%` }} />
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100 shadow-inner">
+              <div className={`h-full rounded-full ${c.bar} animate-grow-bar group-hover:brightness-110 transition-all duration-300`} style={{ width: `${pct}%` }} />
             </div>
           </div>
         );
@@ -268,8 +271,7 @@ export default function Dashboard() {
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <Eyebrow>P16</Eyebrow>
-          <h1 className="mt-1 text-xl font-semibold text-brand-900">Dashboard</h1>
+          <h1 className="text-3xl font-bold text-brand-950 tracking-tight">Dashboard</h1>
           <p className="mt-2 text-sm text-slate-600">
             Registry health, ingest activity, and scan volume at a glance.
           </p>
@@ -292,40 +294,48 @@ export default function Dashboard() {
 
       {/* Stat row */}
       <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label="Registry size"
-          value={num(s?.registrySize)}
-          sub={`batch records · ${num(s?.alertsPublished)} alerts published`}
-        />
-        <StatCard
-          label="Scans recorded"
-          value={num(s?.totalScans)}
-          sub={
-            s
-              ? `${num(s.scansByVerdict.recalled)} recalled · ${num(s.scansByVerdict.noAlertOnRecord)} no alert · ${num(s.scansByVerdict.notInRegistry)} not in registry`
-              : undefined
-          }
-        />
+        <div className="h-full animate-fade-in-up stagger-1">
+          <StatCard
+            label="Registry size"
+            value={num(s?.registrySize)}
+            sub={`batch records · ${num(s?.alertsPublished)} alerts published`}
+          />
+        </div>
+        <div className="h-full animate-fade-in-up stagger-2">
+          <StatCard
+            label="Scans recorded"
+            value={num(s?.totalScans)}
+            sub={
+              s
+                ? `${num(s.scansByVerdict.recalled)} recalled · ${num(s.scansByVerdict.noAlertOnRecord)} no alert · ${num(s.scansByVerdict.notInRegistry)} not in registry`
+                : undefined
+            }
+          />
+        </div>
         {/* Null means "not measured", and says so. Substituting a plausible
             figure on the page people screenshot is how invented numbers end up
             being quoted as results. */}
-        <StatCard
-          label="Alerts delivered"
-          value={
-            s?.alertsDelivered === null ? 'Not measured' : num(s?.alertsDelivered ?? undefined)
-          }
-          sub="notifications sent to users holding a batch that was later recalled"
-        />
-        <StatCard
-          label="Parse accuracy"
-          value={s?.parseAccuracy === null ? 'Not measured' : `${String(s?.parseAccuracy ?? '—')}%`}
-          sub="needs the ML pipeline and a labelled held-out set"
-        />
+        <div className="h-full animate-fade-in-up stagger-3">
+          <StatCard
+            label="Alerts delivered"
+            value={
+              s?.alertsDelivered === null ? 'Not measured' : num(s?.alertsDelivered ?? undefined)
+            }
+            sub="notifications sent to users holding a batch that was later recalled"
+          />
+        </div>
+        <div className="h-full animate-fade-in-up stagger-4">
+          <StatCard
+            label="Parse accuracy"
+            value={s?.parseAccuracy === null ? 'Not measured' : `${String(s?.parseAccuracy ?? '—')}%`}
+            sub="needs the ML pipeline and a labelled held-out set"
+          />
+        </div>
       </div>
 
       {/* Charts + run / queue panels */}
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="flex flex-col gap-4 lg:col-span-2">
+      <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-3">
+        <div className="flex flex-col gap-5 lg:col-span-2 animate-fade-in-up stagger-2">
           <SectionCard
             title="Alerts published — cumulative"
             action={growthLabel ? <span className="text-xs font-medium text-brand-600">{growthLabel}</span> : undefined}
@@ -338,7 +348,7 @@ export default function Dashboard() {
           </SectionCard>
         </div>
 
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-5 animate-fade-in-up stagger-3">
           <SectionCard title="Last ingest">
             {activity.isLoading ? (
               <div className="h-24 animate-pulse rounded bg-slate-100" />
@@ -391,7 +401,7 @@ export default function Dashboard() {
       </div>
 
       {/* Ingest run history */}
-      <div className="mt-4">
+      <div className="mt-5 animate-fade-in-up stagger-4">
         <SectionCard
           title="Ingest run history"
           /* No "View all" link: /admin/ingest-runs is still seeded with mock
