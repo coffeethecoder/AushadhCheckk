@@ -8,6 +8,7 @@ import { AlertBell } from './AlertBell';
 import { Button } from '../ui/Button';
 import * as alertsApi from '../../api/alerts';
 import { useAuth } from '../../contexts/AuthContext';
+import { homePath } from '../../lib/homePath';
 import { useOffline } from '../../contexts/OfflineContext';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { LANGUAGE_LABELS, isLanguage } from '../../i18n/config';
@@ -41,7 +42,7 @@ export function Header() {
 
       <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:px-6">
         <Link
-          to="/"
+          to={homePath(user)}
           className="flex shrink-0 items-center gap-2 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900"
         >
           <img src="/ac-logo.png" alt={t('app.name')} className="h-7 w-auto object-contain" />
