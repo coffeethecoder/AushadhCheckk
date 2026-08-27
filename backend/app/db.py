@@ -19,6 +19,9 @@ engine: AsyncEngine = create_async_engine(
     pool_size=settings.DATABASE_POOL_SIZE,
     max_overflow=settings.DATABASE_MAX_OVERFLOW,
     pool_pre_ping=True,
+    # Translated from the URL: TLS, and the statement-cache opt-out that
+    # Supabase's transaction pooler requires. See Settings._database_url_and_args.
+    connect_args=settings.database_connect_args,
 )
 
 # Async session factory
