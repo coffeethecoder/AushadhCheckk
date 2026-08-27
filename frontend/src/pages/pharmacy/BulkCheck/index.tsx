@@ -21,6 +21,7 @@ import { cn } from '../../../lib/cn';
 import { downloadCsv, guessMapping, parseCsv, toCsv } from '../../../lib/csv';
 import { formatCount } from '../../../lib/format';
 
+
 const FIELDS = ['batchNumber', 'drugName', 'manufacturer', 'quantity'] as const;
 type Field = (typeof FIELDS)[number];
 
@@ -116,58 +117,149 @@ export default function BulkCheck() {
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:py-8">
       <h1 className="text-xl font-semibold text-brand-900">{t('bulk.title')}</h1>
       <p className="mt-1 max-w-prose text-sm text-slate-600">{t('bulk.lead')}</p>
+      {headers.length === 0 && (
+  <div className="mt-6 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex items-start gap-3">
+      <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-50">
+        <FileSpreadsheet
+          aria-hidden
+          className="size-5 text-brand-800"
+        />
+      </div>
+
+      <div>
+        <p className="text-sm font-semibold text-slate-900">
+          Pharmacy inventory check
+        </p>
+
+        <p className="mt-0.5 text-xs text-slate-500">
+          Upload your stock list to check batches against the registry.
+        </p>
+      </div>
+    </div>
+
+    <div className="flex items-center gap-2 text-xs text-slate-500">
+      <span className="size-2 rounded-full bg-emerald-500" />
+      Registry available
+    </div>
+  </div>
+)}
+      
 
       {/* Step 1 — upload */}
       {headers.length === 0 && (
-        <Card className="mt-6">
-          <div
-            onDragOver={(event) => {
-              event.preventDefault();
-              setDragging(true);
-            }}
-            onDragLeave={() => {
-              setDragging(false);
-            }}
-            onDrop={(event) => {
-              event.preventDefault();
-              setDragging(false);
-              void readFile(event.dataTransfer.files[0]);
-            }}
-            className={cn(
-              'rounded-xl border-2 border-dashed p-10 text-center transition',
-              dragging ? 'border-brand-500 bg-brand-50' : 'border-slate-300',
-            )}
-          >
-            <Upload aria-hidden className="mx-auto size-8 text-slate-400" />
-            <p className="mt-3 text-sm text-slate-700">{t('bulk.drop')}</p>
-            <Button variant="secondary" className="mt-4" onClick={() => inputRef.current?.click()}>
-              <FileSpreadsheet aria-hidden className="size-4" />
-              {t('bulk.choose')}
-            </Button>
-            <input
-              ref={inputRef}
-              type="file"
-              accept=".csv,text/csv"
-              className="sr-only"
-              onChange={(event) => {
-                void readFile(event.target.files?.[0]);
-                event.target.value = '';
-              }}
-            />
-          </div>
+  <Card className="mt-6">
+    {/* Upload card heading */}
+    <div className="mb-5 flex items-center justify-between">
+      <div>
+        <h2 className="text-base font-semibold text-slate-900">
+          Upload stock list
+        </h2>
+        <p className="mt-1 text-sm text-slate-500">
+          Upload your pharmacy inventory CSV to check batches against the registry.
+        </p>
+      </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              downloadCsv('aushadhcheck-stock-template.csv', TEMPLATE);
-            }}
-            className="mt-4 inline-flex items-center gap-1.5 text-sm text-info underline underline-offset-2 hover:no-underline"
-          >
-            <Download aria-hidden className="size-4" />
-            {t('bulk.template')}
-          </button>
-        </Card>
+      <span className="hidden rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600 sm:inline-flex">
+        CSV
+      </span>
+    </div>
+
+    <div
+      onDragOver={(event) => {
+        event.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => {
+        setDragging(false);
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        setDragging(false);
+        void readFile(event.dataTransfer.files[0]);
+      }}
+      className={cn(
+        'rounded-xl border-2 border-dashed p-12 text-center transition',
+        dragging
+          ? 'border-brand-500 bg-brand-50 shadow-sm'
+          : 'border-slate-300 bg-slate-50/40 hover:border-brand-300 hover:bg-brand-50/30',
       )}
+    >
+      <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-slate-200">
+        <Upload
+          aria-hidden
+          className="size-6 text-brand-700"
+        />
+      </div>
+
+      <p className="mt-4 text-sm font-medium text-slate-800">
+        {t('bulk.drop')}
+      </p>
+
+      <p className="mt-1 text-xs text-slate-500">
+        Drop your pharmacy stock CSV here
+      </p>
+
+      <Button
+        variant="secondary"
+        className="mt-5"
+        onClick={() => inputRef.current?.click()}
+      >
+        <FileSpreadsheet
+          aria-hidden
+          className="size-4"
+        />
+        {t('bulk.choose')}
+      </Button>
+
+      <input
+        ref={inputRef}
+        type="file"
+        accept=".csv,text/csv"
+        className="sr-only"
+        onChange={(event) => {
+          void readFile(event.target.files?.[0]);
+          event.target.value = '';
+        }}
+      />
+
+      {/* Small supporting information */}
+      <div className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-slate-500">
+        <span>CSV file</span>
+        <span className="text-slate-300">•</span>
+        <span>Batch numbers</span>
+        <span className="text-slate-300">•</span>
+        <span>Medicine details</span>
+      </div>
+    </div>
+
+    {/* Template download */}
+    <div className="mt-5 flex flex-col gap-3 rounded-lg bg-slate-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <p className="text-sm font-medium text-slate-800">
+          Don't have a stock CSV ready?
+        </p>
+        <p className="mt-0.5 text-xs text-slate-500">
+          Start with the AushadhCheck template.
+        </p>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => {
+          downloadCsv('aushadhcheck-stock-template.csv', TEMPLATE);
+        }}
+        className="inline-flex items-center gap-1.5 text-sm font-medium text-info underline underline-offset-2 hover:no-underline"
+      >
+        <Download
+          aria-hidden
+          className="size-4"
+        />
+        {t('bulk.template')}
+      </button>
+    </div>
+  </Card>
+)}
 
       {/* Step 2 — column mapping */}
       {headers.length > 0 && results.length === 0 && (
