@@ -113,7 +113,9 @@ class Settings(BaseSettings):
     # ml-service. The timeout is a hard cap so a crafted image cannot pin a
     # worker indefinitely (§3.4).
     ML_SERVICE_URL: str = "http://localhost:8001"
-    ML_SERVICE_TIMEOUT_SECONDS: int = 20
+    # OCR may perform up to three orientation/contrast passes on CPU. Keep a
+    # bounded request budget with enough room for a real phone photo.
+    ML_SERVICE_TIMEOUT_SECONDS: int = 45
 
     # OpenRouter, for the plain-language explanation of an NSQ reason (P17).
     #

@@ -35,7 +35,19 @@ export function CameraView({
 
   const handleCapture = async () => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
+
+    // A quality sample can enable the button just before the browser presents
+    // the next camera frame. Wait for that frame so canvas never encodes a
+    // stale or zero-sized video image on mobile browsers.
+    if ('requestVideoFrameCallback' in video) {
+      await new Promise<void>((resolve) => {
+        video.requestVideoFrameCallback(() => {
+          resolve();
+        });
+      });
+    }
+
     onCaptured(await captureFrame(video));
   };
 

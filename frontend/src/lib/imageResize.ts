@@ -36,6 +36,10 @@ async function drawToBlob(
   sourceWidth: number,
   sourceHeight: number,
 ): Promise<ResizedImage> {
+  if (sourceWidth <= 0 || sourceHeight <= 0) {
+    throw new Error('Image dimensions are not available');
+  }
+
   const target = scaledSize(sourceWidth, sourceHeight);
   const canvas = document.createElement('canvas');
   canvas.width = target.width;
