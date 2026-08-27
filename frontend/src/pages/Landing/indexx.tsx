@@ -1,7 +1,7 @@
 // P1 — Landing / Home · /
 //
 // AushadhCheck landing page.
-// Guest scanning is allowed: the core flow is never gated behind signup.
+// Guest scanning is allowed: the core flow is never gated behind signup. 
 
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -373,8 +373,8 @@ function RecallAnalytics() {
      MONTHLY DATA
 
      IMPORTANT:
-     The API type already provides `recalls`.
-     Do NOT use `item.count`.
+     The API returns the recall count as `count`.
+     Convert it to a number for chart rendering.
   ===================================================== */
 
   const monthlyData = useMemo<MonthlyItem[]>(() => {
@@ -402,7 +402,7 @@ function RecallAnalytics() {
 
   const filteredMonthlyData = useMemo(() => {
     if (selectedYear === 'all') {
-      return monthlyData;
+      return monthlyData.slice(-12);
     }
 
     return monthlyData.filter((item) => {
@@ -424,9 +424,9 @@ function RecallAnalytics() {
      STATE DATA
 
      IMPORTANT:
-     The API type already provides `recalls`.
-     Do NOT use `item.count`.
-     Do NOT use `item.zone`.
+     The API returns the recall count as `count`.
+     State is taken from `item.state`.
+     Zone information is used only as the reporting region.
   ===================================================== */
 
   const stateData = useMemo<StateItem[]>(() => {
@@ -453,7 +453,8 @@ function RecallAnalytics() {
      ZONE DATA
 
      IMPORTANT:
-     The API type already provides `recalls`.
+     The API returns the recall count as `count`.
+     Zone information is taken from `item.zone`.
   ===================================================== */
 
   const zoneData = useMemo<ZoneItem[]>(() => {
@@ -584,11 +585,10 @@ function RecallAnalytics() {
             role="tab"
             aria-selected={activeTab === 'monthly'}
             onClick={() => setActiveTab('monthly')}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
-              activeTab === 'monthly'
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${activeTab === 'monthly'
                 ? 'bg-brand-900 text-white'
                 : 'text-slate-600 hover:text-slate-900'
-            }`}
+              }`}
           >
             <TrendingUp className="size-3.5" />
             Monthly
@@ -599,11 +599,10 @@ function RecallAnalytics() {
             role="tab"
             aria-selected={activeTab === 'state'}
             onClick={() => setActiveTab('state')}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
-              activeTab === 'state'
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${activeTab === 'state'
                 ? 'bg-brand-900 text-white'
                 : 'text-slate-600 hover:text-slate-900'
-            }`}
+              }`}
           >
             <MapPin className="size-3.5" />
             State
@@ -614,11 +613,10 @@ function RecallAnalytics() {
             role="tab"
             aria-selected={activeTab === 'zone'}
             onClick={() => setActiveTab('zone')}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
-              activeTab === 'zone'
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${activeTab === 'zone'
                 ? 'bg-brand-900 text-white'
                 : 'text-slate-600 hover:text-slate-900'
-            }`}
+              }`}
           >
             <Layers className="size-3.5" />
             Zone
@@ -706,11 +704,10 @@ function RecallAnalytics() {
                     key={year}
                     type="button"
                     onClick={() => setSelectedYear(year)}
-                    className={`rounded px-2.5 py-1 font-medium transition ${
-                      selectedYear === year
+                    className={`rounded px-2.5 py-1 font-medium transition ${selectedYear === year
                         ? 'bg-white text-brand-900 shadow-sm'
                         : 'text-slate-600 hover:text-slate-900'
-                    }`}
+                      }`}
                   >
                     {year === 'all' ? 'Last 12 Mo' : year}
                   </button>
