@@ -1,7 +1,7 @@
 // P1 — Landing / Home · /
 //
 // AushadhCheck landing page.
-// Guest scanning is allowed: the core flow is never gated behind signup.
+// Guest scanning is allowed: the core flow is never gated behind signup. 
 
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
