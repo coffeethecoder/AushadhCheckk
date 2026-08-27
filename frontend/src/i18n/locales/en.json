@@ -253,6 +253,7 @@
       "unavailable": "No camera was found on this device.",
       "unsupported": "The camera needs a secure (HTTPS) connection. On this address it can't start.",
       "error": "The camera could not be started.",
+      "captureError": "The camera frame was not ready. Hold steady and try again.",
       "useUpload": "Upload a photo instead",
       "moreOptions": "Other ways to check"
     },

@@ -113,7 +113,10 @@ class Settings(BaseSettings):
     # ml-service. The timeout is a hard cap so a crafted image cannot pin a
     # worker indefinitely (§3.4).
     ML_SERVICE_URL: str = "http://localhost:8001"
-    ML_SERVICE_TIMEOUT_SECONDS: int = 20
+    # OCR model inference can exceed 20 seconds on the first photo while the
+    # local ML process warms its models. Keep a bounded timeout so a request
+    # cannot hang indefinitely, but allow normal local inference to finish.
+    ML_SERVICE_TIMEOUT_SECONDS: int = 60
 
     # OpenRouter, for the plain-language explanation of an NSQ reason (P17).
     #
