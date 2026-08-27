@@ -19,6 +19,26 @@ function Start-ServiceWindow([string]$Name, [string]$WorkingDirectory, [string]$
     ) | Out-Null
 }
 
+function Wait-ForMlReady {
+    $deadline = (Get-Date).AddMinutes(3)
+    do {
+        try {
+            $response = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8001/ready -TimeoutSec 5
+            if ($response.StatusCode -eq 200) {
+                $payload = $response.Content | ConvertFrom-Json
+                if ($payload.status -eq 'ready' -and $payload.ocr -eq $true) {
+                    Write-Host 'ML service is ready (OCR engine loaded).'
+                    return
+                }
+            }
+        } catch {
+            # The child process may still be starting.
+        }
+    } while ((Get-Date) -lt $deadline)
+
+    throw 'ML service did not become OCR-ready within 3 minutes. Check the ML service window for its startup error.'
+}
+
 if (-not $SkipBackend) {
     if (Test-ListeningPort 8000) {
         Write-Warning 'Port 8000 is already in use. Stop the existing process before starting the backend.'
@@ -39,6 +59,7 @@ if (-not $SkipMl) {
         if (-not (Test-Path $mlPython)) { throw "ML Python not found: $mlPython" }
         Start-ServiceWindow 'AushadhCheck ML service :8001' $mlDir "& '$mlPython' -m uvicorn app.main:app --host 127.0.0.1 --port 8001"
     }
+    Wait-ForMlReady
 }
 
 if (-not $SkipFrontend) {
