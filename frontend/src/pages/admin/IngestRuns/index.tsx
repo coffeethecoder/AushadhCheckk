@@ -5,6 +5,7 @@
 // ingest run. Every number on this page is invented until the ingestion service
 // reports real ones.
 import React, { useState, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ChevronLeft,
   ChevronRight,
@@ -553,10 +554,13 @@ function Header() {
         ...sans,
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 28 }}>
-        <span style={{ fontSize: 18, fontWeight: 700, color: c.ink }}>AushadhCheck</span>
+      {/* Breadcrumb only — the app header above already carries the brand. */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <Link to="/admin" style={{ fontSize: 14.5, color: c.muted, fontWeight: 500 }}>
+          Admin
+        </Link>
         <span style={{ width: 1, height: 20, background: c.border }} />
-        <span style={{ fontSize: 14.5, color: c.muted, fontWeight: 500 }}>Admin</span>
+        <span style={{ fontSize: 14.5, color: c.ink, fontWeight: 500 }}>Ingest runs</span>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
         <span style={{ fontSize: 13.5, color: c.muted }}>Ops console</span>

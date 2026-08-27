@@ -4,11 +4,15 @@
 // Shows: registry size + growth, last ingest run, review queue depth,
 // scan volume + verdict distribution, alert delivery, parse accuracy.
 //
-// The four headline stat cards are wired to GET /admin/stats and show REAL
-// numbers. Everything else on this page — the growth sparkline, ingest-run
-// panel, delivery breakdown — is still mock data, and is labelled as such:
-// this is the page whose figures get screenshotted, so an invented number
-// presented as real is worse here than an obvious gap.
+// Every figure on this page is now read from the database: the stat cards and
+// verdict split from GET /admin/stats, the publication chart and ingest panel
+// from GET /admin/activity.
+//
+// It used to mix real cards with hardcoded sample arrays, and the two
+// contradicted each other in public — the card read 318 scans while the chart
+// below it read 3,842, and the queue panel claimed 27 rows pending while the
+// review page one click away showed 0. This is the page whose figures get
+// screenshotted, so a plausible invented number is worse here than a gap.
 //
 // Anything the backend cannot measure yet comes back null and renders as
 // "Not measured", never as a stand-in figure.
@@ -16,22 +20,9 @@
 // No charting or icon library dependency — sparkline and bars are
 // hand-rolled SVG/CSS so this compiles without extra installs.
 
-import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import * as adminApi from '../../../api/admin';
-
-/* --------------------------------------------------------------------- */
-/* Mock data                                                              */
-/* --------------------------------------------------------------------- */
-
-const registryGrowth = [
-  { month: 'Mar', batches: 9200 },
-  { month: 'Apr', batches: 10100 },
-  { month: 'May', batches: 11050 },
-  { month: 'Jun', batches: 12380 },
-  { month: 'Jul', batches: 13460 },
-  { month: 'Aug', batches: 14320 },
-];
 
 type Verdict = 'recalled' | 'no-alert' | 'not-in-registry';
 
@@ -40,105 +31,6 @@ interface VerdictDatum {
   label: string;
   count: number;
 }
-
-const verdictDistribution: VerdictDatum[] = [
-  { verdict: 'recalled', label: 'Recalled', count: 96 },
-  { verdict: 'no-alert', label: 'No alert on record', count: 3204 },
-  { verdict: 'not-in-registry', label: 'Not in registry', count: 542 },
-];
-
-const totalScans = verdictDistribution.reduce((sum, v) => sum + v.count, 0);
-
-type RunStatus = 'completed' | 'failed' | 'partial';
-
-interface IngestRun {
-  id: string;
-  date: string;
-  status: RunStatus;
-  pdfsProcessed: number;
-  pdfsDiscovered: number;
-  extracted: number;
-  committed: number;
-  queued: number;
-  rejected: number;
-  llmFallback: boolean;
-  duration: string;
-}
-
-const ingestRuns: IngestRun[] = [
-  {
-    id: '142',
-    date: '12 Aug 2026, 04:00 IST',
-    status: 'completed',
-    pdfsProcessed: 3,
-    pdfsDiscovered: 3,
-    extracted: 186,
-    committed: 171,
-    queued: 12,
-    rejected: 3,
-    llmFallback: true,
-    duration: '4m 12s',
-  },
-  {
-    id: '141',
-    date: '14 Jul 2026, 04:00 IST',
-    status: 'completed',
-    pdfsProcessed: 2,
-    pdfsDiscovered: 2,
-    extracted: 118,
-    committed: 110,
-    queued: 8,
-    rejected: 0,
-    llmFallback: false,
-    duration: '2m 40s',
-  },
-  {
-    id: '140',
-    date: '11 Jun 2026, 04:00 IST',
-    status: 'completed',
-    pdfsProcessed: 4,
-    pdfsDiscovered: 4,
-    extracted: 240,
-    committed: 228,
-    queued: 9,
-    rejected: 3,
-    llmFallback: true,
-    duration: '5m 02s',
-  },
-  {
-    id: '139',
-    date: '09 May 2026, 04:00 IST',
-    status: 'partial',
-    pdfsProcessed: 1,
-    pdfsDiscovered: 3,
-    extracted: 54,
-    committed: 49,
-    queued: 5,
-    rejected: 0,
-    llmFallback: false,
-    duration: '1m 51s',
-  },
-  {
-    id: '138',
-    date: '08 Apr 2026, 04:00 IST',
-    status: 'completed',
-    pdfsProcessed: 2,
-    pdfsDiscovered: 2,
-    extracted: 132,
-    committed: 125,
-    queued: 6,
-    rejected: 1,
-    llmFallback: false,
-    duration: '2m 58s',
-  },
-];
-
-const reviewQueue = { depth: 27, deltaThisWeek: 9 };
-
-// `alertDelivery` and `parseAccuracy` mock constants were removed: those two
-// cards now read from GET /admin/stats, which returns null for both because
-// neither is measurable yet. A 96.4% accuracy that nothing produced is exactly
-// the number that gets repeated in a slide.
 
 /* --------------------------------------------------------------------- */
 /* Verdict token map — Invariant I2: three states, no green, ever.        */
@@ -163,6 +55,15 @@ const verdictClasses: Record<Verdict, { text: string; bg: string; border: string
     border: 'border-verdict-not-in-registry-border',
     bar: 'bg-verdict-not-in-registry',
   },
+};
+
+type RunStatus = 'completed' | 'failed' | 'partial';
+
+const UNKNOWN_STATUS = {
+  label: 'Unknown',
+  text: 'text-slate-600',
+  bg: 'bg-slate-50',
+  border: 'border-slate-200',
 };
 
 const statusClasses: Record<
@@ -192,8 +93,10 @@ function Eyebrow({ children }: { children: React.ReactNode }) {
   return <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{children}</p>;
 }
 
-function StatusPill({ status }: { status: RunStatus }) {
-  const s = statusClasses[status];
+// `status` arrives as a plain string from the ingestion pipeline, so an
+// unrecognised value renders as Unknown rather than crashing on a missing key.
+function StatusPill({ status }: { status: string }) {
+  const s = statusClasses[status as RunStatus] ?? UNKNOWN_STATUS;
   return (
     <span
       className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${s.text} ${s.bg} ${s.border}`}
@@ -234,24 +137,31 @@ function SectionCard({
 }
 
 /** Hand-rolled sparkline — no charting dependency. */
-function GrowthSparkline({ data }: { data: { month: string; batches: number }[] }) {
+function GrowthSparkline({ data }: { data: { month: string; cumulative: number }[] }) {
   const width = 560;
   const height = 140;
-  const values = data.map((d) => d.batches);
+  if (data.length < 2) {
+    return (
+      <p className="py-8 text-center text-sm text-slate-500">
+        Not enough publication history to plot yet.
+      </p>
+    );
+  }
+  const values = data.map((d) => d.cumulative);
   const max = Math.max(...values);
   const min = Math.min(...values);
   const range = max - min || 1;
   const stepX = data.length > 1 ? width / (data.length - 1) : 0;
 
-  const pointAt = (i: number, batches: number) => {
+  const pointAt = (i: number, cumulative: number) => {
     const x = i * stepX;
-    const y = height - ((batches - min) / range) * (height - 16) - 8;
+    const y = height - ((cumulative - min) / range) * (height - 16) - 8;
     return { x, y };
   };
 
   const polylinePoints = data
     .map((d, i) => {
-      const p = pointAt(i, d.batches);
+      const p = pointAt(i, d.cumulative);
       return `${p.x},${p.y}`;
     })
     .join(' ');
@@ -268,7 +178,7 @@ function GrowthSparkline({ data }: { data: { month: string; batches: number }[] 
           strokeLinejoin="round"
         />
         {data.map((d, i) => {
-          const p = pointAt(i, d.batches);
+          const p = pointAt(i, d.cumulative);
           return <circle key={d.month} cx={p.x} cy={p.y} r={3.5} className="fill-brand-600" />;
         })}
       </svg>
@@ -314,31 +224,45 @@ function VerdictBars({ data, total }: { data: VerdictDatum[]; total: number }) {
 /* --------------------------------------------------------------------- */
 
 export default function Dashboard() {
-  const [triggering, setTriggering] = useState(false);
-  const [lastTriggered, setLastTriggered] = useState<string | null>(null);
-
   // Real counters. Admin-guarded server-side; a non-admin never gets here.
   const stats = useQuery({ queryKey: ['admin', 'stats'], queryFn: () => adminApi.stats() });
   const s = stats.data;
   const num = (value: number | undefined) =>
     value === undefined ? '—' : value.toLocaleString('en-IN');
 
-  const latestRun: IngestRun | undefined = ingestRuns[0];
-  const queueGrowing = reviewQueue.deltaThisWeek > 0;
+  const activity = useQuery({
+    queryKey: ['admin', 'activity'],
+    queryFn: () => adminApi.activity(),
+  });
+  const ingests = activity.data?.recentIngests ?? [];
+  const latestRun = ingests[0];
 
-  function handleTriggerIngest() {
-    if (triggering) return;
-    setTriggering(true);
-    setLastTriggered(null);
-    // Stand-in for POST /admin/ingest/trigger — a real run takes minutes,
-    // this just gives the demo button something to do.
-    window.setTimeout(() => {
-      setTriggering(false);
-      setLastTriggered(
-        new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
-      );
-    }, 1800);
-  }
+  // Verdict split from the same payload as the scan-count card, so the two can
+  // no longer disagree. Order and colour follow Invariant I2 — three states,
+  // never a "safe" bucket, and no green anywhere.
+  const verdictData: VerdictDatum[] = [
+    { verdict: 'recalled', label: 'Recalled', count: s?.scansByVerdict.recalled ?? 0 },
+    {
+      verdict: 'no-alert',
+      label: 'No alert on record',
+      count: s?.scansByVerdict.noAlertOnRecord ?? 0,
+    },
+    {
+      verdict: 'not-in-registry',
+      label: 'Not in registry',
+      count: s?.scansByVerdict.notInRegistry ?? 0,
+    },
+  ];
+
+  // Real growth across the plotted window, or nothing. The page used to claim a
+  // flat "+55% over 6 months" that was not computed from anything.
+  const series = activity.data?.alertsByMonth ?? [];
+  const first = series[0];
+  const last = series[series.length - 1];
+  const growthLabel =
+    first && last && first.cumulative > 0 && series.length > 1
+      ? `+${(((last.cumulative - first.cumulative) / first.cumulative) * 100).toFixed(1)}% over ${String(series.length)} months`
+      : null;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
@@ -350,19 +274,20 @@ export default function Dashboard() {
             Registry health, ingest activity, and scan volume at a glance.
           </p>
         </div>
-        <div className="flex flex-col items-end gap-1.5">
-          <button
-            type="button"
-            onClick={handleTriggerIngest}
-            disabled={triggering}
-            className="rounded-md bg-brand-600 px-3.5 py-2 text-sm font-medium text-white transition-opacity disabled:opacity-70"
-          >
-            {triggering ? 'Triggering ingest…' : 'Trigger ingest'}
-          </button>
-          {lastTriggered && !triggering && (
-            <span className="text-xs text-slate-500">Run queued at {lastTriggered}</span>
-          )}
-        </div>
+        {/* No "Trigger ingest" button. It ran a setTimeout and reported a run
+            that never happened, and a live ingest is the one thing that must
+            not be started from a stage anyway (CLAUDE.md §7). Ingestion runs
+            from the scheduled workflow or scripts/, where a failure is visible.
+            The registry timestamp below is what an admin actually needs. */}
+        {s?.registryUpdatedAt && (
+          <p className="text-xs text-slate-500">
+            Registry last updated{' '}
+            {new Date(s.registryUpdatedAt).toLocaleString('en-IN', {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+            })}
+          </p>
+        )}
       </div>
 
       {/* Stat row */}
@@ -389,7 +314,7 @@ export default function Dashboard() {
           value={
             s?.alertsDelivered === null ? 'Not measured' : num(s?.alertsDelivered ?? undefined)
           }
-          sub="needs the backward channel"
+          sub="notifications sent to users holding a batch that was later recalled"
         />
         <StatCard
           label="Parse accuracy"
@@ -402,75 +327,65 @@ export default function Dashboard() {
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="flex flex-col gap-4 lg:col-span-2">
           <SectionCard
-            title="Registry growth"
-            action={<span className="text-xs font-medium text-brand-600">+55% over 6 months</span>}
+            title="Alerts published — cumulative"
+            action={growthLabel ? <span className="text-xs font-medium text-brand-600">{growthLabel}</span> : undefined}
           >
-            <GrowthSparkline data={registryGrowth} />
+            <GrowthSparkline data={activity.data?.alertsByMonth ?? []} />
           </SectionCard>
 
-          <SectionCard title="Verdict distribution — this month's scans">
-            <VerdictBars data={verdictDistribution} total={totalScans} />
+          <SectionCard title="Verdict distribution — all recorded scans">
+            <VerdictBars data={verdictData} total={s?.totalScans ?? 0} />
           </SectionCard>
         </div>
 
         <div className="flex flex-col gap-4">
-          <SectionCard title="Last ingest run">
-            {latestRun ? (
+          <SectionCard title="Last ingest">
+            {activity.isLoading ? (
+              <div className="h-24 animate-pulse rounded bg-slate-100" />
+            ) : latestRun ? (
               <>
-                <div className="mb-3 flex items-center justify-between">
-                  <span className="font-mono text-sm text-brand-950">#{latestRun.id}</span>
+                <div className="mb-3 flex items-start justify-between gap-2">
+                  <span className="text-sm font-medium text-brand-950">
+                    {latestRun.documentName}
+                  </span>
                   <StatusPill status={latestRun.status} />
                 </div>
                 <p className="mb-4 text-xs text-slate-500">
-                  {latestRun.date} · {latestRun.duration}
+                  {new Date(latestRun.ingestedAt).toLocaleString('en-IN', {
+                    dateStyle: 'medium',
+                    timeStyle: 'short',
+                  })}
                 </p>
                 <dl className="grid grid-cols-2 gap-y-2.5 text-sm">
-                  <dt className="text-slate-500">PDFs processed</dt>
-                  <dd className="text-right font-mono text-brand-950">
-                    {latestRun.pdfsProcessed} / {latestRun.pdfsDiscovered}
+                  <dt className="text-slate-500">Alerts committed</dt>
+                  <dd className="text-right font-mono text-info">
+                    {latestRun.alerts.toLocaleString('en-IN')}
                   </dd>
-                  <dt className="text-slate-500">Rows extracted</dt>
-                  <dd className="text-right font-mono text-brand-950">{latestRun.extracted}</dd>
-                  <dt className="text-slate-500">Committed</dt>
-                  <dd className="text-right font-mono text-info">{latestRun.committed}</dd>
-                  <dt className="text-slate-500">Queued for review</dt>
-                  <dd className="text-right font-mono text-verdict-no-alert">{latestRun.queued}</dd>
-                  <dt className="text-slate-500">Rejected</dt>
-                  <dd className="text-right font-mono text-verdict-recalled">
-                    {latestRun.rejected}
-                  </dd>
-                  <dt className="text-slate-500">LLM fallback used</dt>
-                  <dd className="text-right font-mono text-brand-950">
-                    {latestRun.llmFallback ? 'Yes' : 'No'}
-                  </dd>
+                  {latestRun.monthYear && (
+                    <>
+                      <dt className="text-slate-500">Covers</dt>
+                      <dd className="text-right font-mono text-brand-950">
+                        {latestRun.monthYear}
+                      </dd>
+                    </>
+                  )}
                 </dl>
               </>
             ) : (
-              <p className="text-sm text-slate-500">No ingest runs recorded yet.</p>
+              <p className="text-sm text-slate-500">No ingest recorded yet.</p>
             )}
           </SectionCard>
 
           <SectionCard title="Review queue">
-            <div className="flex items-baseline justify-between">
-              <span className="font-mono text-3xl font-semibold text-brand-950">
-                {reviewQueue.depth}
-              </span>
-              <span
-                className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                  queueGrowing
-                    ? 'bg-verdict-no-alert-bg text-verdict-no-alert'
-                    : 'bg-blue-50 text-info'
-                }`}
-              >
-                {queueGrowing ? `+${reviewQueue.deltaThisWeek} this week` : 'steady'}
-              </span>
-            </div>
+            <span className="font-mono text-3xl font-semibold text-brand-950">
+              {s?.reviewQueueDepth === null ? 'Not measured' : num(s?.reviewQueueDepth ?? undefined)}
+            </span>
             <p className="mb-4 mt-1.5 text-xs text-slate-500">
               rows pending approve / edit / reject
             </p>
-            <a href="/admin/review" className="text-sm font-medium text-brand-600">
+            <Link to="/admin/review" className="text-sm font-medium text-brand-600">
               Open review queue →
-            </a>
+            </Link>
           </SectionCard>
         </div>
       </div>
@@ -479,58 +394,56 @@ export default function Dashboard() {
       <div className="mt-4">
         <SectionCard
           title="Ingest run history"
-          action={
-            <a href="/admin/ingest-runs" className="text-xs font-medium text-brand-600">
-              View all →
-            </a>
-          }
+          /* No "View all" link: /admin/ingest-runs is still seeded with mock
+             runs, and every real ingest already appears in this table. Sending
+             an admin from real rows to invented ones is the exact failure this
+             page was cleaned up to remove. */
         >
           <div className="-mx-5 overflow-x-auto">
-            <table className="w-full min-w-180 text-sm">
+            <table className="w-full min-w-160 text-sm">
               <thead>
                 <tr className="border-b border-brand-100 text-left">
-                  {[
-                    'Run',
-                    'Date',
-                    'Status',
-                    'PDFs',
-                    'Committed',
-                    'Queued',
-                    'Rejected',
-                    'Duration',
-                  ].map((h) => (
-                    <th
-                      key={h}
-                      className="px-5 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500"
-                    >
-                      {h}
-                    </th>
-                  ))}
+                  {['Source document', 'Ingested', 'Status', 'Covers', 'Alerts committed'].map(
+                    (h) => (
+                      <th
+                        key={h}
+                        className="px-5 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500"
+                      >
+                        {h}
+                      </th>
+                    ),
+                  )}
                 </tr>
               </thead>
               <tbody>
-                {ingestRuns.map((run) => (
-                  <tr key={run.id} className="border-b border-brand-50 last:border-0">
-                    <td className="px-5 py-2.5 font-mono text-brand-950">#{run.id}</td>
-                    <td className="px-5 py-2.5 text-slate-600">{run.date}</td>
+                {ingests.map((run) => (
+                  <tr
+                    key={`${run.documentName}-${run.ingestedAt}`}
+                    className="border-b border-brand-50 last:border-0"
+                  >
+                    <td className="px-5 py-2.5 text-brand-950">{run.documentName}</td>
+                    <td className="px-5 py-2.5 text-slate-600">
+                      {new Date(run.ingestedAt).toLocaleString('en-IN', {
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                      })}
+                    </td>
                     <td className="px-5 py-2.5">
                       <StatusPill status={run.status} />
                     </td>
-                    <td className="px-5 py-2.5 font-mono text-brand-950">
-                      {run.pdfsProcessed}/{run.pdfsDiscovered}
+                    <td className="px-5 py-2.5 font-mono text-slate-600">{run.monthYear ?? '—'}</td>
+                    <td className="px-5 py-2.5 font-mono text-info">
+                      {run.alerts.toLocaleString('en-IN')}
                     </td>
-                    <td className="px-5 py-2.5 font-mono text-info">{run.committed}</td>
-                    <td className="px-5 py-2.5 font-mono text-verdict-no-alert">{run.queued}</td>
-                    <td
-                      className={`px-5 py-2.5 font-mono ${
-                        run.rejected ? 'text-verdict-recalled' : 'text-brand-950'
-                      }`}
-                    >
-                      {run.rejected}
-                    </td>
-                    <td className="px-5 py-2.5 text-slate-600">{run.duration}</td>
                   </tr>
                 ))}
+                {!activity.isLoading && ingests.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="px-5 py-6 text-center text-sm text-slate-500">
+                      No source documents ingested yet.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>

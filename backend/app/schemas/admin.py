@@ -40,3 +40,39 @@ class AdminStats(CamelModel):
     # Needs the backward channel (alerts table + notification delivery).
     alerts_delivered: int | None = None
     review_queue_depth: int | None = None
+
+
+class MonthlyAlerts(CamelModel):
+    """Alerts published in one calendar month, with the running registry total.
+
+    Derived from `CDSCOAlert.alert_date` — the date CDSCO published the finding,
+    not the date we ingested it. Those differ by years for the back-catalogue,
+    and the publication date is the one that describes the registry.
+    """
+
+    month: str  # "2026-08"
+    alerts: int
+    cumulative: int
+
+
+class IngestSource(CamelModel):
+    """One ingested source document."""
+
+    document_name: str
+    ingested_at: datetime
+    status: str
+    alerts: int
+    month_year: str | None = None
+
+
+class AdminActivity(CamelModel):
+    """Real ingest and publication history for the dashboard panels.
+
+    Split from `AdminStats` because these are list aggregates rather than
+    counters, and because the dashboard previously drew this section from
+    hardcoded sample arrays — a monthly ingest cadence that never happened, and
+    a review-queue depth that contradicted the queue page one click away.
+    """
+
+    alerts_by_month: list[MonthlyAlerts]
+    recent_ingests: list[IngestSource]
