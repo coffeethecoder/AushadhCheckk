@@ -746,6 +746,7 @@
     "lead": "Everything on your shelves, and when each batch was last checked against the registry.",
     "search": "Search by medicine, batch or manufacturer",
     "filters": {
+      "label": "Filter",
       "all": "All",
       "flagged": "Flagged",
       "no_alert_on_record": "No alert on record",
@@ -761,6 +762,18 @@
       "lastChecked": "Last checked"
     },
     "never": "Never",
+    "outOfStock": "Out of stock",
+    "kpis": {
+      "total": "Total items",
+      "lowStock": "Low stock",
+      "flagged": "Flagged batches",
+      "unchecked": "Unchecked batches"
+    },
+    "pagination": {
+      "showing": "Showing {{from}}–{{to}} of {{total}} items",
+      "perPage": "Per page",
+      "pages": "Inventory pages"
+    },
     "add": {
       "title": "Add an item",
       "open": "Add item",

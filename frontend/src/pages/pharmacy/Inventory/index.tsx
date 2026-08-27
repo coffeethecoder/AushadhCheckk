@@ -11,7 +11,18 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, Download, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  Download,
+  Filter,
+  Package,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+} from 'lucide-react';
 import * as inventoryApi from '../../../api/inventory';
 import type { InventoryItem, InventoryStatus } from '../../../api/types';
 import { Badge } from '../../../components/ui/Badge';
@@ -35,6 +46,21 @@ const STATUS_TONE: Record<InventoryStatus, 'recalled' | 'no_alert_on_record' | '
 const field =
   'rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900';
 
+const PAGE_SIZE_OPTIONS = [10, 25, 50];
+
+function titleCase(value: string) {
+  return value.toLowerCase().replace(/(^|\s|[-/])\S/g, (letter) => letter.toUpperCase());
+}
+
+function medicineDisplay(value: string) {
+  const match = value.match(
+    /^(.*?)(\s+\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml)(?:\/\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml))?(?:\s+ip)?)$/i,
+  );
+  return match
+    ? { name: titleCase((match[1] ?? '').trim()), dosage: (match[2] ?? '').trim().toUpperCase() }
+    : { name: titleCase(value), dosage: null };
+}
+
 export default function Inventory() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -48,6 +74,8 @@ export default function Inventory() {
     asc: true,
   });
   const [adding, setAdding] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [newItem, setNewItem] = useState({
     drugName: '',
     batchNumber: '',
@@ -116,6 +144,34 @@ export default function Inventory() {
     return data;
   }, [inventory.data, sort]);
 
+  const visibleRows = useMemo(
+    () => rows.slice((page - 1) * pageSize, page * pageSize),
+    [page, pageSize, rows],
+  );
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const kpis = [
+    {
+      label: t('inventory.kpis.total'),
+      value: inventory.data?.total ?? rows.length,
+      icon: Package,
+    },
+    {
+      label: t('inventory.kpis.lowStock'),
+      value: rows.filter((item) => item.quantity <= 10).length,
+      icon: AlertTriangle,
+    },
+    {
+      label: t('inventory.kpis.flagged'),
+      value: rows.filter((item) => item.status === 'flagged').length,
+      icon: AlertTriangle,
+    },
+    {
+      label: t('inventory.kpis.unchecked'),
+      value: rows.filter((item) => item.status === 'unverified').length,
+      icon: RefreshCw,
+    },
+  ];
+
   const toggleSort = (key: SortKey) => {
     setSort((current) => ({ key, asc: current.key === key ? !current.asc : true }));
   };
@@ -162,31 +218,53 @@ export default function Inventory() {
       <h1 className="text-xl font-semibold text-brand-900">{t('inventory.title')}</h1>
       <p className="mt-1 max-w-prose text-sm text-slate-600">{t('inventory.lead')}</p>
 
-      <Card className="mt-6">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+      <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {kpis.map(({ icon: Icon, label, value }) => (
+          <Card
+            key={label}
+            className="group flex items-center gap-3 p-4 shadow-[0_8px_24px_rgba(15,23,42,0.08)] transition duration-200 hover:-translate-y-1 hover:shadow-[0_16px_32px_rgba(15,23,42,0.14)]"
+          >
+            <span className="rounded-lg bg-emerald-50 p-2 text-emerald-700">
+              <Icon aria-hidden className="size-5" />
+            </span>
+            <div>
+              <p className="text-2xl font-semibold tabular-nums text-slate-900">
+                {formatCount(value)}
+              </p>
+              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
+            </div>
+          </Card>
+        ))}
+      </div>
+
+      <Card className="mt-6 shadow-[0_8px_24px_rgba(15,23,42,0.07)] transition duration-200 hover:shadow-[0_14px_30px_rgba(15,23,42,0.11)]">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <form
             className="flex flex-1 gap-2"
             onSubmit={(event) => {
               event.preventDefault();
               setQuery(draft.trim());
+              setPage(1);
             }}
           >
-            <input
-              value={draft}
-              onChange={(event) => {
-                setDraft(event.target.value);
-              }}
-              placeholder={t('inventory.search')}
-              autoCorrect="off"
-              spellCheck={false}
-              className={`w-full ${field}`}
-            />
+            <label className="relative flex min-w-0 flex-1 items-center">
+              <Search aria-hidden className="absolute left-3 size-4 text-slate-400" />
+              <span className="sr-only">{t('inventory.search')}</span>
+              <input
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                placeholder={t('inventory.search')}
+                autoCorrect="off"
+                spellCheck={false}
+                className={`w-full pl-9 ${field}`}
+              />
+            </label>
             <Button type="submit" size="sm">
               {t('registry.submit')}
             </Button>
           </form>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex shrink-0 flex-wrap gap-2">
             <Button
               size="sm"
               onClick={() => {
@@ -203,20 +281,24 @@ export default function Inventory() {
           </div>
         </div>
 
-        {/* Status filter chips */}
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <Filter aria-hidden className="size-3.5" />
+            {t('inventory.filters.label')}
+          </span>
           {(['', ...STATUSES] as const).map((value) => (
             <button
               key={value || 'all'}
               type="button"
               onClick={() => {
                 setStatus(value);
+                setPage(1);
                 setSelected(new Set());
               }}
               className={cn(
                 'rounded-full px-3 py-1.5 text-sm font-medium transition',
                 status === value
-                  ? 'bg-brand-900 text-white'
+                  ? 'bg-emerald-600 text-white shadow-sm'
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200',
               )}
             >
@@ -330,13 +412,13 @@ export default function Inventory() {
       )}
 
       {inventory.isError && (
-        <Card className="mt-4">
+        <Card className="mt-4 shadow-[0_8px_24px_rgba(15,23,42,0.07)] transition duration-200 hover:shadow-[0_14px_30px_rgba(15,23,42,0.11)]">
           <p className="text-sm text-slate-600">{t('inventory.error')}</p>
         </Card>
       )}
 
       {inventory.data && rows.length === 0 && (
-        <Card className="mt-4">
+        <Card className="mt-4 shadow-[0_8px_24px_rgba(15,23,42,0.07)] transition duration-200 hover:shadow-[0_14px_30px_rgba(15,23,42,0.11)]">
           {status || query ? (
             <p className="text-sm text-slate-600">{t('inventory.emptyFiltered')}</p>
           ) : (
@@ -361,7 +443,10 @@ export default function Inventory() {
       )}
 
       {rows.length > 0 && (
-        <Card flush className="mt-4 overflow-x-auto">
+        <Card
+          flush
+          className="mt-4 overflow-x-auto shadow-[0_10px_28px_rgba(15,23,42,0.08)] transition duration-200 hover:shadow-[0_16px_36px_rgba(15,23,42,0.13)]"
+        >
           <table className="w-full min-w-[60rem] text-sm">
             <thead>
               <tr className="border-b border-slate-200 text-slate-500">
@@ -369,11 +454,18 @@ export default function Inventory() {
                   <input
                     type="checkbox"
                     aria-label={t('history.selectAll')}
-                    checked={selected.size === rows.length}
+                    checked={
+                      visibleRows.length > 0 && visibleRows.every((row) => selected.has(row.id))
+                    }
                     onChange={(event) => {
-                      setSelected(
-                        event.target.checked ? new Set(rows.map((row) => row.id)) : new Set(),
-                      );
+                      setSelected((current) => {
+                        const next = new Set(current);
+                        visibleRows.forEach((row) => {
+                          if (event.target.checked) next.add(row.id);
+                          else next.delete(row.id);
+                        });
+                        return next;
+                      });
                     }}
                     className="size-4"
                   />
@@ -389,53 +481,118 @@ export default function Inventory() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {rows.map((item: InventoryItem) => (
-                <tr key={item.id} className="transition hover:bg-slate-50">
-                  <td className="px-4 py-3">
-                    <input
-                      type="checkbox"
-                      aria-label={item.batchNumber}
-                      checked={selected.has(item.id)}
-                      onChange={() => {
-                        setSelected((current) => {
-                          const next = new Set(current);
-                          if (next.has(item.id)) next.delete(item.id);
-                          else next.add(item.id);
-                          return next;
-                        });
-                      }}
-                      className="size-4"
-                    />
-                  </td>
-                  <td className="px-4 py-3 font-medium text-brand-900">
-                    {item.batchId ? (
-                      <Link
-                        to={`/batch/${item.batchId}`}
-                        className="underline-offset-2 hover:underline"
-                      >
-                        {item.drugName}
-                      </Link>
-                    ) : (
-                      item.drugName
+              {visibleRows.map((item: InventoryItem) => {
+                const medicine = medicineDisplay(item.drugName);
+                return (
+                  <tr
+                    key={item.id}
+                    className={cn(
+                      'transition hover:bg-[#F8F9FA]',
+                      selected.has(item.id) && 'bg-emerald-50/70 hover:bg-emerald-50',
                     )}
-                  </td>
-                  <td className="px-4 py-3 tabular-nums text-slate-700">{item.batchNumber}</td>
-                  <td className="px-4 py-3 text-slate-700">{item.manufacturer}</td>
-                  <td className="px-4 py-3 tabular-nums text-slate-700">
-                    {formatCount(item.quantity)}
-                  </td>
-                  <td className="px-4 py-3">
-                    <Badge tone={STATUS_TONE[item.status]}>
-                      {t(`inventory.filters.${item.status}`)}
-                    </Badge>
-                  </td>
-                  <td className="px-4 py-3 whitespace-nowrap text-slate-600">
-                    {item.lastCheckedAt ? formatDate(item.lastCheckedAt) : t('inventory.never')}
-                  </td>
-                </tr>
-              ))}
+                  >
+                    <td className="px-4 py-3">
+                      <input
+                        type="checkbox"
+                        aria-label={item.batchNumber}
+                        checked={selected.has(item.id)}
+                        onChange={() => {
+                          setSelected((current) => {
+                            const next = new Set(current);
+                            if (next.has(item.id)) next.delete(item.id);
+                            else next.add(item.id);
+                            return next;
+                          });
+                        }}
+                        className="size-4"
+                      />
+                    </td>
+                    <td className="px-4 py-3 font-medium text-brand-900">
+                      {item.batchId ? (
+                        <Link
+                          to={`/batch/${item.batchId}`}
+                          className="underline-offset-2 hover:underline"
+                        >
+                          {medicine.name}
+                        </Link>
+                      ) : (
+                        medicine.name
+                      )}
+                      {medicine.dosage && (
+                        <Badge tone="neutral" className="ml-2">
+                          {medicine.dosage}
+                        </Badge>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 tabular-nums text-slate-700">{item.batchNumber}</td>
+                    <td className="px-4 py-3 text-slate-700">{titleCase(item.manufacturer)}</td>
+                    <td className="px-4 py-3 tabular-nums text-slate-700">
+                      {item.quantity === 0 ? (
+                        <Badge tone="recalled">{t('inventory.outOfStock')}</Badge>
+                      ) : (
+                        formatCount(item.quantity)
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge tone={STATUS_TONE[item.status]}>
+                        {t(`inventory.filters.${item.status}`)}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap text-slate-600">
+                      {item.lastCheckedAt ? formatDate(item.lastCheckedAt) : t('inventory.never')}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
+          <div className="flex flex-col gap-3 border-t border-slate-200 px-4 py-3 text-sm text-slate-600 sm:flex-row sm:items-center sm:justify-between">
+            <span>
+              {t('inventory.pagination.showing', {
+                from: rows.length ? (page - 1) * pageSize + 1 : 0,
+                to: Math.min(page * pageSize, rows.length),
+                total: rows.length,
+              })}
+            </span>
+            <div className="flex items-center gap-2">
+              <label htmlFor="inventory-page-size" className="text-xs text-slate-500">
+                {t('inventory.pagination.perPage')}
+              </label>
+              <select
+                id="inventory-page-size"
+                value={pageSize}
+                onChange={(event) => {
+                  setPageSize(Number(event.target.value));
+                  setPage(1);
+                }}
+                className="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
+              >
+                {PAGE_SIZE_OPTIONS.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+              <div className="flex items-center gap-1" aria-label={t('inventory.pagination.pages')}>
+                {Array.from({ length: totalPages }, (_, index) => index + 1).map((pageNumber) => (
+                  <button
+                    key={pageNumber}
+                    type="button"
+                    onClick={() => setPage(pageNumber)}
+                    className={cn(
+                      'size-8 rounded-md text-sm font-medium',
+                      page === pageNumber
+                        ? 'bg-emerald-600 text-white'
+                        : 'text-slate-600 hover:bg-slate-100',
+                    )}
+                    aria-current={page === pageNumber ? 'page' : undefined}
+                  >
+                    {pageNumber}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
         </Card>
       )}
     </div>
