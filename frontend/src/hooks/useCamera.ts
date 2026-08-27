@@ -33,7 +33,13 @@ export function useCamera(): UseCameraResult {
   const [torchSupported, setTorchSupported] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
 
+  // Bumped by every start and every stop. A start that finishes after its
+  // token has moved on knows it was superseded or cancelled, and hangs up its
+  // own stream instead of leaking it.
+  const sessionRef = useRef(0);
+
   const stop = useCallback(() => {
+    sessionRef.current += 1;
     streamRef.current?.getTracks().forEach((track) => {
       track.stop();
     });
@@ -48,6 +54,8 @@ export function useCamera(): UseCameraResult {
       return;
     }
 
+    const session = (sessionRef.current += 1);
+
     setState('starting');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -60,6 +68,17 @@ export function useCamera(): UseCameraResult {
         },
         audio: false,
       });
+
+      // The permission prompt and device warm-up happen inside that await, and
+      // the user can leave in the meantime — switch tabs, navigate away, close
+      // the sheet. Unmount cleanup already ran by then and found streamRef
+      // still null, so it stopped nothing; without this check the stream
+      // arriving now would be owned by a component that no longer exists and
+      // the camera light would stay on until the tab was closed.
+      if (session !== sessionRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
 
       streamRef.current = stream;
       const video = videoRef.current;
