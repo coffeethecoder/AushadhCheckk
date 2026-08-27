@@ -111,7 +111,7 @@ export default function RegistrySearch() {
   return (
     <div className="min-h-screen bg-slate-50">
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-        <header className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white px-5 py-6 shadow-[0_4px_20px_rgba(0,0,0,0.05)] sm:px-7">
+        <header className="relative overflow-hidden rounded-2xl border border-slate-200 bg-brand-50 px-5 py-6 shadow-[0_4px_20px_rgba(0,0,0,0.05)] sm:px-7">
           <div className="relative z-10">
             <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-info">
               CDSCO alert registry
@@ -148,8 +148,8 @@ export default function RegistrySearch() {
                   className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-base text-slate-900 shadow-sm transition focus-visible:border-brand-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900"
                 />
               </div>
-              <Button type="submit" size="lg" className="shrink-0">
-                <Search aria-hidden className="size-4" />
+              <Button type="submit" size="md" className="shrink-0">
+                <Search aria-hidden className="size-3" />
                 {t('registry.submit')}
               </Button>
             </div>
@@ -320,20 +320,20 @@ export default function RegistrySearch() {
               >
                 <table className="w-full min-w-[52rem] text-sm">
                   <thead>
-                    <tr className="border-b border-slate-200 text-left text-slate-500">
-                      <th scope="col" className="px-4 py-3 font-medium">
+                    <tr className="border-b border-slate-200 bg-brand-50 text-left text-slate-500">
+                      <th scope="col" className="px-4 py-3 font-bold">
                         {t('registry.columns.drug')}
                       </th>
-                      <th scope="col" className="px-4 py-3 font-medium">
+                      <th scope="col" className="px-4 py-3 font-bold">
                         {t('registry.columns.batch')}
                       </th>
-                      <th scope="col" className="px-4 py-3 font-medium">
+                      <th scope="col" className="px-4 py-3 font-bold">
                         {t('registry.columns.manufacturer')}
                       </th>
-                      <th scope="col" className="px-4 py-3 font-medium">
+                      <th scope="col" className="px-4 py-3 font-bold">
                         {t('registry.columns.reason')}
                       </th>
-                      <th scope="col" className="px-4 py-3 font-medium">
+                      <th scope="col" className="px-4 py-3 font-bold">
                         {t('registry.columns.published')}
                       </th>
                     </tr>
