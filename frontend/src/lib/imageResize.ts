@@ -64,6 +64,17 @@ async function drawToBlob(
 
 /** Capture the current video frame, downscaled. */
 export async function captureFrame(video: HTMLVideoElement): Promise<ResizedImage> {
+  // A live stream can be marked as playing before its intrinsic dimensions are
+  // available. Drawing that frame creates a zero-sized JPEG and the server
+  // quite correctly rejects it as an invalid image.
+  if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+    await new Promise<void>((resolve) => {
+      window.requestAnimationFrame(() => resolve());
+    });
+  }
+  if (!video.videoWidth || !video.videoHeight) {
+    throw new Error('Camera frame is not ready');
+  }
   return drawToBlob(video, video.videoWidth, video.videoHeight);
 }
 

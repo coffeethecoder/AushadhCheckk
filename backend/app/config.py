@@ -2,9 +2,23 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import computed_field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# libpq query parameters that asyncpg does not accept as connect() kwargs.
+# Managed Postgres providers (Supabase, Neon, Heroku) hand out libpq URLs that
+# carry these; SQLAlchemy forwards unknown query params straight to the driver,
+# so leaving them in fails at engine construction with an unexpected-keyword
+# TypeError rather than anything that names the real problem.
+_LIBPQ_ONLY_PARAMS = frozenset(
+    {"sslmode", "channel_binding", "gssencmode", "target_session_attrs", "connect_timeout"}
+)
+
+# sslmode values that mean "encrypt the connection" (§3.9 requires TLS).
+_SSL_REQUIRED = frozenset({"require", "verify-ca", "verify-full", "prefer", "allow"})
 
 # Anchored to this file, not the working directory: the backend is started from
 # the repo root (uvicorn --app-dir backend), from backend/ (setup.sh), and from
@@ -113,9 +127,10 @@ class Settings(BaseSettings):
     # ml-service. The timeout is a hard cap so a crafted image cannot pin a
     # worker indefinitely (§3.4).
     ML_SERVICE_URL: str = "http://localhost:8001"
-    # OCR may perform up to three orientation/contrast passes on CPU. Keep a
-    # bounded request budget with enough room for a real phone photo.
-    ML_SERVICE_TIMEOUT_SECONDS: int = 45
+    # OCR model inference can exceed 20 seconds on the first photo while the
+    # local ML process warms its models. Keep a bounded timeout so a request
+    # cannot hang indefinitely, but allow normal local inference to finish.
+    ML_SERVICE_TIMEOUT_SECONDS: int = 60
 
     # OpenRouter, for the plain-language explanation of an NSQ reason (P17).
     #
@@ -177,14 +192,95 @@ class Settings(BaseSettings):
 
     @computed_field
     @property
+    def cookie_samesite(self) -> str:
+        """Validated SameSite policy, failing loudly on a combination browsers drop.
+
+        `SameSite=None` is required when the frontend and the API are on
+        different sites — Vercel plus a container host, for instance. Strict
+        cookies are simply not attached to those requests, so login appears to
+        succeed and every call after it is a 401. That is the failure this
+        setting exists to allow fixing.
+
+        But a browser rejects `SameSite=None` outright unless `Secure` is also
+        set, which turns one silent auth failure into another. Raising here
+        means the misconfiguration is a startup error naming both settings,
+        rather than something diagnosed through a browser's cookie inspector.
+        """
+        value = self.COOKIE_SAMESITE.strip().lower()
+        if value not in {"strict", "lax", "none"}:
+            raise ValueError(
+                f"COOKIE_SAMESITE must be 'strict', 'lax' or 'none' (got {self.COOKIE_SAMESITE!r})."
+            )
+        if value == "none" and not self.cookies_secure:
+            raise ValueError(
+                "COOKIE_SAMESITE=none requires Secure cookies, and browsers silently "
+                "discard the cookie otherwise.\n"
+                "Set COOKIE_SECURE=true and serve the API over HTTPS. "
+                "For local development over http://localhost, keep COOKIE_SAMESITE=strict "
+                "and run the frontend on the same origin via the Vite proxy."
+            )
+        return value
+
+    @computed_field
+    @property
     def cors_origins_list(self) -> list[str]:
-        """Parse comma-separated CORS allowed origins."""
+        """Parse comma-separated CORS allowed origins.
+
+        With `allow_credentials=True` the wildcard is invalid (§3.7), so a
+        cross-site deployment must name its frontend origin exactly — scheme
+        and host, no trailing slash, e.g. https://aushadhcheck.vercel.app
+        """
         return [origin.strip() for origin in self.CORS_ALLOWED_ORIGINS.split(",") if origin.strip()]
 
     @computed_field
     @property
     def async_database_url(self) -> str:
-        """Construct or normalize asynchronous PostgreSQL connection URL for asyncpg."""
+        """Connection URL for asyncpg, with libpq-only parameters removed."""
+        return self._database_url_and_args[0]
+
+    @property
+    def database_connect_args(self) -> dict[str, Any]:
+        """Driver kwargs for create_async_engine(connect_args=...)."""
+        return self._database_url_and_args[1]
+
+    @property
+    def _database_url_and_args(self) -> tuple[str, dict[str, Any]]:
+        """Split the configured URL into an asyncpg URL and driver connect args.
+
+        Two things happen here, both needed by managed Postgres:
+
+        `sslmode` and friends are libpq-only. They are lifted out of the query
+        string and translated, because asyncpg rejects them as keyword
+        arguments and the resulting TypeError names the driver, not the URL.
+
+        Supabase's transaction-mode pooler (port 6543) does not support
+        prepared statements, which asyncpg uses by default. Left alone that
+        surfaces as intermittent `prepared statement already exists` errors
+        under concurrency — the kind that pass a quiet test run and fail in
+        front of an audience. Disabling the statement cache is the documented
+        fix, and costs nothing at our query volume.
+        """
+        url = self._raw_database_url()
+        parsed = urlsplit(url)
+
+        kept: list[tuple[str, str]] = []
+        connect_args: dict[str, Any] = {}
+        for key, value in parse_qsl(parsed.query, keep_blank_values=True):
+            if key == "sslmode":
+                connect_args["ssl"] = value.lower() in _SSL_REQUIRED
+            elif key not in _LIBPQ_ONLY_PARAMS:
+                kept.append((key, value))
+
+        host = parsed.hostname or ""
+        if parsed.port == 6543 or "pooler.supabase.com" in host:
+            connect_args["statement_cache_size"] = 0
+            # Also disable the prepared-statement cache SQLAlchemy keeps.
+            connect_args.setdefault("prepared_statement_cache_size", 0)
+
+        return urlunsplit(parsed._replace(query=urlencode(kept))), connect_args
+
+    def _raw_database_url(self) -> str:
+        """The configured URL with the scheme normalised to asyncpg."""
         if self.DATABASE_URL:
             url = self.DATABASE_URL.strip()
             if url.startswith("postgres://"):

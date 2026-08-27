@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.deps import require_admin
 from app.db import get_db
 from app.models.user import User
-from app.schemas.admin import AdminStats
+from app.schemas.admin import AdminActivity, AdminStats
 from app.schemas.review import (
     ApproveRequest,
     AuditResults,
@@ -41,6 +41,21 @@ async def stats(_admin: AdminUser, db: DbSession) -> AdminStats:
     admin dashboard is how it ends up in a slide.
     """
     return await AdminService(db).stats()
+
+
+@router.get("/activity", response_model=AdminActivity, summary="Ingest and publication history")
+async def activity(
+    _admin: AdminUser,
+    db: DbSession,
+    months: Annotated[int, Query(ge=1, le=60)] = 6,
+    ingests: Annotated[int, Query(ge=1, le=50)] = 5,
+) -> AdminActivity:
+    """Real alert-publication history and the actual ingest records.
+
+    Both windows are bounded server-side (§3.3): an unbounded range here is a
+    cheap way to make the database group over the whole alert table.
+    """
+    return await AdminService(db).activity(months=months, ingests=ingests)
 
 
 # ---------------------------------------------------------------------------

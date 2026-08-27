@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Camera, Flashlight, FlashlightOff } from 'lucide-react';
@@ -28,6 +28,7 @@ export function CameraView({
   const { t } = useTranslation();
   const { videoRef, state, start, torchSupported, torchOn, toggleTorch } = useCamera();
   const { issue, ready } = useQualityGate(videoRef, state === 'live');
+  const [captureError, setCaptureError] = useState(false);
 
   useEffect(() => {
     void start();
@@ -35,20 +36,13 @@ export function CameraView({
 
   const handleCapture = async () => {
     const video = videoRef.current;
-    if (!video || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
-
-    // A quality sample can enable the button just before the browser presents
-    // the next camera frame. Wait for that frame so canvas never encodes a
-    // stale or zero-sized video image on mobile browsers.
-    if ('requestVideoFrameCallback' in video) {
-      await new Promise<void>((resolve) => {
-        video.requestVideoFrameCallback(() => {
-          resolve();
-        });
-      });
+    if (!video) return;
+    setCaptureError(false);
+    try {
+      onCaptured(await captureFrame(video));
+    } catch {
+      setCaptureError(true);
     }
-
-    onCaptured(await captureFrame(video));
   };
 
   if (
@@ -128,6 +122,11 @@ export function CameraView({
       <p className="mt-3 text-center text-sm text-slate-600">
         {ready ? t('scan.camera.readyHint') : t('scan.camera.framingHint')}
       </p>
+      {captureError && (
+        <p role="alert" className="mt-2 text-center text-sm text-danger">
+          {t('scan.camera.captureError')}
+        </p>
+      )}
     </div>
   );
 }

@@ -122,7 +122,7 @@ async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
     for header, value in exc.headers.items():
         response.headers[header] = value
     for cookie in exc.clear_cookies:
-        response.delete_cookie(cookie, path="/", samesite=settings.COOKIE_SAMESITE)
+        response.delete_cookie(cookie, path="/", samesite=settings.cookie_samesite)
     return _with_cors(request, response)
 
 

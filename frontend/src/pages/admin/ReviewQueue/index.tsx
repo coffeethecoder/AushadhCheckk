@@ -10,6 +10,7 @@
 // two admins working the queue cannot overwrite each other.
 import { useState, useEffect, useRef } from 'react';
 import type { CSSProperties, RefObject } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, Keyboard, Check, X, ChevronRight } from 'lucide-react';
 import * as adminApi from '../../../api/admin';
@@ -449,12 +450,16 @@ export default function ParseReviewQueue() {
 
       {/* header */}
       <header className="bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between sticky top-0 z-20 flex-wrap gap-2">
+        {/* Breadcrumb only — the app header directly above already carries the
+            brand, and repeating it stacked two AushadhCheck wordmarks on top of
+            each other. "Admin" is the way back to the dashboard. */}
         <div className="flex items-center gap-2">
-          <span style={{ color: 'var(--ink)' }} className="text-xl font-bold tracking-tight">
-            AushadhCheck
-          </span>
-          <span className="text-slate-300">|</span>
-          <span className="text-sm text-slate-500">Admin</span>
+          <Link
+            to="/admin"
+            className="text-sm text-slate-500 underline-offset-2 hover:text-brand-900 hover:underline"
+          >
+            Admin
+          </Link>
           <ChevronRight size={14} className="text-slate-300" />
           <span className="text-sm font-medium" style={{ color: 'var(--ink)' }}>
             Parse review queue

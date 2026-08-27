@@ -39,6 +39,42 @@ export function stats(): Promise<AdminStats> {
   return request<AdminStats>('/admin/stats');
 }
 
+/* -------------------------------- activity -------------------------------- */
+
+/** Alerts published in one calendar month, with the running registry total. */
+export interface MonthlyAlerts {
+  month: string;
+  alerts: number;
+  cumulative: number;
+}
+
+/** One real ingest of a source document. */
+export interface IngestSource {
+  documentName: string;
+  ingestedAt: string;
+  status: string;
+  alerts: number;
+  monthYear: string | null;
+}
+
+/**
+ * Publication history and real ingest records.
+ *
+ * These panels used to be drawn from hardcoded sample arrays — a monthly ingest
+ * cadence that never happened, and a review-queue depth that contradicted the
+ * queue page one click away. Both now come from the database.
+ */
+export interface AdminActivity {
+  alertsByMonth: MonthlyAlerts[];
+  recentIngests: IngestSource[];
+}
+
+export function activity(months = 6, ingests = 5): Promise<AdminActivity> {
+  return request<AdminActivity>(
+    `/admin/activity?months=${String(months)}&ingests=${String(ingests)}`,
+  );
+}
+
 /* ------------------------------ review queue ------------------------------ */
 
 /** Why a parsed row landed in the queue rather than the registry (I3). */

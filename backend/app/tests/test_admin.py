@@ -104,3 +104,76 @@ async def test_admin_stats_reports_nulls_not_invented_numbers(client: AsyncClien
         "noAlertOnRecord",
         "notInRegistry",
     }, "no fourth bucket, and no 'safe' bucket (Invariant I2)"
+
+
+@pytest.mark.asyncio
+async def test_admin_activity_requires_admin(client: AsyncClient, monkeypatch):
+    """Same guard as every other admin route — no implicit inheritance (§3.2)."""
+    client.cookies.clear()
+    assert (await client.get("/admin/activity")).status_code == 401
+
+    await _register(client, "patient")
+    assert (await client.get("/admin/activity")).status_code == 403
+
+    await _register(client, "pharmacist", role="pharmacist")
+    assert (await client.get("/admin/activity")).status_code == 403
+
+    from app.config import settings
+
+    admin_email = f"admin-{uuid.uuid4().hex[:8]}@example.com"
+    monkeypatch.setattr(
+        type(settings), "admin_emails", property(lambda _: frozenset({admin_email}))
+    )
+    await client.post(
+        "/auth/register",
+        json={"name": "Admin", "email": admin_email, "password": GOOD_PASSWORD, "role": "patient"},
+    )
+    assert (await client.get("/admin/activity")).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_admin_activity_windows_are_bounded(client: AsyncClient, monkeypatch):
+    """An unbounded window would group over the whole alert table (§3.3)."""
+    from app.config import settings
+
+    admin_email = f"admin-{uuid.uuid4().hex[:8]}@example.com"
+    monkeypatch.setattr(
+        type(settings), "admin_emails", property(lambda _: frozenset({admin_email}))
+    )
+    await client.post(
+        "/auth/register",
+        json={"name": "Admin", "email": admin_email, "password": GOOD_PASSWORD, "role": "patient"},
+    )
+
+    assert (await client.get("/admin/activity?months=0")).status_code == 422
+    assert (await client.get("/admin/activity?months=61")).status_code == 422
+    assert (await client.get("/admin/activity?ingests=0")).status_code == 422
+    assert (await client.get("/admin/activity?ingests=51")).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_admin_activity_cumulative_is_monotonic(client: AsyncClient, monkeypatch):
+    """The running total must never fall, and must cover the whole registry.
+
+    The window trims which months are RETURNED, not what the cumulative counts.
+    If it counted only the window, the first visible month would start near zero
+    and imply the registry did too.
+    """
+    from app.config import settings
+
+    admin_email = f"admin-{uuid.uuid4().hex[:8]}@example.com"
+    monkeypatch.setattr(
+        type(settings), "admin_emails", property(lambda _: frozenset({admin_email}))
+    )
+    await client.post(
+        "/auth/register",
+        json={"name": "Admin", "email": admin_email, "password": GOOD_PASSWORD, "role": "patient"},
+    )
+
+    body = (await client.get("/admin/activity")).json()
+    series = body["alertsByMonth"]
+    running = [m["cumulative"] for m in series]
+    assert running == sorted(running), "cumulative must be non-decreasing"
+    for entry in series:
+        assert entry["cumulative"] >= entry["alerts"]
+    assert len(series) <= 6

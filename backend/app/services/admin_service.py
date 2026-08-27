@@ -3,6 +3,8 @@
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.cdsco_alert import CDSCOAlert
+from app.models.source import Source
 from app.models.user import User
 from app.models.verification_log import VerificationLog
 from app.repositories.alert_repo import AlertRepository
@@ -10,7 +12,13 @@ from app.repositories.batch_repo import BatchRepository
 from app.repositories.review_repo import ReviewRepository
 from app.repositories.source_repo import SourceRepository
 from app.repositories.user_alert_repo import UserAlertRepository
-from app.schemas.admin import AdminStats, VerdictSplit
+from app.schemas.admin import (
+    AdminActivity,
+    AdminStats,
+    IngestSource,
+    MonthlyAlerts,
+    VerdictSplit,
+)
 from app.schemas.verification import VerificationVerdict
 
 
@@ -61,4 +69,60 @@ class AdminService:
             # Also measurable now. `parse_accuracy` stays None: it needs a
             # labelled held-out set, and there is not one.
             review_queue_depth=await self.review.count_pending(),
+        )
+
+    async def activity(self, months: int = 6, ingests: int = 5) -> AdminActivity:
+        """Publication history and real ingest records.
+
+        `months` trims the series to the most recent N months that actually have
+        alerts, so the chart is dense rather than padded with empty months for a
+        back-catalogue that spans years.
+
+        The cumulative column is the running total across the WHOLE registry, not
+        just the returned window — otherwise the first visible month would start
+        near zero and imply the registry did too.
+        """
+        month_expr = func.to_char(CDSCOAlert.alert_date, "YYYY-MM")
+        rows = (
+            await self.session.execute(
+                select(month_expr, func.count(CDSCOAlert.id))
+                .group_by(month_expr)
+                .order_by(month_expr)
+            )
+        ).all()
+
+        running = 0
+        series: list[MonthlyAlerts] = []
+        for month, count in rows:
+            running += int(count)
+            series.append(MonthlyAlerts(month=month, alerts=int(count), cumulative=running))
+
+        source_rows = (
+            await self.session.execute(
+                select(
+                    Source.document_name,
+                    Source.ingested_at,
+                    Source.status,
+                    Source.month_year,
+                    func.count(CDSCOAlert.id),
+                )
+                .outerjoin(CDSCOAlert, CDSCOAlert.source_id == Source.id)
+                .group_by(Source.id)
+                .order_by(Source.ingested_at.desc())
+                .limit(ingests)
+            )
+        ).all()
+
+        return AdminActivity(
+            alerts_by_month=series[-months:] if months > 0 else series,
+            recent_ingests=[
+                IngestSource(
+                    document_name=name,
+                    ingested_at=at,
+                    status=status,
+                    month_year=month_year,
+                    alerts=int(n),
+                )
+                for name, at, status, month_year, n in source_rows
+            ],
         )

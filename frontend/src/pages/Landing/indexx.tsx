@@ -9,7 +9,6 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 
 import {
-  ArrowRight,
   Camera,
   FileSearch,
   Info,
@@ -1114,24 +1113,6 @@ function RecentAlerts() {
 export default function Landing() {
   const { t } = useTranslation();
 
-  const steps = [
-    {
-      icon: Camera,
-      titleKey: 'landing.how.step1Title',
-      bodyKey: 'landing.how.step1Body',
-    },
-    {
-      icon: FileSearch,
-      titleKey: 'landing.how.step2Title',
-      bodyKey: 'landing.how.step2Body',
-    },
-    {
-      icon: ArrowRight,
-      titleKey: 'landing.how.step3Title',
-      bodyKey: 'landing.how.step3Body',
-    },
-  ];
-
   return (
     <>
       {/* =================================================
@@ -1197,41 +1178,7 @@ export default function Landing() {
 
         <RecallAnalytics />
 
-        {/* =================================================
-            HOW IT WORKS
-        ================================================= */}
 
-        <section aria-labelledby="how-title" className="mt-16">
-          <h2 id="how-title" className="text-lg font-semibold text-brand-900">
-            {t('landing.how.title')}
-          </h2>
-
-          <ol className="mt-5 grid gap-4 md:grid-cols-3">
-            {steps.map((step, index) => {
-              const Icon = step.icon;
-
-              return (
-                <li key={step.titleKey}>
-                  <Card className="h-full">
-                    <div className="flex items-center gap-3">
-                      <span className="flex size-9 items-center justify-center rounded-lg bg-brand-50 text-brand-900">
-                        <Icon aria-hidden className="size-5" />
-                      </span>
-
-                      <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                        Step {index + 1}
-                      </span>
-                    </div>
-
-                    <h3 className="mt-3 font-medium text-brand-900">{t(step.titleKey)}</h3>
-
-                    <p className="mt-1 text-sm text-slate-600">{t(step.bodyKey)}</p>
-                  </Card>
-                </li>
-              );
-            })}
-          </ol>
-        </section>
 
         {/* =================================================
             ROLE SPLIT

@@ -13,7 +13,7 @@ stock is never told. Every scan registers that batch against the user, and every
 subsequent CDSCO ingest re-checks prior scans and notifies affected users — the
 **backward channel**, and the core differentiator.
 
-**Team:** Codyssey (SIH26_89) · HealthTech (CV & NLP) · Software Edition
+**Team:** Codyssey top (SIH26_89) · HealthTech (CV & NLP) · Software Edition
 
 > **Status: scaffold.** The tree, tooling, and CI are in place. Application code is not
 > written yet. See [the work breakdown](docs/AushadhCheck_Work_Breakdown.md) §10 for build order.
