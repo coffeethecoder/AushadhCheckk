@@ -69,7 +69,8 @@
       "title": "Recently published alerts",
       "empty": "No alerts loaded yet.",
       "batch": "Batch",
-      "manufacturer": "Manufacturer"
+      "manufacturer": "Manufacturer",
+      "testedAt": "Tested at"
     },
     "limits": {
       "title": "What this cannot tell you",

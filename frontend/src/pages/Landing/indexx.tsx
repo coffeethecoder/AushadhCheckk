@@ -13,7 +13,6 @@ import {
   Camera,
   FileText,
   Info,
-  Keyboard,
   Layers,
   MapPin,
   Search,
@@ -39,7 +38,6 @@ import { GlobalSpotlight, ParticleCard } from '../../components/ui/MagicBento';
 
 import * as registryApi from '../../api/registry';
 
-import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 
 import { Card, CardHeader, CardTitle } from '../../components/ui/Card';
@@ -50,6 +48,35 @@ import { Card, CardHeader, CardTitle } from '../../components/ui/Card';
 
 function formatCount(value: number): string {
   return new Intl.NumberFormat('en-IN').format(value);
+}
+
+/**
+ * The company name without its postal address.
+ *
+ * CDSCO publishes manufacturer as one free-text field with the full factory
+ * address appended — "Macleods Pharmaceuticals Ltd. - Khasra No. 21,22,66,67 &
+ * 68, Aho-Yangtam, ... Sikkim - 737135". Rendered whole it truncates mid-address
+ * and every row looks the same, so the one part that identifies the company is
+ * the part that gets cut off.
+ *
+ * Display only. The stored value is untouched and the batch page still shows it
+ * in full (Invariant I7) — nothing here decides anything.
+ */
+const LEGAL_SUFFIX =
+  /^(.*?\b(?:Pvt\.?\s*Ltd\.?|Private\s+Limited|Ltd\.?|Limited|LLP|Inc\.?|Co\.?))(?=[\s,.-]|$)/i;
+
+function manufacturerName(full: string): string {
+  const trimmed = full.trim();
+
+  const withSuffix = LEGAL_SUFFIX.exec(trimmed);
+  if (withSuffix?.[1] && withSuffix[1].length >= 3) {
+    return withSuffix[1].trim();
+  }
+
+  // No legal suffix to anchor on — fall back to the first comma, which is where
+  // the address usually starts.
+  const beforeComma = trimmed.split(',')[0]?.trim();
+  return beforeComma && beforeComma.length >= 3 ? beforeComma : trimmed;
 }
 
 function formatDate(iso: string): string {
@@ -131,7 +158,7 @@ function StatCard({ icon: Icon, value, label, description }: StatCardProps) {
 
 function StatsStrip() {
   const { t } = useTranslation();
-  const bentoGridRef = useRef<HTMLDListElement>(null);
+  const bentoGridRef = useRef<HTMLDivElement>(null);
 
   const { data, isPending, isError } = useQuery({
     queryKey: ['registry', 'stats'],
@@ -1096,25 +1123,43 @@ function RecentAlerts() {
             <li key={record.id}>
               <Link
                 to={`/batch/${record.id}`}
-                className="flex items-start justify-between gap-4 p-5 transition hover:bg-slate-50"
+                className="block p-5 transition hover:bg-slate-50"
               >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium text-brand-900">{record.drugName}</span>
+                <div className="flex items-start justify-between gap-4">
+                  <span className="min-w-0 font-medium text-brand-900">{record.drugName}</span>
 
-                    <Badge tone="recalled">Not of Standard Quality</Badge>
-                  </div>
-
-                  <p className="mt-1 truncate text-sm text-slate-600">
-                    {t('landing.recent.batch')} {record.batchNumber}
-                    {' · '}
-                    {t('landing.recent.manufacturer')} {record.manufacturer}
-                  </p>
+                  <time
+                    dateTime={record.alertPublishedAt}
+                    className="shrink-0 text-sm tabular-nums text-slate-500"
+                  >
+                    {formatDate(record.alertPublishedAt)}
+                  </time>
                 </div>
 
-                <span className="shrink-0 text-sm text-slate-500">
-                  {formatDate(record.alertPublishedAt)}
-                </span>
+                <p className="mt-1 truncate text-sm text-slate-600">
+                  <span className="font-mono">{record.batchNumber}</span>
+                  {' · '}
+                  {/* Company name only. `title` keeps the registered address
+                      reachable without spending a whole row on it. */}
+                  <span title={record.manufacturer}>
+                    {manufacturerName(record.manufacturer)}
+                  </span>
+                </p>
+
+                {/* The reason this batch failed. Previously every row carried an
+                    identical "Not of Standard Quality" badge — true of all 6,383
+                    records, so it distinguished nothing while being the loudest
+                    thing on the row. The reason differs per alert and is the
+                    part a pharmacist actually reads. */}
+                <p className="mt-2.5 border-l-2 border-verdict-recalled-border pl-3 text-sm leading-snug text-slate-700">
+                  {record.nsqReason}
+                </p>
+
+                {record.testingLab && (
+                  <p className="mt-1.5 pl-3 text-xs text-slate-500">
+                    {t('landing.recent.testedAt')} {record.testingLab}
+                  </p>
+                )}
               </Link>
             </li>
           ))}
@@ -1324,7 +1369,10 @@ export default function Landing() {
             RECENT ALERTS + LIMITATIONS
         ================================================= */}
 
-        <div className="mt-12 grid gap-4 lg:grid-cols-5">
+        {/* `items-start`, so the aside sizes to its own content. With the
+            default `stretch` plus `h-full` below, a short note was pulled to the
+            full height of the alert list and left a screen of empty card. */}
+        <div className="mt-12 grid items-start gap-4 lg:grid-cols-5">
           {/* RECENT ALERTS */}
 
           <div className="lg:col-span-3">
@@ -1333,10 +1381,11 @@ export default function Landing() {
 
           {/* LIMITATIONS */}
 
-          <aside className="lg:col-span-2">
-            <Card className="h-full border-slate-200 bg-slate-50">
+          <aside className="lg:col-span-2 lg:sticky lg:top-24">
+            <Card className="border-slate-200 bg-slate-50">
               <div className="flex items-center gap-2">
-                <Keyboard aria-hidden className="size-5 text-brand-700" />
+                {/* Was a keyboard icon, which had nothing to do with the text. */}
+                <Info aria-hidden className="size-5 shrink-0 text-brand-700" />
 
                 <h2 className="font-semibold text-brand-900">{t('landing.limits.title')}</h2>
               </div>
