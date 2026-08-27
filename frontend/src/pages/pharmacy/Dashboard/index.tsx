@@ -47,27 +47,33 @@ function StatTile({
         ? 'border-amber-200 bg-amber-50/70'
         : 'border-sky-100 bg-sky-50/60';
   return (
-    <Card className={`h-full rounded-2xl p-5 shadow-[0_8px_24px_rgba(15,23,42,0.04)] ${styles}`}>
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-3xl font-bold tabular-nums tracking-tight text-brand-900">
-            {value}
-          </p>
-          <p className="mt-1 text-sm text-slate-600">{label}</p>
-        </div>
-        <Icon
-          aria-hidden
-          className={`size-5 shrink-0 ${
-            tone === 'alert'
-              ? 'text-verdict-recalled'
-              : tone === 'warning'
-                ? 'text-amber-700'
-                : 'text-sky-700'
-          }`}
-        />
+  <Card
+    className={`h-full min-h-[135px] rounded-2xl p-6 shadow-[0_8px_24px_rgba(15,23,42,0.04)] ${styles}`}
+  >
+    <div className="flex h-full items-start justify-between gap-3">
+      <div>
+        <p className="text-4xl font-bold tabular-nums tracking-tight text-brand-900">
+          {value}
+        </p>
+
+        <p className="mt-2 text-base text-slate-600">
+          {label}
+        </p>
       </div>
-    </Card>
-  );
+
+      <Icon
+        aria-hidden
+        className={`size-6 shrink-0 ${
+          tone === 'alert'
+            ? 'text-verdict-recalled'
+            : tone === 'warning'
+              ? 'text-amber-700'
+              : 'text-sky-700'
+        }`}
+      />
+    </div>
+  </Card>
+);
 }
 
 function FlaggedRow({ item }: { item: InventoryItem }) {
@@ -195,7 +201,6 @@ export default function PharmacyDashboard() {
             <CardHeader>
               <div>
                 <CardTitle>{t('pharmacy.flagged.title')}</CardTitle>
-                <p className="mt-1 text-sm text-slate-600">{t('pharmacy.flagged.lead')}</p>
               </div>
               <Link
                 to="/pharmacy/flagged"
@@ -321,7 +326,6 @@ export default function PharmacyDashboard() {
         <CardHeader>
           <div>
             <CardTitle>{t('pharmacy.relevant.title')}</CardTitle>
-            <p className="mt-1 text-sm text-slate-600">{t('pharmacy.relevant.lead')}</p>
           </div>
         </CardHeader>
 
