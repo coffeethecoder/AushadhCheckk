@@ -20,7 +20,7 @@ class ExplainRequest(CamelModel):
     """
 
     reason: str = Field(min_length=1, max_length=REASON_MAX)
-    language: Literal["en", "hi", "mr"] = "en"
+    language: Literal["en", "hi"] = "en"
 
 
 class ExplainResponse(CamelModel):

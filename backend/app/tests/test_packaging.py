@@ -237,9 +237,9 @@ async def test_missing_markers_are_not_assessed_not_defects(db_session: AsyncSes
     outcomes = _outcomes(analysis)
     assert outcomes["licence_marker"] == "not_assessed"
     assert outcomes["expiry_marker"] == "not_assessed"
-    assert "outside_tolerance" not in outcomes.values(), (
-        "an unreadable photo must not produce warnings"
-    )
+    assert (
+        "outside_tolerance" not in outcomes.values()
+    ), "an unreadable photo must not produce warnings"
 
 
 # ---------------------------------------------------------------------------
@@ -619,7 +619,7 @@ async def test_a_failed_logo_does_not_move_the_verdict(
 
 @pytest.mark.asyncio
 async def test_every_check_carries_a_translation_key(client: AsyncClient):
-    """The UI ships in English, Hindi and Marathi; these strings are written here.
+    """The UI ships in English and Hindi; these strings are written here.
 
     Without a key there is nothing for the frontend to look up, so a Hindi user
     reads an English row. Labels key off `id`, which is already stable; notes

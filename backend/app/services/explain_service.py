@@ -34,8 +34,8 @@ from app.repositories.alert_repo import AlertRepository
 
 logger = logging.getLogger("aushadhcheck.explain")
 
-SUPPORTED_LANGUAGES = frozenset({"en", "hi", "mr"})
-LANGUAGE_NAMES = {"en": "English", "hi": "Hindi", "mr": "Marathi"}
+SUPPORTED_LANGUAGES = frozenset({"en", "hi"})
+LANGUAGE_NAMES = {"en": "English", "hi": "Hindi"}
 
 # Long enough for a real finding, short enough that the endpoint cannot be used
 # to smuggle a prompt. Anything longer is not an NSQ reason.

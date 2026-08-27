@@ -143,8 +143,8 @@ class PackagingCheck(CamelModel):
     confidence: float | None = None
     note: str | None = None
     # Translation handles for the two strings above. The UI is available in
-    # English, Hindi and Marathi; these are written here, so without a key to
-    # look up, a Hindi user reads an English panel. The English `label`/`note`
+    # English and Hindi; these are written here, so without a key to look up,
+    # a Hindi user reads an English panel. The English `label`/`note`
     # stay populated as the fallback — for a stored check written before a key
     # existed, and for any consumer that is not our frontend.
     note_key: str | None = None
