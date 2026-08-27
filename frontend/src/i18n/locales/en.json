@@ -75,7 +75,10 @@
       "title": "What this cannot tell you",
       "body": "A published alert means a sample of that batch failed a government quality test. No alert means we found none — not that the medicine is fine. CDSCO alerts cover a fraction of what is in circulation, and we cannot detect storage damage or unreported problems.",
       "advice": "For anything about your treatment, speak to a pharmacist or doctor."
-    }
+    },
+    "eyebrow": "Official CDSCO drug-quality alerts",
+    "heroAlerts": "{{count}} alerts published",
+    "heroCoverage": "2019 to present"
   },
   "footer": {
     "sourceTitle": "Data source",

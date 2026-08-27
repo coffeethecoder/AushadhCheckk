@@ -27,6 +27,7 @@ type SignupRole = 'patient' | 'pharmacist';
 
 interface LocationState {
   from?: string;
+  role?: SignupRole;
   /** Set by P7 Zone 5 when a guest taps "Notify me about this batch". */
   monitorScanId?: string;
 }
@@ -50,7 +51,7 @@ export default function Register() {
   const location = useLocation();
   const state = (location.state ?? {}) as LocationState;
 
-  const [role, setRole] = useState<SignupRole>('patient');
+  const [role, setRole] = useState<SignupRole>(state.role ?? 'patient');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

@@ -6,11 +6,18 @@
    Everything else is Tailwind utilities.
    --------------------------------------------------------------------------- */
 @theme {
-  /* Brand — Lighter, refreshed green tones matching logo highlights. */
+  /* Brand — Lighter, refreshed green tones matching logo highlights.
+     The ramp is complete on purpose: 200/300/400/700 were missing, and a
+     utility naming an undefined token does not fall back, it produces nothing.
+     The hero's `from-brand-700` silently rendered no gradient at all. */
   --color-brand-50: #f4fbf7;
   --color-brand-100: #e1f7e7;
+  --color-brand-200: #bdefd1;
+  --color-brand-300: #86e3ab;
+  --color-brand-400: #55dc93;
   --color-brand-500: #34d399;
   --color-brand-600: #10b981;
+  --color-brand-700: #15803d;
   --color-brand-800: #166534;
   --color-brand-900: #14532d;
   --color-brand-950: #0d3a1e;
@@ -71,7 +78,10 @@
   }
 }
 .animate-fade-in-up {
-  animation: fadeInUp 0.5s ease-out forwards;
+  /* `both`, not `forwards`: with a stagger delay, `forwards` leaves the element
+     at its natural opacity until the animation starts, so it appears, vanishes,
+     then fades back in. `both` applies the `from` state during the delay too. */
+  animation: fadeInUp 0.5s ease-out both;
 }
 
 /* Add a staggered delay utility for children */
@@ -79,3 +89,28 @@
 .stagger-2 { animation-delay: 200ms; }
 .stagger-3 { animation-delay: 300ms; }
 .stagger-4 { animation-delay: 400ms; }
+.stagger-5 { animation-delay: 500ms; }
+.stagger-6 { animation-delay: 600ms; }
+.stagger-7 { animation-delay: 700ms; }
+
+@keyframes scan {
+  0% { top: 10%; opacity: 0; }
+  10% { opacity: 1; }
+  90% { opacity: 1; }
+  100% { top: 90%; opacity: 0; }
+}
+
+/* ---------------------------------------------------------------------------
+   Reduced motion. Honour the OS setting rather than animating regardless — the
+   entrance animations here are decorative, and nothing depends on them running.
+   --------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in-up,
+  .animate-draw-line,
+  .animate-grow-bar {
+    animation: none;
+  }
+  .animate-draw-line {
+    stroke-dasharray: none;
+  }
+}
