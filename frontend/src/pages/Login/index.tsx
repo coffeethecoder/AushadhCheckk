@@ -58,12 +58,16 @@ export default function Login() {
 
   const missing = touched && (email.trim() === '' || password === '');
 
+  // `border-slate-300` has to survive whatever is appended after it. The two
+  // fields below used to override it with `border-white/55` to match the
+  // frosted card, which rendered a white border on white — the inputs were
+  // invisible until focused.
   const field =
-    'mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900';
+    'mt-1 w-full rounded-lg border border-slate-400 px-3 py-2.5 text-base text-slate-900 transition-colors hover:border-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900';
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-slate-50 px-4 py-8 sm:px-6 sm:py-12">
-      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden text-emerald-800/10">
+      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden text-brand-800/10">
         <Pill className="absolute -left-5 top-20 size-32 rotate-[-28deg] sm:left-[10%] sm:top-28 sm:size-40" strokeWidth={1} />
         <Pill className="absolute right-[-1.5rem] top-[18%] size-40 rotate-12 sm:right-[10%] sm:size-48" strokeWidth={1} />
         <Pill className="absolute bottom-10 left-[6%] size-24 rotate-[-12deg] sm:size-32" strokeWidth={1} />
@@ -75,7 +79,7 @@ export default function Login() {
           <p className="mt-2 text-sm leading-6 text-slate-700">{t('auth.login.lead')}</p>
         </div>
 
-      <Card className="mt-7 border-emerald-200/80 bg-white/75 shadow-[0_24px_70px_rgba(15,23,42,0.14)] backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-emerald-300 hover:bg-white/85 hover:shadow-[0_28px_80px_rgba(15,23,42,0.18)]">
+      <Card className="mt-7 border-brand-200/80 bg-white/75 shadow-[0_24px_70px_rgba(15,23,42,0.14)] backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-brand-300 hover:bg-white/85 hover:shadow-[0_28px_80px_rgba(15,23,42,0.18)]">
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -96,7 +100,7 @@ export default function Login() {
               autoComplete="username"
               autoCapitalize="none"
               autoCorrect="off"
-              className={cn(field, 'border-white/55 bg-white/85 placeholder:text-slate-500', missing && email.trim() === '' && 'border-danger')}
+              className={cn(field, 'bg-white/85 placeholder:text-slate-500', missing && email.trim() === '' && 'border-danger')}
             />
           </label>
 
@@ -106,7 +110,7 @@ export default function Login() {
               value={password}
               onChange={setPassword}
               autoComplete="current-password"
-              className={cn(field, 'border-white/55 bg-white/85', missing && password === '' && 'border-danger')}
+              className={cn(field, 'bg-white/85', missing && password === '' && 'border-danger')}
             />
           </label>
 

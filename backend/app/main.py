@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.core.cache import cache
+from app.core.deps import ACCESS_COOKIE, REFRESH_COOKIE
 from app.core.exceptions import AppError
 from app.core.security import assert_signing_key_usable
 from app.db import check_db_connection
@@ -99,6 +100,28 @@ def _with_cors(request: Request, response: JSONResponse) -> JSONResponse:
     return response
 
 
+# The two endpoints the frontend uses to ask "am I signed in?" on a cold load.
+_SESSION_PROBE_PATHS = frozenset({"/auth/me", "/auth/refresh"})
+
+
+def _is_routine_guest_401(request: Request, exc: AppError) -> bool:
+    """True for the expected 401 a signed-out visitor gets on page load.
+
+    Every visitor's first page view probes the session, so this is the single
+    most common outcome the API produces. Logging it at WARNING buries the
+    warnings that mean something — the log reads as a wall of auth failures
+    while the app is working exactly as designed.
+
+    A 401 with NO session cookie at all means the caller simply never had a
+    session. A 401 while holding one is a different thing entirely — expired,
+    tampered with, or a rotated refresh token being replayed (§3.1) — and that
+    stays at WARNING, because it is worth seeing.
+    """
+    if exc.status_code != 401 or request.url.path not in _SESSION_PROBE_PATHS:
+        return False
+    return not (request.cookies.get(ACCESS_COOKIE) or request.cookies.get(REFRESH_COOKIE))
+
+
 @app.exception_handler(AppError)
 async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
     """Map a deliberate application error to its response (CLAUDE.md §4).
@@ -111,7 +134,8 @@ async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
     Logged at WARNING with no stack trace — these are expected outcomes, and a
     404 that prints a traceback trains people to ignore tracebacks.
     """
-    logger.warning(
+    logger.log(
+        logging.DEBUG if _is_routine_guest_401(request, exc) else logging.WARNING,
         "app_error path=%s method=%s code=%s status=%s",
         request.url.path,
         request.method,
