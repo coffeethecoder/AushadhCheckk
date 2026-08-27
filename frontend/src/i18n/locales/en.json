@@ -883,7 +883,8 @@
       "point3": {
         "title": "Who we serve",
         "desc": "Pharmacists checking stock, and patients checking what is already in the house."
-      }
+      },
+      "missionTitle": "What we set out to do"
     },
     "problem": {
       "title": "The problem we are solving",
