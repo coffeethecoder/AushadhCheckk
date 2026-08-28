@@ -1,0 +1,43 @@
+# Deployment dependency set for the ML service.
+#
+# WHY THIS FILE EXISTS
+# `requirements.txt` is the development set and is kept as-is. It declares
+# several packages that no module in `app/` imports:
+#
+#     torch, ultralytics, paddlepaddle, paddleocr, sentence-transformers,
+#     matplotlib, structlog
+#
+# Verified by grepping every top-level import under `app/`. Together they pull
+# roughly 4 GB, which on a free container host means the build either times out
+# or runs out of disk before the service ever starts. Installing them changes
+# nothing about how the service behaves, because nothing calls them.
+#
+# The OCR reader is RapidOCR, not PaddleOCR and not YOLO. RapidOCR runs
+# PaddleOCR's detection and recognition models in ONNX form, and it ships those
+# weights inside the pip package — so there is no model download, no volume to
+# mount, and no first-request stall on a cold container.
+#
+# `spacy` is also omitted. It is a guarded optional import in
+# `app/ocr/field_extraction.py` (`try: import spacy / except ImportError`), it
+# is not installed in the development environment either, and the 78.3% OCR
+# baseline was measured without it.
+#
+# Keep this in sync with requirements.txt when a pinned version changes.
+
+# --- web layer ---
+fastapi==0.141.1
+uvicorn[standard]==0.52.4
+python-multipart==0.0.32
+pydantic==2.13.4
+pydantic-settings==2.15.0
+
+# --- OCR and vision ---
+# rapidocr-onnxruntime bundles the ONNX detection/recognition models.
+rapidocr-onnxruntime==1.4.4
+opencv-contrib-python==4.10.0.84
+pillow==12.3.0
+numpy==2.3.5
+
+# --- matching and parsing ---
+rapidfuzz==3.14.5
+dateparser==1.2.2

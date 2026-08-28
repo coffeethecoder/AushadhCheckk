@@ -38,6 +38,10 @@ USER appuser
 
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
-  CMD curl -fsS http://localhost:8000/health || exit 1
+  CMD curl -fsS http://localhost:${PORT:-8000}/health || exit 1
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Shell form on purpose: Render (and most container hosts) inject $PORT and
+# fail the deploy with "no open ports detected" if nothing binds to it. The
+# exec form does not start a shell, so ${PORT} would be passed as a literal
+# string. Falls back to 8000 for local `docker run` and compose.
+CMD uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}
