@@ -54,7 +54,7 @@ function ProcessingPanel({ stage }: { stage: Stage }) {
   const currentIndex = STAGES.indexOf(stage);
 
   return (
-    <Card>
+    <Card className="p-5 sm:p-6">
       <h2 className="font-semibold text-brand-900">{t('scan.processing.title')}</h2>
       <ol className="mt-4 space-y-3">
         {STAGES.map((item, index) => {
@@ -64,7 +64,7 @@ function ProcessingPanel({ stage }: { stage: Stage }) {
             <li key={item} className="flex items-center gap-3">
               <span
                 className={cn(
-                  'size-2.5 shrink-0 rounded-full',
+                  'size-3 shrink-0 rounded-full',
                   done ? 'bg-brand-900' : active ? 'animate-pulse bg-brand-500' : 'bg-slate-300',
                 )}
               />
@@ -283,6 +283,24 @@ export default function Scan() {
 
   const failed = verifyManual.isError || readImage.isError;
 
+  // Two genuinely different recoveries. Retry re-sends exactly what failed, so a
+  // transient network error costs the user nothing — the photo they already took
+  // is reused. Start over clears the error and the pending photo for a fresh
+  // capture. Neither reloads the page, which would discard both.
+  const retryFailedCheck = () => {
+    if (verifyManual.isError && verifyManual.variables) {
+      verifyManual.mutate(verifyManual.variables);
+    } else if (readImage.isError && readImage.variables) {
+      readImage.mutate(readImage.variables);
+    }
+  };
+
+  const startOver = () => {
+    verifyManual.reset();
+    readImage.reset();
+    setPendingPhoto(null);
+  };
+
   return (
     <div className="relative min-h-screen overflow-hidden bg-slate-50 px-4 py-6 sm:px-6 sm:py-8">
       <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -344,12 +362,22 @@ export default function Scan() {
           </div>
 
           {failed && (
-            <p
+            <div
+              // A failed check must be announced, not just shown (§7 a11y).
               role="alert"
-              className="mt-4 rounded-lg bg-verdict-recalled-bg p-3 text-sm text-danger"
+              className="mt-4 rounded-lg border border-verdict-recalled-border bg-verdict-recalled-bg p-4"
             >
-              {t('scan.error.failed')}
-            </p>
+              <p className="font-medium text-danger">{t('scan.error.failed')}</p>
+              <p className="mt-2 text-sm text-slate-700">{t('scan.error.recoveryTip')}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button size="sm" onClick={retryFailedCheck}>
+                  {t('scan.error.retry')}
+                </Button>
+                <Button variant="secondary" size="sm" onClick={startOver}>
+                  {t('scan.error.startOver')}
+                </Button>
+              </div>
+            </div>
           )}
 
           <Card className="mt-5 rounded-[20px] border-slate-200/90 bg-white/90 p-5 shadow-[0_10px_30px_rgba(0,0,0,0.04)] backdrop-blur sm:p-6">

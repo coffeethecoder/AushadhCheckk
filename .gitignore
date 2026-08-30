@@ -53,4 +53,6 @@ Thumbs.db
 .idea/
 .vscode/
 .claude/
-.local/
+Modelfile.qwen3coder
+opencode.backup.json
+opencode.json
