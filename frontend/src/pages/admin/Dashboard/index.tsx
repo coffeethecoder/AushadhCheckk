@@ -111,7 +111,9 @@ function StatCard({ label, value, sub }: { label: string; value: string; sub?: s
     <div className="flex h-full flex-col justify-between rounded-xl border border-brand-100 bg-white p-5 shadow-sm transition-all duration-300 ease-out hover:-translate-y-0.5 hover:shadow-md">
       <div>
         <Eyebrow>{label}</Eyebrow>
-        <p className="mt-2 font-mono text-3xl font-semibold tracking-tight text-brand-950 tabular-nums">{value}</p>
+        <p className="mt-2 font-mono text-3xl font-semibold tracking-tight text-brand-950 tabular-nums">
+          {value}
+        </p>
       </div>
       {sub && <p className="mt-2 text-xs text-slate-500">{sub}</p>}
     </div>
@@ -182,7 +184,16 @@ function GrowthSparkline({ data }: { data: { month: string; cumulative: number }
         />
         {data.map((d, i) => {
           const p = pointAt(i, d.cumulative);
-          return <circle key={d.month} cx={p.x} cy={p.y} r={4} className="fill-brand-600 animate-fade-in-up" style={{ animationDelay: `${i * 100 + 500}ms` }} />;
+          return (
+            <circle
+              key={d.month}
+              cx={p.x}
+              cy={p.y}
+              r={4}
+              className="fill-brand-600 animate-fade-in-up"
+              style={{ animationDelay: `${i * 100 + 500}ms` }}
+            />
+          );
         })}
       </svg>
       <div className="mt-2 flex justify-between text-xs font-medium text-slate-400">
@@ -209,7 +220,10 @@ function VerdictBars({ data, total }: { data: VerdictDatum[]; total: number }) {
               </span>
             </div>
             <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100 shadow-inner">
-              <div className={`h-full rounded-full ${c.bar} animate-grow-bar group-hover:brightness-110 transition-all duration-300`} style={{ width: `${pct}%` }} />
+              <div
+                className={`h-full rounded-full ${c.bar} animate-grow-bar group-hover:brightness-110 transition-all duration-300`}
+                style={{ width: `${pct}%` }}
+              />
             </div>
           </div>
         );
@@ -338,7 +352,11 @@ export default function Dashboard() {
         <div className="flex flex-col gap-5 lg:col-span-2 animate-fade-in-up stagger-2">
           <SectionCard
             title="Alerts published — cumulative"
-            action={growthLabel ? <span className="text-xs font-medium text-brand-600">{growthLabel}</span> : undefined}
+            action={
+              growthLabel ? (
+                <span className="text-xs font-medium text-brand-600">{growthLabel}</span>
+              ) : undefined
+            }
           >
             <GrowthSparkline data={activity.data?.alertsByMonth ?? []} />
           </SectionCard>
@@ -374,9 +392,7 @@ export default function Dashboard() {
                   {latestRun.monthYear && (
                     <>
                       <dt className="text-slate-500">Covers</dt>
-                      <dd className="text-right font-mono text-brand-950">
-                        {latestRun.monthYear}
-                      </dd>
+                      <dd className="text-right font-mono text-brand-950">{latestRun.monthYear}</dd>
                     </>
                   )}
                 </dl>
@@ -388,7 +404,9 @@ export default function Dashboard() {
 
           <SectionCard title="Review queue">
             <span className="font-mono text-3xl font-semibold text-brand-950">
-              {s?.reviewQueueDepth === null ? 'Not measured' : num(s?.reviewQueueDepth ?? undefined)}
+              {s?.reviewQueueDepth === null
+                ? 'Not measured'
+                : num(s?.reviewQueueDepth ?? undefined)}
             </span>
             <p className="mb-4 mt-1.5 text-xs text-slate-500">
               rows pending approve / edit / reject

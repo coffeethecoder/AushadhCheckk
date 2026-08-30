@@ -81,7 +81,10 @@ export default function BillCheck() {
 
   return (
     <div className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6 lg:py-12">
-      <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 h-72 bg-gradient-to-b from-emerald-50 to-transparent" />
+      <div
+        aria-hidden
+        className="pointer-events-none fixed inset-x-0 top-0 h-72 bg-gradient-to-b from-emerald-50 to-transparent"
+      />
       <main className="relative mx-auto max-w-5xl">
         <header className="mx-auto mb-8 max-w-2xl text-center">
           <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-800 shadow-sm">
@@ -93,7 +96,9 @@ export default function BillCheck() {
           <h1 className="mt-2 text-3xl font-semibold tracking-tight text-brand-900 sm:text-4xl">
             {t('bill.title')}
           </h1>
-          <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-slate-600">{t('bill.intro')}</p>
+          <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-slate-600">
+            {t('bill.intro')}
+          </p>
         </header>
 
         <div className="mx-auto w-full max-w-3xl">
@@ -102,7 +107,9 @@ export default function BillCheck() {
               <div>
                 <div className="flex items-center gap-2 text-emerald-700">
                   <Receipt aria-hidden className="size-4" />
-                  <span className="text-xs font-semibold uppercase tracking-[0.14em]">Bill details</span>
+                  <span className="text-xs font-semibold uppercase tracking-[0.14em]">
+                    Bill details
+                  </span>
                 </div>
                 <CardTitle className="mt-2 text-xl">{t('bill.linesTitle')}</CardTitle>
               </div>
@@ -135,7 +142,10 @@ export default function BillCheck() {
               </div>
               <ul className="space-y-3">
                 {lines.map((line, index) => (
-                  <li key={line.id} className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 transition hover:border-emerald-200 hover:bg-white sm:p-5">
+                  <li
+                    key={line.id}
+                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 transition hover:border-emerald-200 hover:bg-white sm:p-5"
+                  >
                     <div className="mb-4 flex items-center justify-between">
                       <span className="flex size-7 items-center justify-center rounded-full bg-emerald-100 text-xs font-semibold text-emerald-800">
                         {index + 1}
@@ -213,14 +223,22 @@ export default function BillCheck() {
                 <Plus aria-hidden className="size-4" />
                 {t('bill.addLine')}
               </Button>
-              <Button onClick={onCheck} disabled={filled.length === 0 || mutation.isPending} size="lg" className="w-full shadow-lg shadow-brand-900/15 sm:w-auto">
+              <Button
+                onClick={onCheck}
+                disabled={filled.length === 0 || mutation.isPending}
+                size="lg"
+                className="w-full shadow-lg shadow-brand-900/15 sm:w-auto"
+              >
                 <CheckCircle2 aria-hidden className="size-5" />
                 {mutation.isPending ? t('bill.checking') : t('bill.check')}
               </Button>
             </div>
 
             {error && (
-              <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-verdict-recalled">
+              <p
+                role="alert"
+                className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-verdict-recalled"
+              >
                 {error}
               </p>
             )}

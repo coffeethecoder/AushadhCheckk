@@ -1,0 +1,21 @@
+# Normalise line endings across the team.
+#
+# Everyone here is on a mix of Windows and Linux (and the containers are Linux),
+# so the repository stores LF and every checkout gets LF. Without this, Git's
+# core.autocrlf=true on Windows hands Prettier CRLF files while .prettierrc asks
+# for endOfLine: "lf", and `npm run format:check` fails on every file in the repo.
+* text=auto eol=lf
+
+# Shell scripts must be LF or they will not run in the Docker images.
+*.sh text eol=lf
+
+# Binary assets: never touch these.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary

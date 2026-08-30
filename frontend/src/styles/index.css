@@ -52,8 +52,12 @@
    Premium Micro-animations
    --------------------------------------------------------------------------- */
 @keyframes drawLine {
-  from { stroke-dashoffset: 2000; }
-  to { stroke-dashoffset: 0; }
+  from {
+    stroke-dashoffset: 2000;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 .animate-draw-line {
   stroke-dasharray: 2000;
@@ -61,7 +65,9 @@
 }
 
 @keyframes growBar {
-  from { width: 0%; }
+  from {
+    width: 0%;
+  }
 }
 .animate-grow-bar {
   animation: growBar 1.2s cubic-bezier(0.25, 1, 0.5, 1) forwards;
@@ -85,19 +91,43 @@
 }
 
 /* Add a staggered delay utility for children */
-.stagger-1 { animation-delay: 100ms; }
-.stagger-2 { animation-delay: 200ms; }
-.stagger-3 { animation-delay: 300ms; }
-.stagger-4 { animation-delay: 400ms; }
-.stagger-5 { animation-delay: 500ms; }
-.stagger-6 { animation-delay: 600ms; }
-.stagger-7 { animation-delay: 700ms; }
+.stagger-1 {
+  animation-delay: 100ms;
+}
+.stagger-2 {
+  animation-delay: 200ms;
+}
+.stagger-3 {
+  animation-delay: 300ms;
+}
+.stagger-4 {
+  animation-delay: 400ms;
+}
+.stagger-5 {
+  animation-delay: 500ms;
+}
+.stagger-6 {
+  animation-delay: 600ms;
+}
+.stagger-7 {
+  animation-delay: 700ms;
+}
 
 @keyframes scan {
-  0% { top: 10%; opacity: 0; }
-  10% { opacity: 1; }
-  90% { opacity: 1; }
-  100% { top: 90%; opacity: 0; }
+  0% {
+    top: 10%;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    top: 90%;
+    opacity: 0;
+  }
 }
 
 /* ---------------------------------------------------------------------------
