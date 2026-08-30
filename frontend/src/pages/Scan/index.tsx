@@ -347,7 +347,9 @@ export default function Scan() {
                       setPendingPhoto(null);
                     }}
                     className={cn(
-                      'flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium transition',
+                      // min-h-11 keeps this at the 44px one-handed tap target the
+                      // Button component enforces; these are raw buttons (§7).
+                      'flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium transition',
                       'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900',
                       active
                         ? 'bg-emerald-100 text-emerald-950 shadow-sm'

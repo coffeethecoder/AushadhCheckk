@@ -30,7 +30,7 @@ import { formatCount, formatDate } from '../../lib/format';
 const PAGE_SIZE = 20;
 
 const selectClass =
-  'mt-1 w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-8 text-sm text-slate-900 shadow-sm transition focus-visible:border-brand-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900';
+  'mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-8 text-sm text-slate-900 shadow-sm transition focus-visible:border-brand-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900';
 
 const fieldIconClass =
   'pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400';

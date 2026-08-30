@@ -65,7 +65,7 @@ export function Header() {
             onChange={(event) => {
               if (isLanguage(event.target.value)) setLanguage(event.target.value);
             }}
-            className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900"
+            className="min-h-11 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900"
           >
             {available.map((code) => (
               <option key={code} value={code}>
@@ -107,7 +107,7 @@ export function Header() {
             aria-expanded={menuOpen}
             aria-label="Toggle navigation"
             onClick={() => setMenuOpen((open) => !open)}
-            className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900 md:hidden"
+            className="flex size-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900 md:hidden"
           >
             {menuOpen ? (
               <X aria-hidden className="size-5" />
