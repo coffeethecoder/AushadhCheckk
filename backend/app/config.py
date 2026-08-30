@@ -17,8 +17,15 @@ _LIBPQ_ONLY_PARAMS = frozenset(
     {"sslmode", "channel_binding", "gssencmode", "target_session_attrs", "connect_timeout"}
 )
 
-# sslmode values that mean "encrypt the connection" (§3.9 requires TLS).
-_SSL_REQUIRED = frozenset({"require", "verify-ca", "verify-full", "prefer", "allow"})
+# asyncpg understands libpq's sslmode vocabulary directly, so the value is
+# passed straight through rather than reduced to a boolean.
+#
+# That distinction matters. libpq's `require` means "encrypt, but do not verify
+# the certificate"; asyncpg's `ssl=True` means verify-full. Collapsing one to
+# the other made every managed provider whose chain is not in the local trust
+# store fail the handshake with CERTIFICATE_VERIFY_FAILED — Supabase's pooler
+# among them. Honour what the URL actually asked for.
+_SSL_MODES = frozenset({"disable", "allow", "prefer", "require", "verify-ca", "verify-full"})
 
 # Anchored to this file, not the working directory: the backend is started from
 # the repo root (uvicorn --app-dir backend), from backend/ (setup.sh), and from
@@ -267,7 +274,9 @@ class Settings(BaseSettings):
         connect_args: dict[str, Any] = {}
         for key, value in parse_qsl(parsed.query, keep_blank_values=True):
             if key == "sslmode":
-                connect_args["ssl"] = value.lower() in _SSL_REQUIRED
+                mode = value.strip().lower()
+                if mode in _SSL_MODES:
+                    connect_args["ssl"] = mode
             elif key not in _LIBPQ_ONLY_PARAMS:
                 kept.append((key, value))
 
