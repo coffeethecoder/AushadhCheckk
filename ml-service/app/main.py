@@ -53,9 +53,14 @@ def _get_extractor() -> Any:
         raise RuntimeError(_engine_error)
 
     try:
-        from app.ocr.field_extraction import extract_medicine_info
+        # Through engine_select, not straight to one engine. `/ml/ocr` — which is
+        # the endpoint the backend's scan path actually calls — resolved
+        # `extract_medicine_info` directly, so setting OCR_ENGINE changed
+        # `/extract` and silently did nothing here. A scan came back in 1.2s
+        # with the regex reading while /ready reported "hybrid".
+        from app.ocr.engine_select import extract
 
-        _engine = extract_medicine_info
+        _engine = extract
         return _engine
     except Exception as exc:
         _engine_error = f"{type(exc).__name__}: {exc}"
@@ -76,20 +81,18 @@ async def ready() -> dict[str, Any]:
     Separate from /health so a container is not killed while several GB of
     weights are still loading.
     """
-    from app.ocr.engine_select import selected_engine
+    from app.ocr.engine_select import effective_engine, selected_engine
+
+    # Both, because they can differ: `hybrid` degrades to `regex` wherever torch
+    # is absent. Reporting only the configured name is how a service ends up
+    # claiming an LLM pipeline it is not running.
+    engines = {"engine": effective_engine(), "engineRequested": selected_engine()}
 
     try:
         _get_extractor()
-        # Naming the engine here means a deployed instance can be asked which
-        # one it is actually running, rather than inferred from config.
-        return {"status": "ready", "ocr": True, "engine": selected_engine()}
+        return {"status": "ready", "ocr": True, **engines}
     except RuntimeError as exc:
-        return {
-            "status": "degraded",
-            "ocr": False,
-            "reason": str(exc),
-            "engine": selected_engine(),
-        }
+        return {"status": "degraded", "ocr": False, "reason": str(exc), **engines}
 
 
 @app.post("/ml/ocr")

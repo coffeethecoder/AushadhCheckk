@@ -160,3 +160,93 @@ def test_no_ocr_lines_skips_the_llm_entirely(monkeypatch):
 
     hybrid.extract_hybrid(b"x")
     assert not called, "the LLM should not be called with no text"
+
+
+# ---------------------------------------------------------------------------
+# `hybrid` is the default, and degrades to `regex` wherever torch is absent —
+# the deployed image, on purpose. A service that reports the engine it was ASKED
+# for, rather than the one it resolved, is how you demonstrate a pipeline that
+# is not running. These pin the difference.
+# ---------------------------------------------------------------------------
+
+
+def test_hybrid_is_the_default():
+    """The most accurate measured configuration, 80.0% against regex's 76.7%."""
+    from app.ocr import engine_select
+
+    assert engine_select.DEFAULT_ENGINE == engine_select.HYBRID
+
+
+def test_effective_engine_falls_back_when_torch_is_absent(monkeypatch):
+    """Configured hybrid, no torch: it runs regex, and must say so."""
+    from app.ocr import engine_select
+
+    monkeypatch.setenv("OCR_ENGINE", "ocr-hybrid")
+    monkeypatch.setattr(engine_select, "llm_available", lambda: False)
+
+    assert engine_select.selected_engine() == "ocr-hybrid", "the request is unchanged"
+    assert engine_select.effective_engine() == "ocr-rules", "but this is what runs"
+
+
+def test_effective_matches_requested_when_deps_are_present(monkeypatch):
+    from app.ocr import engine_select
+
+    monkeypatch.setenv("OCR_ENGINE", "ocr-hybrid")
+    monkeypatch.setattr(engine_select, "llm_available", lambda: True)
+    assert engine_select.effective_engine() == "ocr-hybrid"
+
+
+def test_regex_never_reports_a_fallback(monkeypatch):
+    """Nothing to degrade from — the two must agree."""
+    from app.ocr import engine_select
+
+    monkeypatch.setenv("OCR_ENGINE", "ocr-rules")
+    monkeypatch.setattr(engine_select, "llm_available", lambda: False)
+    assert engine_select.effective_engine() == "ocr-rules"
+    assert engine_select.selected_engine() == "ocr-rules"
+
+
+# ---------------------------------------------------------------------------
+# Salt-suffix repair. Worth 1.7 points on the baseline (80.0% -> 81.7%) because
+# the grader already ignores word spacing, so one wrong letter was the entire
+# difference between a match and a miss.
+# ---------------------------------------------------------------------------
+
+
+def test_hci_becomes_hcl():
+    """The measured case: the only difference from ground truth was this letter."""
+    assert (
+        hybrid.normalise_salts("Vildagliptinand Metformin HCI Tablets")
+        == "Vildagliptinand Metformin HCl Tablets"
+    )
+
+
+def test_uppercase_hcl_is_also_normalised():
+    assert hybrid.normalise_salts("Metformin HCL") == "Metformin HCl"
+
+
+def test_other_salts():
+    assert hybrid.normalise_salts("Sodium NaCI 0.9%") == "Sodium NaCl 0.9%"
+    assert hybrid.normalise_salts("Potassium KCI") == "Potassium KCl"
+
+
+def test_only_whole_words_are_touched():
+    """A broad I->l substitution would corrupt real names; this must not."""
+    for untouched in ("HCIothing", "ARCHCI", "Amoxicillin", "Ibuprofen", "HCIX"):
+        assert hybrid.normalise_salts(untouched) == untouched
+
+
+def test_normalisation_is_applied_to_the_llm_drug_name(stub_engines, monkeypatch):
+    """The repair has to run on the merged output, not just exist as a helper."""
+    monkeypatch.setattr(
+        "app.ocr.field_extraction.extract_medicine_info",
+        lambda _b: dict(REGEX_RESULT),
+        raising=False,
+    )
+    module = types.ModuleType("app.vlm.imgvlm")
+    module._engine = types.SimpleNamespace(  # type: ignore[attr-defined]
+        _llm_parse_json=lambda _l: dict(LLM_RESULT, drug_name="Metformin HCI Tablets")
+    )
+    monkeypatch.setitem(sys.modules, "app.vlm.imgvlm", module)
+
+    assert hybrid.extract_hybrid(b"x")["drug_name"] == "Metformin HCl Tablets"

@@ -30,3 +30,22 @@ for mod_name in (
         importlib.import_module(mod_name)
     except ImportError:
         sys.modules[mod_name] = MagicMock()
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _deterministic_engine(monkeypatch):
+    """Run the unit suite on the deterministic engine.
+
+    `ocr-hybrid` is the product default and is what a real scan uses. It is the
+    wrong thing for this suite: every extraction assertion would depend on a
+    0.5B model's phrasing, so `drug_name == "PARACETAMOL TABLETS IP 500MG"`
+    turns into a test that fails when the model says "Paracetamol" instead —
+    which it does. Tests would also load model weights and take seconds each.
+
+    This pins what the tests MEASURE, not what the product DOES. The hybrid's
+    own behaviour is covered in test_hybrid.py, which stubs both engines so it
+    asserts the merge rules rather than any model's output.
+    """
+    monkeypatch.setenv("OCR_ENGINE", "ocr-rules")

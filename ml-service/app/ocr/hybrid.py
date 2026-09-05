@@ -34,6 +34,7 @@ pixels, so the same read feeds both.
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
 logger = logging.getLogger("aushadhcheck.ml.hybrid")
@@ -48,6 +49,35 @@ LLM_OWNED = ("drug_name", "generic_name", "composition")
 # Never overwritten, whatever the LLM returns. Listed explicitly so a future
 # edit to LLM_OWNED cannot quietly hand one of these over.
 REGEX_ONLY = ("batch_number", "mfg_date", "exp_date", "manufacturer", "mfg_name")
+
+
+# Capital I read where a lowercase l belongs — the single most common OCR
+# confusion on printed pharmaceutical text, because the glyphs are nearly
+# identical in the condensed faces used on cartons.
+#
+# Only salt suffixes are corrected, and only as whole words. "HCI" is not a
+# chemical that exists; "HCl" (hydrochloride) is on an enormous share of Indian
+# formulations. The same holds for the others listed. Anything broader — a
+# general I→l substitution — would corrupt genuine names, so this stays a short
+# explicit list rather than a clever rule.
+_OCR_SALT_FIXES = (
+    (re.compile(r"\bHCI\b"), "HCl"),
+    (re.compile(r"\bHCL\b"), "HCl"),
+    (re.compile(r"\bNaCI\b", re.IGNORECASE), "NaCl"),
+    (re.compile(r"\bKCI\b"), "KCl"),
+)
+
+
+def normalise_salts(value: str) -> str:
+    """Repair salt suffixes an OCR pass reliably mangles.
+
+    Measured: this alone turns "Vildagliptinand Metformin HCI Tablets" into a
+    match for "Vildagliptin and Metformin HCl Tablets". The grader already
+    ignores word spacing, so that one letter was the whole difference.
+    """
+    for pattern, replacement in _OCR_SALT_FIXES:
+        value = pattern.sub(replacement, value)
+    return value
 
 
 def _is_empty(value: Any) -> bool:
@@ -101,6 +131,8 @@ def extract_hybrid(image_bytes: bytes) -> dict[str, Any]:
         # wins. Letting it overwrite a populated drug_name is the whole point;
         # letting it overwrite anything else is not.
         if field == "drug_name" or _is_empty(result.get(field)):
+            if isinstance(candidate, str):
+                candidate = normalise_salts(candidate)
             result[field] = candidate
 
     return result

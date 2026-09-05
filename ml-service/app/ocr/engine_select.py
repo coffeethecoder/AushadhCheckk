@@ -2,11 +2,15 @@
 
 Two engines produce the same field dict from the same image bytes:
 
-    regex   app/ocr/field_extraction.py  RapidOCR, then patterns and heuristics
-    llm     app/vlm/imgvlm.py            RapidOCR, then a local Qwen2.5-0.5B
-                                          structures the text lines
-    hybrid  app/ocr/hybrid.py            regex for every field, with the LLM
-                                          allowed to improve drug_name only
+    ocr-rules   app/ocr/field_extraction.py  RapidOCR, then patterns/heuristics
+    ocr-llm     app/vlm/imgvlm.py            RapidOCR, then a local Qwen2.5-0.5B
+                                              structures the text lines
+    ocr-hybrid  app/ocr/hybrid.py            RapidOCR, then rules for every
+                                              field with the LLM allowed to
+                                              improve drug_name only
+
+    Every one of them starts with RapidOCR. The old names (regex/llm/hybrid)
+    still work as aliases.
 
 Note what they share: **both read the image with RapidOCR**. The second is not a
 vision model — Qwen2.5-0.5B-Instruct is text-only and never receives pixels, it
@@ -39,18 +43,32 @@ from typing import Any
 
 logger = logging.getLogger("aushadhcheck.ml.engine")
 
-REGEX = "regex"
-LLM = "llm"
-HYBRID = "hybrid"
+# Every engine reads the image with RapidOCR. The name says so, because
+# "regex" alone read as an alternative TO ocr rather than what follows it —
+# a misreading worth preventing in a room where someone may ask.
+REGEX = "ocr-rules"
+LLM = "ocr-llm"
+HYBRID = "ocr-hybrid"
 _VALID = frozenset({REGEX, LLM, HYBRID})
 
-# The measured engine is the default. Set OCR_ENGINE=llm to use the other one.
-DEFAULT_ENGINE = REGEX
+# The names these replaced. Accepted so an already-running service, a shell
+# with the old value exported, or a teammate's notes keep working.
+_ALIASES = {"regex": REGEX, "llm": LLM, "hybrid": HYBRID}
+
+# `hybrid` is both the most accurate measured configuration (80.0% against
+# regex's 76.7%) and safe to default to: where torch is absent — the deployed
+# image, deliberately — it degrades to `regex` rather than failing.
+#
+# That graceful degradation is exactly why `effective_engine()` exists below. A
+# default that silently becomes something else is only honest if the service
+# will tell you what it actually resolved to.
+DEFAULT_ENGINE = HYBRID
 
 
 def selected_engine() -> str:
     """The engine named by OCR_ENGINE, or the measured default."""
     choice = os.environ.get("OCR_ENGINE", DEFAULT_ENGINE).strip().lower()
+    choice = _ALIASES.get(choice, choice)
     if choice not in _VALID:
         logger.warning(
             "OCR_ENGINE=%r is not one of %s — falling back to %s",
@@ -59,6 +77,30 @@ def selected_engine() -> str:
             DEFAULT_ENGINE,
         )
         return DEFAULT_ENGINE
+    return choice
+
+
+def llm_available() -> bool:
+    """Whether the LLM engine's dependencies can actually be imported.
+
+    Checked rather than assumed: `requirements-deploy.txt` excludes torch and
+    transformers on purpose, so a deployed instance configured for `hybrid` runs
+    `regex`. Reporting the configured name in that case is how you end up
+    demonstrating a pipeline that is not running.
+    """
+    from importlib.util import find_spec
+
+    try:
+        return find_spec("torch") is not None and find_spec("transformers") is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def effective_engine() -> str:
+    """What will actually run, as opposed to what was asked for."""
+    choice = selected_engine()
+    if choice in (LLM, HYBRID) and not llm_available():
+        return REGEX
     return choice
 
 
