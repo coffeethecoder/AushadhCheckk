@@ -1269,6 +1269,25 @@ class MedicineOCREngine:
         re.IGNORECASE,
     )
 
+    # A town joined to an Indian PIN code, which is a postal address rather than
+    # a batch. On med4 the batch panel is not in frame at all — ground truth is
+    # correctly null — and the reader returned "RIDWAR-249403", assembled from
+    # the OCR fragments 'idwar' (Haridwar) and '249403.U' (the PIN, plus the
+    # start of Uttarakhand).
+    #
+    # That is the worst failure this reader has: not a blank, and not a garbled
+    # string a user would obviously correct, but a plausible batch number
+    # invented from an address on a photo containing no batch at all. It then
+    # gets looked up, and can resolve to a real recall for a different medicine.
+    #
+    # Both conditions are needed, and the thresholds are measured against all
+    # 6,365 batch numbers in the registry rather than chosen by eye:
+    #   >= 5 letters   — 3-letter prefixes are extremely common (194 real
+    #                    batches match at >=3, e.g. ABC240032)
+    #   a separator    — without it, BILLF210125 and BREMD210001 are caught
+    # Together: zero false rejections across the whole registry.
+    _ADDRESS_PIN_SHAPE = re.compile(r"^[A-Z]{5,}[\s\-/,.]+[1-8]\d{5}$", re.IGNORECASE)
+
     _SHELF_LIFE = re.compile(
         r"(?:BEST\s*BEFORE|EXPIRES?|EXPIRY|USE\s*BEFORE|BB)\D{0,12}?(\d{1,3})\s*MONTHS?"
         r"|(\d{1,3})\s*MONTHS?\s*FROM\s*(?:THE\s*)?(?:DATE\s*OF\s*)?"
@@ -1370,6 +1389,15 @@ class MedicineOCREngine:
             batch_number = self._orphan_batch(lines, mfg_date, exp_date)
         if batch_number:
             batch_number = self._merge_split_batch(batch_number, lines)
+
+        # Last gate, after every path and after the split-merge, because the
+        # address shape is often only complete once the fragments are joined:
+        # med4 produced 'idwar' and '249403.U' as separate boxes and became
+        # "RIDWAR-249403" here. Guarding the individual candidate paths missed
+        # it for exactly that reason.
+        if batch_number and self._ADDRESS_PIN_SHAPE.match(batch_number):
+            logger.debug("batch.rejected_address_shape %s", batch_number)
+            batch_number = None
 
         return batch_number, mfg_date, exp_date
 
