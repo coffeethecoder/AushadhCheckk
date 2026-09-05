@@ -304,17 +304,17 @@ export default function Scan() {
   return (
     <div className="relative min-h-screen overflow-hidden bg-slate-50 px-4 py-6 sm:px-6 sm:py-8">
       <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute left-1/2 top-48 size-96 -translate-x-1/2 rounded-full bg-emerald-200/30 blur-3xl" />
-        <div className="absolute right-8 top-32 text-emerald-900/[0.045]">
+        <div className="absolute left-1/2 top-48 size-96 -translate-x-1/2 rounded-full bg-brand-200/30 blur-3xl" />
+        <div className="absolute right-8 top-32 text-brand-900/[0.045]">
           <ScanLine className="size-32" strokeWidth={1} />
         </div>
-        <div className="absolute bottom-32 left-4 text-emerald-900/[0.04]">
+        <div className="absolute bottom-32 left-4 text-brand-900/[0.04]">
           <Plus className="size-24" strokeWidth={1} />
         </div>
       </div>
       <main className="relative mx-auto max-w-2xl">
         <header className="mb-6 text-center">
-          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-emerald-700">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-brand-700">
             AushadhCheck
           </p>
           <h1 className="text-2xl font-semibold tracking-tight text-brand-900 sm:text-3xl">
@@ -352,7 +352,7 @@ export default function Scan() {
                       'flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium transition',
                       'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900',
                       active
-                        ? 'bg-emerald-100 text-emerald-950 shadow-sm'
+                        ? 'bg-brand-100 text-brand-950 shadow-sm'
                         : 'text-slate-600 hover:bg-slate-50 hover:text-brand-900',
                     )}
                   >
@@ -440,7 +440,7 @@ export default function Scan() {
             </Card>
 
             {/* Persistent tip strip (P5). */}
-            <Card className="mt-6 rounded-[20px] border-emerald-100 bg-emerald-50/70 shadow-[0_10px_30px_rgba(0,0,0,0.04)]">
+            <Card className="mt-6 rounded-[20px] border-brand-100 bg-brand-50/70 shadow-[0_10px_30px_rgba(0,0,0,0.04)]">
               <h2 className="text-sm font-semibold text-brand-900">{t('scan.tip.title')}</h2>
               <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
                 {[
@@ -467,7 +467,7 @@ export default function Scan() {
                     key={key}
                     className="rounded-2xl border border-white/80 bg-white/75 p-4 shadow-sm"
                   >
-                    <Icon aria-hidden className="mb-3 size-5 text-emerald-700" />
+                    <Icon aria-hidden className="mb-3 size-5 text-brand-700" />
                     <p className="text-xs font-semibold text-slate-800">
                       {t(`scan.tip.${key}.title`, { defaultValue: title })}
                     </p>

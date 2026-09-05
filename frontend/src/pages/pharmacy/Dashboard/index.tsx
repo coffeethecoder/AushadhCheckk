@@ -40,12 +40,17 @@ function StatTile({
   tone?: 'neutral' | 'warning' | 'alert';
   icon: typeof Package;
 }) {
+  // The verdict tokens, not approximations of them. These three tones ARE the
+  // three verdict states counted up — flagged stock is `recalled`, stock with no
+  // published alert is `no_alert_on_record`. Rose/amber/sky rendered those same
+  // meanings in slightly different colours from the ones the scan result uses,
+  // which teaches two colour vocabularies for one idea (I2).
   const styles =
     tone === 'alert'
-      ? 'border-rose-200 bg-rose-50/80'
+      ? 'border-verdict-recalled-border bg-verdict-recalled-bg'
       : tone === 'warning'
-        ? 'border-amber-200 bg-amber-50/70'
-        : 'border-sky-100 bg-sky-50/60';
+        ? 'border-verdict-no-alert-border bg-verdict-no-alert-bg'
+        : 'border-verdict-not-in-registry-border bg-verdict-not-in-registry-bg';
   return (
     <Card
       className={`h-full min-h-[135px] rounded-2xl p-6 shadow-[0_8px_24px_rgba(15,23,42,0.04)] ${styles}`}
@@ -63,8 +68,8 @@ function StatTile({
             tone === 'alert'
               ? 'text-verdict-recalled'
               : tone === 'warning'
-                ? 'text-amber-700'
-                : 'text-sky-700'
+                ? 'text-verdict-no-alert'
+                : 'text-verdict-not-in-registry'
           }`}
         />
       </div>
@@ -153,10 +158,10 @@ export default function PharmacyDashboard() {
             <p className="mt-1 text-sm text-slate-600">{user?.pharmacy?.name ?? user?.name}</p>
           </div>
           {summary.data && (
-            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50/80 px-3 py-1.5 text-xs font-semibold text-emerald-800">
-              <span className="size-2 animate-pulse rounded-full bg-emerald-500" />
+            <span className="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50/80 px-3 py-1.5 text-xs font-semibold text-brand-800">
+              <span className="size-2 animate-pulse rounded-full bg-brand-500" />
               CDSCO Registry Live
-              <span className="font-normal text-emerald-700">
+              <span className="font-normal text-brand-700">
                 · Updated {formatDate(summary.data.registryUpdatedAt)}
               </span>
             </span>
@@ -226,7 +231,7 @@ export default function PharmacyDashboard() {
               {flagged.data && flaggedRows.length === 0 && (
                 <div className="p-6 sm:p-8">
                   <div className="flex items-start gap-4">
-                    <div className="grid size-12 shrink-0 place-items-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700">
+                    <div className="grid size-12 shrink-0 place-items-center rounded-2xl border border-brand-200 bg-brand-50 text-brand-700">
                       <ShieldCheck aria-hidden className="size-6" />
                     </div>
                     <div>
@@ -380,11 +385,11 @@ function ActionTile({
     <div
       className={`group flex min-h-24 flex-col justify-between rounded-xl border p-3 transition hover:-translate-y-0.5 hover:shadow-md ${
         primary
-          ? 'border-brand-800 bg-gradient-to-br from-brand-900 to-emerald-800 text-white'
+          ? 'border-brand-800 bg-gradient-to-br from-brand-900 to-brand-800 text-white'
           : 'border-slate-200 bg-white text-slate-700 hover:border-sky-200'
       }`}
     >
-      <Icon aria-hidden className={`size-5 ${primary ? 'text-emerald-200' : 'text-sky-700'}`} />
+      <Icon aria-hidden className={`size-5 ${primary ? 'text-brand-200' : 'text-sky-700'}`} />
       <span className="flex items-center justify-between gap-1 text-sm font-medium">
         {label}
         <ArrowRight

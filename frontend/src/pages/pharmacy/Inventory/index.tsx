@@ -224,7 +224,7 @@ export default function Inventory() {
             key={label}
             className="group flex items-center gap-3 p-4 shadow-[0_8px_24px_rgba(15,23,42,0.08)] transition duration-200 hover:-translate-y-1 hover:shadow-[0_16px_32px_rgba(15,23,42,0.14)]"
           >
-            <span className="rounded-lg bg-emerald-50 p-2 text-emerald-700">
+            <span className="rounded-lg bg-brand-50 p-2 text-brand-700">
               <Icon aria-hidden className="size-5" />
             </span>
             <div>
@@ -298,7 +298,7 @@ export default function Inventory() {
               className={cn(
                 'rounded-full px-3 py-1.5 text-sm font-medium transition',
                 status === value
-                  ? 'bg-emerald-600 text-white shadow-sm'
+                  ? 'bg-brand-600 text-white shadow-sm'
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200',
               )}
             >
@@ -488,7 +488,7 @@ export default function Inventory() {
                     key={item.id}
                     className={cn(
                       'transition hover:bg-[#F8F9FA]',
-                      selected.has(item.id) && 'bg-emerald-50/70 hover:bg-emerald-50',
+                      selected.has(item.id) && 'bg-brand-50/70 hover:bg-brand-50',
                     )}
                   >
                     <td className="px-4 py-3">
@@ -582,7 +582,7 @@ export default function Inventory() {
                     className={cn(
                       'size-8 rounded-md text-sm font-medium',
                       page === pageNumber
-                        ? 'bg-emerald-600 text-white'
+                        ? 'bg-brand-600 text-white'
                         : 'text-slate-600 hover:bg-slate-100',
                     )}
                     aria-current={page === pageNumber ? 'page' : undefined}

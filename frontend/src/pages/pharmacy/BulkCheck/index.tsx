@@ -133,7 +133,7 @@ export default function BulkCheck() {
           </div>
 
           <div className="flex items-center gap-2 text-xs text-slate-500">
-            <span className="size-2 rounded-full bg-emerald-500" />
+            <span className="size-2 rounded-full bg-brand-500" />
             Registry available
           </div>
         </div>

@@ -97,8 +97,8 @@ export default function Alerts() {
   return (
     <div className="min-h-screen bg-slate-50/70">
       <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
-        <section className="relative isolate overflow-hidden rounded-2xl border border-emerald-200/70 bg-white/75 p-5 shadow-[0_10px_30px_rgba(0,0,0,0.05)] backdrop-blur-xl sm:p-6">
-          <div className="absolute inset-0 z-0 bg-gradient-to-br from-emerald-50/80 via-white/60 to-sky-50/70" />
+        <section className="relative isolate overflow-hidden rounded-2xl border border-brand-200/70 bg-white/75 p-5 shadow-[0_10px_30px_rgba(0,0,0,0.05)] backdrop-blur-xl sm:p-6">
+          <div className="absolute inset-0 z-0 bg-gradient-to-br from-brand-50/80 via-white/60 to-sky-50/70" />
           <div className="relative z-10 flex flex-wrap items-start justify-between gap-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-info"></p>
@@ -109,9 +109,9 @@ export default function Alerts() {
                 {t('alertsPage.lead')}
               </p>
             </div>
-            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50/80 px-3 py-1.5 text-xs font-semibold text-emerald-800">
+            <span className="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50/80 px-3 py-1.5 text-xs font-semibold text-brand-800">
               <span
-                className={`size-2 rounded-full ${isOnline ? 'animate-pulse bg-emerald-500' : 'bg-slate-400'}`}
+                className={`size-2 rounded-full ${isOnline ? 'animate-pulse bg-brand-500' : 'bg-slate-400'}`}
               />
               {isOnline ? 'CDSCO monitoring active' : 'Monitoring paused offline'}
             </span>
@@ -225,10 +225,10 @@ export default function Alerts() {
         )}
 
         {alerts.data && visible.length === 0 && (
-          <Card className="mt-6 border-emerald-200/70 bg-white/70 text-center shadow-[0_10px_30px_rgba(0,0,0,0.05)] backdrop-blur-xl">
+          <Card className="mt-6 border-brand-200/70 bg-white/70 text-center shadow-[0_10px_30px_rgba(0,0,0,0.05)] backdrop-blur-xl">
             {rows.length === 0 ? (
               <>
-                <div className="mx-auto grid size-16 place-items-center rounded-2xl border border-emerald-200 bg-emerald-50/80 text-emerald-700 shadow-inner">
+                <div className="mx-auto grid size-16 place-items-center rounded-2xl border border-brand-200 bg-brand-50/80 text-brand-700 shadow-inner">
                   <ShieldCheck aria-hidden className="size-8" />
                 </div>
                 <h2 className="font-semibold text-brand-900">{t('alertsPage.empty.title')}</h2>

@@ -83,14 +83,14 @@ export default function BillCheck() {
     <div className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6 lg:py-12">
       <div
         aria-hidden
-        className="pointer-events-none fixed inset-x-0 top-0 h-72 bg-gradient-to-b from-emerald-50 to-transparent"
+        className="pointer-events-none fixed inset-x-0 top-0 h-72 bg-gradient-to-b from-brand-50 to-transparent"
       />
       <main className="relative mx-auto max-w-5xl">
         <header className="mx-auto mb-8 max-w-2xl text-center">
-          <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-800 shadow-sm">
+          <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-brand-100 text-brand-800 shadow-sm">
             <ShieldCheck aria-hidden className="size-6" />
           </div>
-          <p className="mt-4 text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">
+          <p className="mt-4 text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">
             AushadhCheck
           </p>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight text-brand-900 sm:text-4xl">
@@ -102,10 +102,10 @@ export default function BillCheck() {
         </header>
 
         <div className="mx-auto w-full max-w-3xl">
-          <Card className="border-slate-200/90 p-5 shadow-[0_18px_45px_rgba(15,23,42,0.08)] transition-all duration-300 hover:-translate-y-0.5 hover:border-emerald-200 hover:shadow-[0_24px_60px_rgba(15,23,42,0.13)] sm:p-7">
+          <Card className="border-slate-200/90 p-5 shadow-[0_18px_45px_rgba(15,23,42,0.08)] transition-all duration-300 hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-[0_24px_60px_rgba(15,23,42,0.13)] sm:p-7">
             <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-5">
               <div>
-                <div className="flex items-center gap-2 text-emerald-700">
+                <div className="flex items-center gap-2 text-brand-700">
                   <Receipt aria-hidden className="size-4" />
                   <span className="text-xs font-semibold uppercase tracking-[0.14em]">
                     Bill details
@@ -120,7 +120,7 @@ export default function BillCheck() {
 
             <label className="mt-6 block text-sm">
               <span className="flex items-center gap-2 font-medium text-slate-800">
-                <FileText aria-hidden className="size-4 text-emerald-700" />
+                <FileText aria-hidden className="size-4 text-brand-700" />
                 {t('bill.reference')}
               </span>
               <div className="relative mt-2 max-w-md">
@@ -130,7 +130,7 @@ export default function BillCheck() {
                   onChange={(event) => setBillReference(event.target.value)}
                   placeholder={t('bill.referencePlaceholder')}
                   maxLength={64}
-                  className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-400 focus:border-emerald-600 focus:bg-white focus:ring-4 focus:ring-emerald-100"
+                  className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-400 focus:border-brand-600 focus:bg-white focus:ring-4 focus:ring-brand-100"
                 />
               </div>
             </label>
@@ -144,10 +144,10 @@ export default function BillCheck() {
                 {lines.map((line, index) => (
                   <li
                     key={line.id}
-                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 transition hover:border-emerald-200 hover:bg-white sm:p-5"
+                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 transition hover:border-brand-200 hover:bg-white sm:p-5"
                   >
                     <div className="mb-4 flex items-center justify-between">
-                      <span className="flex size-7 items-center justify-center rounded-full bg-emerald-100 text-xs font-semibold text-emerald-800">
+                      <span className="flex size-7 items-center justify-center rounded-full bg-brand-100 text-xs font-semibold text-brand-800">
                         {index + 1}
                       </span>
                       <button
@@ -165,7 +165,7 @@ export default function BillCheck() {
                     <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5rem]">
                       <label className="min-w-0 text-sm">
                         <span className="flex items-center gap-2 font-medium text-slate-700">
-                          <Hash aria-hidden className="size-4 text-emerald-700" />
+                          <Hash aria-hidden className="size-4 text-brand-700" />
                           {t('bill.batchNumber')}
                         </span>
                         <input
@@ -173,7 +173,7 @@ export default function BillCheck() {
                           value={line.batchNumber}
                           onChange={(event) => update(line.id, { batchNumber: event.target.value })}
                           maxLength={100}
-                          className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100"
+                          className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition hover:border-slate-400 focus:border-brand-600 focus:ring-4 focus:ring-brand-100"
                         />
                         <span className="mt-1.5 block text-xs text-slate-500">
                           Enter the batch number printed on the medicine pack.
@@ -181,7 +181,7 @@ export default function BillCheck() {
                       </label>
                       <label className="min-w-0 text-sm">
                         <span className="flex items-center gap-2 font-medium text-slate-700">
-                          <Pill aria-hidden className="size-4 text-emerald-700" />
+                          <Pill aria-hidden className="size-4 text-brand-700" />
                           {t('bill.medicine')}
                         </span>
                         <input
@@ -189,12 +189,12 @@ export default function BillCheck() {
                           value={line.drugName ?? ''}
                           onChange={(event) => update(line.id, { drugName: event.target.value })}
                           maxLength={255}
-                          className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100"
+                          className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition hover:border-slate-400 focus:border-brand-600 focus:ring-4 focus:ring-brand-100"
                         />
                       </label>
                       <label className="text-sm">
                         <span className="flex items-center gap-2 font-medium text-slate-700">
-                          <Boxes aria-hidden className="size-4 text-emerald-700" />
+                          <Boxes aria-hidden className="size-4 text-brand-700" />
                           {t('bill.quantity')}
                         </span>
                         <input
@@ -204,7 +204,7 @@ export default function BillCheck() {
                           onChange={(event) =>
                             update(line.id, { quantity: Number(event.target.value) || 0 })
                           }
-                          className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100"
+                          className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition hover:border-slate-400 focus:border-brand-600 focus:ring-4 focus:ring-brand-100"
                         />
                       </label>
                     </div>
