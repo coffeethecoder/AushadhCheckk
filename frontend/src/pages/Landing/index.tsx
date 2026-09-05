@@ -140,9 +140,7 @@ function StatCard({ icon: Icon, value, label, description }: StatCardProps) {
         <div className="min-w-0">
           <dd className="text-3xl lg:text-4xl font-bold tracking-tight text-brand-900">{value}</dd>
           <dt className="mt-2 truncate text-sm font-medium text-slate-700">{label}</dt>
-          {description && (
-            <p className="mt-1 text-xs text-slate-500">{description}</p>
-          )}
+          {description && <p className="mt-1 text-xs text-slate-500">{description}</p>}
         </div>
         <div className="flex shrink-0 items-center justify-center rounded-full bg-brand-50 p-3 text-brand-700 transition-colors group-hover:bg-brand-100">
           <Icon className="h-6 w-6" aria-hidden="true" />
@@ -174,7 +172,10 @@ function StatsStrip() {
             AushadhCheck
           </p>
 
-          <h2 id="stats-title" className="mt-2 text-3xl sm:text-4xl font-bold tracking-tight text-brand-900">
+          <h2
+            id="stats-title"
+            className="mt-2 text-3xl sm:text-4xl font-bold tracking-tight text-brand-900"
+          >
             Registry at a glance
           </h2>
 
@@ -633,10 +634,11 @@ function RecallAnalytics() {
             role="tab"
             aria-selected={activeTab === 'monthly'}
             onClick={() => setActiveTab('monthly')}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${activeTab === 'monthly'
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+              activeTab === 'monthly'
                 ? 'bg-brand-900 text-white'
                 : 'text-slate-600 hover:text-slate-900'
-              }`}
+            }`}
           >
             <TrendingUp className="size-3.5" />
             Monthly
@@ -647,10 +649,11 @@ function RecallAnalytics() {
             role="tab"
             aria-selected={activeTab === 'state'}
             onClick={() => setActiveTab('state')}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${activeTab === 'state'
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+              activeTab === 'state'
                 ? 'bg-brand-900 text-white'
                 : 'text-slate-600 hover:text-slate-900'
-              }`}
+            }`}
           >
             <MapPin className="size-3.5" />
             State
@@ -661,10 +664,11 @@ function RecallAnalytics() {
             role="tab"
             aria-selected={activeTab === 'zone'}
             onClick={() => setActiveTab('zone')}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${activeTab === 'zone'
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+              activeTab === 'zone'
                 ? 'bg-brand-900 text-white'
                 : 'text-slate-600 hover:text-slate-900'
-              }`}
+            }`}
           >
             <Layers className="size-3.5" />
             Zone
@@ -752,10 +756,11 @@ function RecallAnalytics() {
                     key={year}
                     type="button"
                     onClick={() => setSelectedYear(year)}
-                    className={`rounded px-2.5 py-1 font-medium transition ${selectedYear === year
+                    className={`rounded px-2.5 py-1 font-medium transition ${
+                      selectedYear === year
                         ? 'bg-white text-brand-900 shadow-sm'
                         : 'text-slate-600 hover:text-slate-900'
-                      }`}
+                    }`}
                   >
                     {year === 'all' ? 'Last 12 Mo' : year}
                   </button>
@@ -1121,10 +1126,7 @@ function RecentAlerts() {
         <ul className="divide-y divide-slate-100">
           {data.map((record) => (
             <li key={record.id}>
-              <Link
-                to={`/batch/${record.id}`}
-                className="block p-5 transition hover:bg-slate-50"
-              >
+              <Link to={`/batch/${record.id}`} className="block p-5 transition hover:bg-slate-50">
                 <div className="flex items-start justify-between gap-4">
                   <span className="min-w-0 font-medium text-brand-900">{record.drugName}</span>
 
@@ -1141,9 +1143,7 @@ function RecentAlerts() {
                   {' · '}
                   {/* Company name only. `title` keeps the registered address
                       reachable without spending a whole row on it. */}
-                  <span title={record.manufacturer}>
-                    {manufacturerName(record.manufacturer)}
-                  </span>
+                  <span title={record.manufacturer}>{manufacturerName(record.manufacturer)}</span>
                 </p>
 
                 {/* The reason this batch failed. Previously every row carried an
@@ -1222,7 +1222,10 @@ export default function Landing() {
                   <>
                     {/* Hidden once the badge wraps, otherwise the separator is
                         left stranded at the end of the first line. */}
-                    <span aria-hidden className="hidden size-1 rounded-full bg-brand-400/70 sm:block" />
+                    <span
+                      aria-hidden
+                      className="hidden size-1 rounded-full bg-brand-400/70 sm:block"
+                    />
                     <span className="font-mono text-xs tabular-nums text-brand-200">
                       {t('landing.heroAlerts', { count: formatCount(registry.alerts) })}
                     </span>
@@ -1314,8 +1317,6 @@ export default function Landing() {
         ================================================= */}
 
         <RecallAnalytics />
-
-
 
         {/* =================================================
             ROLE SPLIT

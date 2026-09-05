@@ -1,6 +1,6 @@
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import Landing from '../pages/Landing/indexx';
+import Landing from '../pages/Landing';
 import Dashboard from '../pages/Dashboard';
 
 /**

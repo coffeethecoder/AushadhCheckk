@@ -50,14 +50,14 @@ export function VerdictBanner({ verdict, title, emphasis, body, checkedLine }: V
       // Screen readers must reach the verdict first and unambiguously (§7 a11y).
       role="status"
       aria-live="polite"
-      className={cn('rounded-xl border p-5 sm:p-6', style.wrap)}
+      className={cn('rounded-xl border p-5 sm:p-6 shadow-sm', style.wrap)}
     >
       <div className="flex items-start gap-3">
         <Icon aria-hidden className={cn('mt-0.5 size-6 shrink-0', style.icon)} />
         <div className="min-w-0">
-          <h1 className="text-lg font-semibold text-brand-900 sm:text-xl">{title}</h1>
+          <h1 className="text-xl font-bold text-brand-900 sm:text-2xl">{title}</h1>
           {emphasis && <p className="mt-2 font-semibold text-slate-900">{emphasis}</p>}
-          {body && <p className="mt-1 text-sm text-slate-700">{body}</p>}
+          {body && <p className="mt-2 text-sm text-slate-700 leading-relaxed">{body}</p>}
         </div>
       </div>
 

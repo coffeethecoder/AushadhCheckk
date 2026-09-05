@@ -32,7 +32,24 @@ def test_libpq_only_params_are_lifted_out_of_the_url():
     s = _settings(SUPABASE_DIRECT)
     assert "sslmode" not in s.async_database_url
     assert s.async_database_url.startswith("postgresql+asyncpg://")
-    assert s.database_connect_args["ssl"] is True
+    assert s.database_connect_args["ssl"] == "require"
+
+
+def test_sslmode_is_passed_through_not_collapsed_to_a_bool():
+    """`require` means encrypt WITHOUT verifying — asyncpg's ssl=True means verify-full.
+
+    Collapsing the two made Supabase's pooler fail the handshake with
+    CERTIFICATE_VERIFY_FAILED, because its chain is not in the local trust
+    store. asyncpg speaks libpq's vocabulary, so the mode is handed over as-is.
+    """
+    for mode in ("require", "verify-ca", "verify-full", "prefer", "allow"):
+        args = _settings(f"{LOCAL}?sslmode={mode}").database_connect_args
+        assert args["ssl"] == mode, f"{mode} was rewritten to {args['ssl']!r}"
+
+
+def test_an_unknown_sslmode_is_dropped_rather_than_forwarded():
+    """A typo must not reach asyncpg as an unrecognised ssl value."""
+    assert "ssl" not in _settings(f"{LOCAL}?sslmode=banana").database_connect_args
 
 
 def test_pooler_disables_the_statement_cache():
@@ -63,7 +80,7 @@ def test_heroku_style_scheme_is_normalised():
 
 def test_sslmode_disable_is_honoured_not_ignored():
     """Silently upgrading to TLS would hide a misconfigured host."""
-    assert _settings(LOCAL + "?sslmode=disable").database_connect_args["ssl"] is False
+    assert _settings(LOCAL + "?sslmode=disable").database_connect_args["ssl"] == "disable"
 
 
 def test_unrelated_query_params_survive():

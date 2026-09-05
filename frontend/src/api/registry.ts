@@ -62,8 +62,6 @@ export function facets(): Promise<RegistryFacets> {
   return request<RegistryFacets>('/batches/facets');
 }
 
-
-
 export interface RecallStats {
   monthly: Array<{
     month: string;

@@ -140,215 +140,239 @@ export default function Register() {
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-slate-50 px-4 py-8 sm:px-6 sm:py-12">
-      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden text-brand-800/10">
-        <Pill className="absolute -left-6 top-20 size-32 rotate-[-28deg] sm:left-[8%] sm:top-28 sm:size-40" strokeWidth={1} />
-        <Pill className="absolute right-[-1.5rem] top-[14%] size-40 rotate-12 sm:right-[8%] sm:size-48" strokeWidth={1} />
-        <Pill className="absolute bottom-10 left-[5%] size-24 rotate-[-12deg] sm:size-32" strokeWidth={1} />
-        <Pill className="absolute bottom-[-1rem] right-[10%] size-28 rotate-[35deg] sm:size-36" strokeWidth={1} />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 overflow-hidden text-brand-800/10"
+      >
+        <Pill
+          className="absolute -left-6 top-20 size-32 rotate-[-28deg] sm:left-[8%] sm:top-28 sm:size-40"
+          strokeWidth={1}
+        />
+        <Pill
+          className="absolute right-[-1.5rem] top-[14%] size-40 rotate-12 sm:right-[8%] sm:size-48"
+          strokeWidth={1}
+        />
+        <Pill
+          className="absolute bottom-10 left-[5%] size-24 rotate-[-12deg] sm:size-32"
+          strokeWidth={1}
+        />
+        <Pill
+          className="absolute bottom-[-1rem] right-[10%] size-28 rotate-[35deg] sm:size-36"
+          strokeWidth={1}
+        />
       </div>
       <div className="relative mx-auto max-w-lg">
         <div className="text-center">
-          <h1 className="text-3xl font-bold tracking-tight text-brand-900">{t('auth.register.title')}</h1>
+          <h1 className="text-3xl font-bold tracking-tight text-brand-900">
+            {t('auth.register.title')}
+          </h1>
           <p className="mt-2 text-sm leading-6 text-slate-700">{t('auth.register.lead')}</p>
         </div>
 
-      <Card className="mt-7 border-brand-200/80 bg-white/75 shadow-[0_24px_70px_rgba(15,23,42,0.14)] backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-brand-300 hover:bg-white/85 hover:shadow-[0_28px_80px_rgba(15,23,42,0.18)]">
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            setTouched(true);
-            if (!valid) return;
-            create.mutate();
-          }}
-          noValidate
-        >
-          <fieldset>
-            <legend className="text-sm font-medium text-slate-800">
-              {t('auth.register.roleLabel')}
-            </legend>
-            <div className="mt-2 space-y-2">
-              {roleOption('patient', 'auth.register.rolePatient', 'auth.register.rolePatientHint')}
-              {roleOption(
-                'pharmacist',
-                'auth.register.rolePharmacist',
-                'auth.register.rolePharmacistHint',
-              )}
-            </div>
-          </fieldset>
-
-          <label className="mt-5 block">
-            <span className="text-sm font-medium text-slate-800">{t('auth.register.name')}</span>
-            <input
-              value={name}
-              onChange={(event) => {
-                setName(event.target.value);
-              }}
-              autoComplete="name"
-              className={cn(field, touched && name.trim() === '' && 'border-danger')}
-            />
-          </label>
-
-          <label className="mt-4 block">
-            <span className="text-sm font-medium text-slate-800">{t('auth.register.email')}</span>
-            <input
-              type="email"
-              value={email}
-              onChange={(event) => {
-                setEmail(event.target.value);
-              }}
-              autoComplete="email"
-              autoCapitalize="none"
-              autoCorrect="off"
-              className={cn(field, touched && !emailValid && 'border-danger')}
-            />
-            {touched && !emailValid && (
-              <span className="mt-1 block text-sm text-danger">
-                {t('auth.register.invalidEmail')}
-              </span>
-            )}
-          </label>
-
-          <label className="mt-4 block">
-            <span className="text-sm font-medium text-slate-800">
-              {t('auth.register.password')}
-            </span>
-            <PasswordInput
-              value={password}
-              onChange={setPassword}
-              autoComplete="new-password"
-              className={cn(field, touched && !assessment.acceptable && 'border-danger')}
-            />
-          </label>
-
-          {/* Strength is guidance. Only length and the common-password list
-              actually block submission — no arbitrary complexity rules (§3.1). */}
-          <div className="mt-2" aria-live="polite">
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
-              <div
-                className={cn(
-                  'h-full rounded-full transition-all',
-                  STRENGTH_WIDTH[assessment.score],
-                  STRENGTH_COLOUR[assessment.score],
+        <Card className="mt-7 border-brand-200/80 bg-white/75 shadow-[0_24px_70px_rgba(15,23,42,0.14)] backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-brand-300 hover:bg-white/85 hover:shadow-[0_28px_80px_rgba(15,23,42,0.18)]">
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              setTouched(true);
+              if (!valid) return;
+              create.mutate();
+            }}
+            noValidate
+          >
+            <fieldset>
+              <legend className="text-sm font-medium text-slate-800">
+                {t('auth.register.roleLabel')}
+              </legend>
+              <div className="mt-2 space-y-2">
+                {roleOption(
+                  'patient',
+                  'auth.register.rolePatient',
+                  'auth.register.rolePatientHint',
                 )}
+                {roleOption(
+                  'pharmacist',
+                  'auth.register.rolePharmacist',
+                  'auth.register.rolePharmacistHint',
+                )}
+              </div>
+            </fieldset>
+
+            <label className="mt-5 block">
+              <span className="text-sm font-medium text-slate-800">{t('auth.register.name')}</span>
+              <input
+                value={name}
+                onChange={(event) => {
+                  setName(event.target.value);
+                }}
+                autoComplete="name"
+                className={cn(field, touched && name.trim() === '' && 'border-danger')}
               />
+            </label>
+
+            <label className="mt-4 block">
+              <span className="text-sm font-medium text-slate-800">{t('auth.register.email')}</span>
+              <input
+                type="email"
+                value={email}
+                onChange={(event) => {
+                  setEmail(event.target.value);
+                }}
+                autoComplete="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                className={cn(field, touched && !emailValid && 'border-danger')}
+              />
+              {touched && !emailValid && (
+                <span className="mt-1 block text-sm text-danger">
+                  {t('auth.register.invalidEmail')}
+                </span>
+              )}
+            </label>
+
+            <label className="mt-4 block">
+              <span className="text-sm font-medium text-slate-800">
+                {t('auth.register.password')}
+              </span>
+              <PasswordInput
+                value={password}
+                onChange={setPassword}
+                autoComplete="new-password"
+                className={cn(field, touched && !assessment.acceptable && 'border-danger')}
+              />
+            </label>
+
+            {/* Strength is guidance. Only length and the common-password list
+              actually block submission — no arbitrary complexity rules (§3.1). */}
+            <div className="mt-2" aria-live="polite">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                <div
+                  className={cn(
+                    'h-full rounded-full transition-all',
+                    STRENGTH_WIDTH[assessment.score],
+                    STRENGTH_COLOUR[assessment.score],
+                  )}
+                />
+              </div>
+              <p className="mt-1.5 text-xs text-slate-600">
+                {password === ''
+                  ? t('auth.register.passwordHint', { min: MIN_PASSWORD_LENGTH })
+                  : assessment.problem === 'too_short'
+                    ? t('auth.register.strength.tooShort', { min: MIN_PASSWORD_LENGTH })
+                    : assessment.problem === 'too_common'
+                      ? t('auth.register.strength.tooCommon')
+                      : `${t('auth.register.strength.label')}: ${t(
+                          `auth.register.strength.${assessment.strength}`,
+                        )}`}
+              </p>
             </div>
-            <p className="mt-1.5 text-xs text-slate-600">
-              {password === ''
-                ? t('auth.register.passwordHint', { min: MIN_PASSWORD_LENGTH })
-                : assessment.problem === 'too_short'
-                  ? t('auth.register.strength.tooShort', { min: MIN_PASSWORD_LENGTH })
-                  : assessment.problem === 'too_common'
-                    ? t('auth.register.strength.tooCommon')
-                    : `${t('auth.register.strength.label')}: ${t(
-                        `auth.register.strength.${assessment.strength}`,
-                      )}`}
-            </p>
-          </div>
 
-          <label className="mt-4 block">
-            <span className="text-sm font-medium text-slate-800">
-              {t('auth.register.language')}
-            </span>
-            <select
-              value={preferred}
-              onChange={(event) => {
-                setPreferred(event.target.value);
-              }}
-              className={field}
-            >
-              {SUPPORTED_LANGUAGES.map((code) => (
-                <option key={code} value={code}>
-                  {LANGUAGE_LABELS[code]}
-                </option>
-              ))}
-            </select>
-          </label>
+            <label className="mt-4 block">
+              <span className="text-sm font-medium text-slate-800">
+                {t('auth.register.language')}
+              </span>
+              <select
+                value={preferred}
+                onChange={(event) => {
+                  setPreferred(event.target.value);
+                }}
+                className={field}
+              >
+                {SUPPORTED_LANGUAGES.map((code) => (
+                  <option key={code} value={code}>
+                    {LANGUAGE_LABELS[code]}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-          {/* Only a pharmacy's business address — never a person's (§3.9). */}
-          {role === 'pharmacist' && (
-            <div className="mt-4 space-y-4 rounded-lg border border-slate-200 bg-slate-50 p-4">
-              <label className="block">
-                <span className="text-sm font-medium text-slate-800">
-                  {t('auth.register.pharmacyName')}
-                </span>
-                <input
-                  value={pharmacyName}
-                  onChange={(event) => {
-                    setPharmacyName(event.target.value);
-                  }}
-                  className={cn(field, touched && pharmacyName.trim() === '' && 'border-danger')}
-                />
-              </label>
-              <label className="block">
-                <span className="text-sm font-medium text-slate-800">
-                  {t('auth.register.licenseNumber')}
-                </span>
-                <input
-                  value={licenseNumber}
-                  onChange={(event) => {
-                    setLicenseNumber(event.target.value);
-                  }}
-                  autoCapitalize="characters"
-                  autoCorrect="off"
-                  className={cn(field, touched && licenseNumber.trim() === '' && 'border-danger')}
-                />
-              </label>
-              <label className="block">
-                <span className="text-sm font-medium text-slate-800">
-                  {t('auth.register.pharmacyAddress')}
-                </span>
-                <textarea
-                  value={pharmacyAddress}
-                  onChange={(event) => {
-                    setPharmacyAddress(event.target.value);
-                  }}
-                  rows={2}
-                  className={cn(field, touched && pharmacyAddress.trim() === '' && 'border-danger')}
-                />
-              </label>
-            </div>
-          )}
+            {/* Only a pharmacy's business address — never a person's (§3.9). */}
+            {role === 'pharmacist' && (
+              <div className="mt-4 space-y-4 rounded-lg border border-slate-200 bg-slate-50 p-4">
+                <label className="block">
+                  <span className="text-sm font-medium text-slate-800">
+                    {t('auth.register.pharmacyName')}
+                  </span>
+                  <input
+                    value={pharmacyName}
+                    onChange={(event) => {
+                      setPharmacyName(event.target.value);
+                    }}
+                    className={cn(field, touched && pharmacyName.trim() === '' && 'border-danger')}
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-sm font-medium text-slate-800">
+                    {t('auth.register.licenseNumber')}
+                  </span>
+                  <input
+                    value={licenseNumber}
+                    onChange={(event) => {
+                      setLicenseNumber(event.target.value);
+                    }}
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    className={cn(field, touched && licenseNumber.trim() === '' && 'border-danger')}
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-sm font-medium text-slate-800">
+                    {t('auth.register.pharmacyAddress')}
+                  </span>
+                  <textarea
+                    value={pharmacyAddress}
+                    onChange={(event) => {
+                      setPharmacyAddress(event.target.value);
+                    }}
+                    rows={2}
+                    className={cn(
+                      field,
+                      touched && pharmacyAddress.trim() === '' && 'border-danger',
+                    )}
+                  />
+                </label>
+              </div>
+            )}
 
-          <label className="mt-5 flex items-start gap-3 text-sm text-slate-700">
-            <input
-              type="checkbox"
-              checked={consent}
-              onChange={(event) => {
-                setConsent(event.target.checked);
-              }}
-              className="mt-0.5 size-4 shrink-0"
-            />
-            <span>{t('auth.register.consent')}</span>
-          </label>
-          {touched && !consent && (
-            <p role="alert" className="mt-1 text-sm text-danger">
-              {t('auth.register.consentRequired')}
-            </p>
-          )}
+            <label className="mt-5 flex items-start gap-3 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={consent}
+                onChange={(event) => {
+                  setConsent(event.target.checked);
+                }}
+                className="mt-0.5 size-4 shrink-0"
+              />
+              <span>{t('auth.register.consent')}</span>
+            </label>
+            {touched && !consent && (
+              <p role="alert" className="mt-1 text-sm text-danger">
+                {t('auth.register.consentRequired')}
+              </p>
+            )}
 
-          {errorKey && (
-            <p
-              role="alert"
-              className="mt-4 rounded-lg bg-verdict-recalled-bg p-3 text-sm text-danger"
-            >
-              {t(`auth.register.errors.${errorKey}`)}
-            </p>
-          )}
+            {errorKey && (
+              <p
+                role="alert"
+                className="mt-4 rounded-lg bg-verdict-recalled-bg p-3 text-sm text-danger"
+              >
+                {t(`auth.register.errors.${errorKey}`)}
+              </p>
+            )}
 
-          <Button type="submit" size="lg" className="mt-6 w-full" disabled={create.isPending}>
-            {create.isPending ? t('auth.register.submitting') : t('auth.register.submit')}
-          </Button>
+            <Button type="submit" size="lg" className="mt-6 w-full" disabled={create.isPending}>
+              {create.isPending ? t('auth.register.submitting') : t('auth.register.submit')}
+            </Button>
 
-          <p className="mt-3 text-xs text-slate-500">{t('auth.register.privacyNote')}</p>
-        </form>
-      </Card>
+            <p className="mt-3 text-xs text-slate-500">{t('auth.register.privacyNote')}</p>
+          </form>
+        </Card>
 
-      <p className="mt-6 text-center text-sm text-slate-700">
-        {t('auth.register.haveAccount')}{' '}
-        <Link to="/login" className="text-info underline underline-offset-2 hover:no-underline">
-          {t('auth.register.signIn')}
-        </Link>
-      </p>
+        <p className="mt-6 text-center text-sm text-slate-700">
+          {t('auth.register.haveAccount')}{' '}
+          <Link to="/login" className="text-info underline underline-offset-2 hover:no-underline">
+            {t('auth.register.signIn')}
+          </Link>
+        </p>
       </div>
     </div>
   );

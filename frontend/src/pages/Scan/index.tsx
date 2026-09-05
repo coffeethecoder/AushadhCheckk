@@ -54,7 +54,7 @@ function ProcessingPanel({ stage }: { stage: Stage }) {
   const currentIndex = STAGES.indexOf(stage);
 
   return (
-    <Card>
+    <Card className="p-5 sm:p-6">
       <h2 className="font-semibold text-brand-900">{t('scan.processing.title')}</h2>
       <ol className="mt-4 space-y-3">
         {STAGES.map((item, index) => {
@@ -64,7 +64,7 @@ function ProcessingPanel({ stage }: { stage: Stage }) {
             <li key={item} className="flex items-center gap-3">
               <span
                 className={cn(
-                  'size-2.5 shrink-0 rounded-full',
+                  'size-3 shrink-0 rounded-full',
                   done ? 'bg-brand-900' : active ? 'animate-pulse bg-brand-500' : 'bg-slate-300',
                 )}
               />
@@ -283,6 +283,24 @@ export default function Scan() {
 
   const failed = verifyManual.isError || readImage.isError;
 
+  // Two genuinely different recoveries. Retry re-sends exactly what failed, so a
+  // transient network error costs the user nothing — the photo they already took
+  // is reused. Start over clears the error and the pending photo for a fresh
+  // capture. Neither reloads the page, which would discard both.
+  const retryFailedCheck = () => {
+    if (verifyManual.isError && verifyManual.variables) {
+      verifyManual.mutate(verifyManual.variables);
+    } else if (readImage.isError && readImage.variables) {
+      readImage.mutate(readImage.variables);
+    }
+  };
+
+  const startOver = () => {
+    verifyManual.reset();
+    readImage.reset();
+    setPendingPhoto(null);
+  };
+
   return (
     <div className="relative min-h-screen overflow-hidden bg-slate-50 px-4 py-6 sm:px-6 sm:py-8">
       <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -295,158 +313,173 @@ export default function Scan() {
         </div>
       </div>
       <main className="relative mx-auto max-w-2xl">
-      <header className="mb-6 text-center">
-        <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-emerald-700">
-          AushadhCheck
-        </p>
-        <h1 className="text-2xl font-semibold tracking-tight text-brand-900 sm:text-3xl">
-          {t('scan.title')}
-        </h1>
-      </header>
+        <header className="mb-6 text-center">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-emerald-700">
+            AushadhCheck
+          </p>
+          <h1 className="text-2xl font-semibold tracking-tight text-brand-900 sm:text-3xl">
+            {t('scan.title')}
+          </h1>
+        </header>
 
-      {busy ? (
-        <div className="mt-6">
-          <ProcessingPanel stage={stage} />
-        </div>
-      ) : (
-        <>
-          <div
-            role="tablist"
-            aria-label={t('scan.title')}
-            className="mt-5 flex gap-1 rounded-2xl border border-slate-200 bg-white/70 p-1.5 shadow-[0_10px_30px_rgba(0,0,0,0.04)] backdrop-blur"
-          >
-            {TABS.map((item) => {
-              const Icon = item.icon;
-              const active = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    setTab(item.id);
-                    setPendingPhoto(null);
-                  }}
-                  className={cn(
-                    'flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium transition',
-                    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900',
-                    active
-                      ? 'bg-emerald-100 text-emerald-950 shadow-sm'
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-brand-900',
-                  )}
-                >
-                  <Icon aria-hidden className="size-4" />
-                  <span className="hidden sm:inline">{t(item.labelKey)}</span>
-                </button>
-              );
-            })}
+        {busy ? (
+          <div className="mt-6">
+            <ProcessingPanel stage={stage} />
           </div>
-
-          {failed && (
-            <p
-              role="alert"
-              className="mt-4 rounded-lg bg-verdict-recalled-bg p-3 text-sm text-danger"
+        ) : (
+          <>
+            <div
+              role="tablist"
+              aria-label={t('scan.title')}
+              className="mt-5 flex gap-1 rounded-2xl border border-slate-200 bg-white/70 p-1.5 shadow-[0_10px_30px_rgba(0,0,0,0.04)] backdrop-blur"
             >
-              {t('scan.error.failed')}
-            </p>
-          )}
+              {TABS.map((item) => {
+                const Icon = item.icon;
+                const active = tab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setTab(item.id);
+                      setPendingPhoto(null);
+                    }}
+                    className={cn(
+                      // min-h-11 keeps this at the 44px one-handed tap target the
+                      // Button component enforces; these are raw buttons (§7).
+                      'flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium transition',
+                      'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-900',
+                      active
+                        ? 'bg-emerald-100 text-emerald-950 shadow-sm'
+                        : 'text-slate-600 hover:bg-slate-50 hover:text-brand-900',
+                    )}
+                  >
+                    <Icon aria-hidden className="size-4" />
+                    <span className="hidden sm:inline">{t(item.labelKey)}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-          <Card className="mt-5 rounded-[20px] border-slate-200/90 bg-white/90 p-5 shadow-[0_10px_30px_rgba(0,0,0,0.04)] backdrop-blur sm:p-6">
-            {tab === 'camera' &&
-              (pendingPhoto ? (
-                // Retake / use-photo confirmation before anything is sent.
-                <div>
-                  <img
-                    src={pendingPhoto.previewUrl}
-                    alt=""
-                    className="w-full rounded-xl border border-slate-200"
-                  />
-                  <p className="mt-3 font-medium text-brand-900">{t('scan.confirmStep.title')}</p>
-                  <p className="mt-1 text-sm text-slate-600">{t('scan.confirmStep.body')}</p>
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    <Button
-                      onClick={() => {
-                        readImage.mutate([pendingPhoto]);
-                      }}
-                    >
-                      {t('scan.confirmStep.use')}
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      onClick={() => {
-                        setPendingPhoto(null);
-                      }}
-                    >
-                      {t('scan.confirmStep.retake')}
-                    </Button>
-                  </div>
+            {failed && (
+              <div
+                // A failed check must be announced, not just shown (§7 a11y).
+                role="alert"
+                className="mt-4 rounded-lg border border-verdict-recalled-border bg-verdict-recalled-bg p-4"
+              >
+                <p className="font-medium text-danger">{t('scan.error.failed')}</p>
+                <p className="mt-2 text-sm text-slate-700">{t('scan.error.recoveryTip')}</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button size="sm" onClick={retryFailedCheck}>
+                    {t('scan.error.retry')}
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={startOver}>
+                    {t('scan.error.startOver')}
+                  </Button>
                 </div>
-              ) : (
-                <CameraView
-                  onCaptured={setPendingPhoto}
-                  onFallback={() => {
-                    setTab('upload');
+              </div>
+            )}
+
+            <Card className="mt-5 rounded-[20px] border-slate-200/90 bg-white/90 p-5 shadow-[0_10px_30px_rgba(0,0,0,0.04)] backdrop-blur sm:p-6">
+              {tab === 'camera' &&
+                (pendingPhoto ? (
+                  // Retake / use-photo confirmation before anything is sent.
+                  <div>
+                    <img
+                      src={pendingPhoto.previewUrl}
+                      alt=""
+                      className="w-full rounded-xl border border-slate-200"
+                    />
+                    <p className="mt-3 font-medium text-brand-900">{t('scan.confirmStep.title')}</p>
+                    <p className="mt-1 text-sm text-slate-600">{t('scan.confirmStep.body')}</p>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <Button
+                        onClick={() => {
+                          readImage.mutate([pendingPhoto]);
+                        }}
+                      >
+                        {t('scan.confirmStep.use')}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          setPendingPhoto(null);
+                        }}
+                      >
+                        {t('scan.confirmStep.retake')}
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <CameraView
+                    onCaptured={setPendingPhoto}
+                    onFallback={() => {
+                      setTab('upload');
+                    }}
+                  />
+                ))}
+
+              {tab === 'upload' && (
+                <UploadZone
+                  onSubmit={(images) => {
+                    readImage.mutate(images);
                   }}
                 />
-              ))}
+              )}
 
-            {tab === 'upload' && (
-              <UploadZone
-                onSubmit={(images) => {
-                  readImage.mutate(images);
-                }}
-              />
-            )}
+              {tab === 'manual' && (
+                <ManualEntry
+                  busy={busy}
+                  onSubmit={(fields) => {
+                    verifyManual.mutate(fields);
+                  }}
+                />
+              )}
+            </Card>
 
-            {tab === 'manual' && (
-              <ManualEntry
-                busy={busy}
-                onSubmit={(fields) => {
-                  verifyManual.mutate(fields);
-                }}
-              />
-            )}
-          </Card>
-
-          {/* Persistent tip strip (P5). */}
-          <Card className="mt-6 rounded-[20px] border-emerald-100 bg-emerald-50/70 shadow-[0_10px_30px_rgba(0,0,0,0.04)]">
-            <h2 className="text-sm font-semibold text-brand-900">{t('scan.tip.title')}</h2>
-            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {[
-                {
-                  icon: RectangleHorizontal,
-                  key: 'flat',
-                  title: 'Lay strip flat',
-                  body: 'Keep the medicine strip level.',
-                },
-                {
-                  icon: ScanLine,
-                  key: 'frame',
-                  title: 'Fill the guide',
-                  body: 'Include the batch and expiry panel.',
-                },
-                {
-                  icon: SunMedium,
-                  key: 'light',
-                  title: 'Avoid direct light',
-                  body: 'Reduce glare on the foil.',
-                },
-              ].map(({ icon: Icon, key, title, body }) => (
-                <div key={key} className="rounded-2xl border border-white/80 bg-white/75 p-4 shadow-sm">
-                  <Icon aria-hidden className="mb-3 size-5 text-emerald-700" />
-                  <p className="text-xs font-semibold text-slate-800">
-                    {t(`scan.tip.${key}.title`, { defaultValue: title })}
-                  </p>
-                  <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                    {t(`scan.tip.${key}.body`, { defaultValue: body })}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </Card>
-        </>
-      )}
+            {/* Persistent tip strip (P5). */}
+            <Card className="mt-6 rounded-[20px] border-emerald-100 bg-emerald-50/70 shadow-[0_10px_30px_rgba(0,0,0,0.04)]">
+              <h2 className="text-sm font-semibold text-brand-900">{t('scan.tip.title')}</h2>
+              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                {[
+                  {
+                    icon: RectangleHorizontal,
+                    key: 'flat',
+                    title: 'Lay strip flat',
+                    body: 'Keep the medicine strip level.',
+                  },
+                  {
+                    icon: ScanLine,
+                    key: 'frame',
+                    title: 'Fill the guide',
+                    body: 'Include the batch and expiry panel.',
+                  },
+                  {
+                    icon: SunMedium,
+                    key: 'light',
+                    title: 'Avoid direct light',
+                    body: 'Reduce glare on the foil.',
+                  },
+                ].map(({ icon: Icon, key, title, body }) => (
+                  <div
+                    key={key}
+                    className="rounded-2xl border border-white/80 bg-white/75 p-4 shadow-sm"
+                  >
+                    <Icon aria-hidden className="mb-3 size-5 text-emerald-700" />
+                    <p className="text-xs font-semibold text-slate-800">
+                      {t(`scan.tip.${key}.title`, { defaultValue: title })}
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                      {t(`scan.tip.${key}.body`, { defaultValue: body })}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </>
+        )}
       </main>
     </div>
   );

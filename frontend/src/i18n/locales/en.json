@@ -296,7 +296,9 @@
     },
     "error": {
       "failed": "That check could not be completed.",
-      "retry": "Try again"
+      "retry": "Try again",
+      "recoveryTip": "This is usually a network problem or a photo that was hard to read. Retrying often works — if it does not, start over with a new photo in better light.",
+      "startOver": "Start over"
     }
   },
   "confirm": {

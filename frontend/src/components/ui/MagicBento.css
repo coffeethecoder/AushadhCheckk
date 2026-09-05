@@ -4,7 +4,9 @@
   --glow-intensity: 0;
   --glow-radius: 200px;
   position: relative;
-  transition: transform 0.3s ease, box-shadow 0.3s ease;
+  transition:
+    transform 0.3s ease,
+    box-shadow 0.3s ease;
   overflow: hidden;
   border-radius: 12px;
 }
