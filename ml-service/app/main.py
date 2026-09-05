@@ -76,11 +76,20 @@ async def ready() -> dict[str, Any]:
     Separate from /health so a container is not killed while several GB of
     weights are still loading.
     """
+    from app.ocr.engine_select import selected_engine
+
     try:
         _get_extractor()
-        return {"status": "ready", "ocr": True}
+        # Naming the engine here means a deployed instance can be asked which
+        # one it is actually running, rather than inferred from config.
+        return {"status": "ready", "ocr": True, "engine": selected_engine()}
     except RuntimeError as exc:
-        return {"status": "degraded", "ocr": False, "reason": str(exc)}
+        return {
+            "status": "degraded",
+            "ocr": False,
+            "reason": str(exc),
+            "engine": selected_engine(),
+        }
 
 
 @app.post("/ml/ocr")
@@ -103,9 +112,7 @@ async def ocr_endpoint(images: Annotated[list[UploadFile], File()]) -> dict[str,
     except RuntimeError as exc:
         # 503 rather than 500: the request was well-formed, the reader is not
         # available. The backend turns this into "try manual entry".
-        raise HTTPException(
-            status_code=503, detail=f"OCR engine unavailable. {exc}"
-        ) from exc
+        raise HTTPException(status_code=503, detail=f"OCR engine unavailable. {exc}") from exc
 
     payload = await images[0].read()
 

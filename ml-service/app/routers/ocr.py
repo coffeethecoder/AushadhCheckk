@@ -29,9 +29,7 @@ class OCRExtractResponse(BaseModel):
         default_factory=list, description="Extracted active ingredients"
     )
     mfg_name: str | None = Field(default=None, description="Manufacturer company name")
-    batch_number: str | None = Field(
-        default=None, description="Batch number identifier"
-    )
+    batch_number: str | None = Field(default=None, description="Batch number identifier")
     mfg_date: str | None = Field(default=None, description="Manufacturing date string")
     exp_date: str | None = Field(default=None, description="Expiry date string")
     confidence: dict[str, float] = Field(
@@ -67,10 +65,12 @@ async def extract_fields(
         )
 
     try:
-        from app.ocr.field_extraction import extract_medicine_info
+        # Engine chosen by OCR_ENGINE (regex | llm). Imported lazily inside
+        # engine_select so the deployed image, which carries neither torch nor
+        # transformers, still starts. See app/ocr/engine_select.py.
+        from app.ocr.engine_select import extract
 
-        extracted = extract_medicine_info(image_bytes)
-        return extracted
+        return extract(image_bytes)
     except HTTPException:
         raise
     except Exception as exc:

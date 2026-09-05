@@ -134,9 +134,7 @@ def _matches(field: str, found: str, accepted: list[str]) -> bool:
     """Whether a read value counts as one of the accepted answers."""
     if field in ("mfg_date", "exp_date"):
         canonical = _canonical_month(found)
-        return canonical is not None and canonical in {
-            _canonical_month(a) for a in accepted
-        }
+        return canonical is not None and canonical in {_canonical_month(a) for a in accepted}
 
     if field == "batch_number":
         # Exact after punctuation. A batch number is an identifier; "close" is
@@ -169,14 +167,22 @@ def score_one(field: str, found: str | None, spec: dict[str, Any]) -> str:
 
 
 def run(images: list[Path], truth: dict[str, Any]) -> dict[str, Any]:
-    """Read every image and grade it. Imports the engine lazily."""
-    from app.ocr.field_extraction import extract_medicine_info
+    """Read every image and grade it. Imports the engine lazily.
+
+    Goes through `engine_select` rather than importing one engine directly, so
+    OCR_ENGINE picks what is measured. Calling `extract_medicine_info` here made
+    `OCR_ENGINE=llm scripts/ocr_accuracy.py` silently grade the regex engine and
+    report it as the LLM's score — a comparison that looks valid and is not.
+    """
+    from app.ocr.engine_select import extract, selected_engine
+
+    print(f"engine: {selected_engine()}\n")
 
     results: dict[str, Any] = {}
     for path in images:
         spec = truth[path.name]
         try:
-            read = extract_medicine_info(path.read_bytes())
+            read = extract(path.read_bytes())
         except Exception as exc:  # one bad photo must not end the run
             results[path.name] = {"error": f"{type(exc).__name__}: {exc}"}
             continue
@@ -195,8 +201,7 @@ def run(images: list[Path], truth: dict[str, Any]) -> dict[str, Any]:
 def summarise(results: dict[str, Any]) -> dict[str, Any]:
     """Per-field and overall tallies."""
     per_field: dict[str, dict[str, int]] = {
-        f: {"correct": 0, "wrong": 0, "missed": 0, "abstained": 0, "tolerated": 0}
-        for f in FIELDS
+        f: {"correct": 0, "wrong": 0, "missed": 0, "abstained": 0, "tolerated": 0} for f in FIELDS
     }
     for outcome in results.values():
         for field, detail in (outcome.get("fields") or {}).items():
@@ -209,9 +214,7 @@ def summarise(results: dict[str, Any]) -> dict[str, Any]:
 
     # Graded = everything the harness has an opinion about. `tolerated` is
     # excluded from both sides rather than silently counted as a pass.
-    graded = (
-        totals["correct"] + totals["wrong"] + totals["missed"] + totals["abstained"]
-    )
+    graded = totals["correct"] + totals["wrong"] + totals["missed"] + totals["abstained"]
     accuracy = (totals["correct"] + totals["abstained"]) / graded if graded else 0.0
     return {
         "per_field": per_field,
@@ -266,17 +269,11 @@ def render(results: dict[str, Any], summary: dict[str, Any]) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--json", action="store_true", help="emit JSON instead of a table"
-    )
+    parser.add_argument("--json", action="store_true", help="emit JSON instead of a table")
     parser.add_argument("--only", help="score a single image, e.g. med2.jpeg")
     args = parser.parse_args()
 
-    truth = {
-        k: v
-        for k, v in json.loads(GROUND_TRUTH.read_text()).items()
-        if not k.startswith("_")
-    }
+    truth = {k: v for k, v in json.loads(GROUND_TRUTH.read_text()).items() if not k.startswith("_")}
     names = [args.only] if args.only else sorted(truth)
     missing = [n for n in names if n not in truth]
     if missing:
