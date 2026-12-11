@@ -69,6 +69,13 @@ def _diagnose(exc: Exception) -> str:
             "The username is wrong.\n"
             "  For a Supabase pooler it looks like postgres.<project-ref>, not plain postgres."
         )
+    if "tenant/user" in text and "not found" in text:
+        return (
+            "Supabase's pooler does not know this project.\n"
+            "  Most likely the project is PAUSED (free tier pauses after ~1 week idle):\n"
+            "  open it in the Supabase dashboard and click Restore. Otherwise the\n"
+            "  project-ref in the username or the pooler region in the host is wrong."
+        )
     if isinstance(exc, TimeoutError | asyncio.TimeoutError) or "timeout" in text:
         return (
             "Connected to nothing within the timeout.\n"

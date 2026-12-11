@@ -1,7 +1,12 @@
+import { lazy } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import Landing from '../pages/Landing';
-import Dashboard from '../pages/Dashboard';
+
+// Lazy like every other page: Landing alone pulls in recharts + gsap (~1 MB of
+// source), which used to load on every route, including /scan. The Suspense
+// boundary in router.tsx covers these.
+const Landing = lazy(() => import('../pages/Landing'));
+const Dashboard = lazy(() => import('../pages/Dashboard'));
 
 /**
  * Resolves `/` by role.
