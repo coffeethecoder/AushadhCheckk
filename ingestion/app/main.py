@@ -11,9 +11,7 @@ def main() -> int:
     try:
         records = fetch_live_records(limit=None, fail_on_error=True)
         if not records:
-            raise RuntimeError(
-                "CDSCO returned no usable records; refusing to overwrite the feed"
-            )
+            raise RuntimeError("CDSCO returned no usable records; refusing to overwrite the feed")
         output_dir = os.environ.get("INGEST_OUTPUT_DIR", "backend/data/cdsco")
         write_records(records, output_dir)
         sys.stdout.write(f"Wrote {len(records)} CDSCO records to {output_dir}\n")

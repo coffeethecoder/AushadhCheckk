@@ -87,11 +87,7 @@ def _reference_for(manufacturer: str | None, references: dict[str, Any]) -> str 
     # Landing on the wrong reference is survivable: a mismatched comparison
     # scores near zero, falls under the match floor, and the check abstains.
     return next(
-        (
-            b
-            for b in sorted(references, key=len, reverse=True)
-            if len(b) >= 5 and b in slug
-        ),
+        (b for b in sorted(references, key=len, reverse=True) if len(b) >= 5 and b in slug),
         None,
     )
 
@@ -216,9 +212,7 @@ def _match_ratio(matcher: Any, reference: Any, strip: Any) -> float | None:
         return None
 
     good = sum(
-        1
-        for pair in pairs
-        if len(pair) == 2 and pair[0].distance < LOWE_RATIO * pair[1].distance
+        1 for pair in pairs if len(pair) == 2 and pair[0].distance < LOWE_RATIO * pair[1].distance
     )
     if good < MIN_GOOD_MATCHES:
         return None

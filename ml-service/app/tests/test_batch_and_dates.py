@@ -52,10 +52,7 @@ def test_an_address_never_becomes_a_batch_number(engine: MedicineOCREngine):
     the value pattern — so a loose search runs straight past it and returns
     "Industrial". Anchoring makes the short value fail outright instead.
     """
-    assert (
-        engine._extract_batch_and_dates(lines("B.No. 12, Tuem Industrial Estate"))[0]
-        is None
-    )
+    assert engine._extract_batch_and_dates(lines("B.No. 12, Tuem Industrial Estate"))[0] is None
 
 
 # ---------------------------------------------------------------------------
@@ -87,9 +84,7 @@ def test_batch_printed_sideways_up_the_strip(engine: MedicineOCREngine):
         "Sr.No.998877",
     ],
 )
-def test_other_numbers_introduced_by_no_are_not_batches(
-    engine: MedicineOCREngine, text: str
-):
+def test_other_numbers_introduced_by_no_are_not_batches(engine: MedicineOCREngine, text: str):
     """Indian labels are full of numbers announced exactly like a batch.
 
     Every string here appears on our own sample strips, and the Sinarest label
@@ -137,9 +132,7 @@ def test_no_batch_key_means_the_label_is_never_scanned(engine: MedicineOCREngine
 
 
 @pytest.mark.parametrize("value", ["500 Tablets", "20", "2026"])
-def test_short_or_labelled_numbers_are_not_batch_codes(
-    engine: MedicineOCREngine, value: str
-):
+def test_short_or_labelled_numbers_are_not_batch_codes(engine: MedicineOCREngine, value: str):
     """Pack sizes and years look like batches to a lax pattern.
 
     A long plain number is NOT on this list, and cannot be: Sinarest's real
@@ -206,12 +199,8 @@ def test_no_manufacturing_date_means_nothing_to_count_from(engine: MedicineOCREn
     assert engine._derive_expiry(label, None) == (None, None)
 
 
-@pytest.mark.parametrize(
-    "text", ["Store below 30C", "Contains 18 tablets", "18 mg per dose"]
-)
-def test_unrelated_numbers_do_not_produce_an_expiry(
-    engine: MedicineOCREngine, text: str
-):
+@pytest.mark.parametrize("text", ["Store below 30C", "Contains 18 tablets", "18 mg per dose"])
+def test_unrelated_numbers_do_not_produce_an_expiry(engine: MedicineOCREngine, text: str):
     assert engine._derive_expiry(lines(text), "01/2026") == (None, None)
 
 
@@ -244,9 +233,7 @@ def test_a_genuinely_split_code_is_rejoined(engine: MedicineOCREngine):
         "FH-1145MRP",
     ],
 )
-def test_price_text_running_into_the_code_is_not_part_of_it(
-    engine: MedicineOCREngine, text: str
-):
+def test_price_text_running_into_the_code_is_not_part_of_it(engine: MedicineOCREngine, text: str):
     """Regression: med3 was read as "FH-1145M", the M opening "M.R.P.".
 
     Indian strips print the price hard against the batch and the reader
@@ -326,10 +313,7 @@ def test_price_still_stripped_when_run_into_the_code(engine: MedicineOCREngine):
     Noise words need a CLOSING boundary but must not require an opening one —
     strips print the price hard against the code with no gap to find.
     """
-    assert (
-        engine._extract_batch_and_dates(lines("B.No.FH-1145MAX.RETAIL PRICE"))[0]
-        == "FH-1145"
-    )
+    assert engine._extract_batch_and_dates(lines("B.No.FH-1145MAX.RETAIL PRICE"))[0] == "FH-1145"
 
 
 def test_a_four_character_batch_is_not_too_short(engine: MedicineOCREngine):
@@ -395,9 +379,7 @@ def test_a_marked_code_still_has_to_look_like_one(engine: MedicineOCREngine):
         "Mg",
     ],
 )
-def test_things_that_are_not_companies_are_rejected(
-    engine: MedicineOCREngine, value: str
-):
+def test_things_that_are_not_companies_are_rejected(engine: MedicineOCREngine, value: str):
     """Every string here was returned as a manufacturer by a real scan.
 
     The corporate-keyword test used to run on the source LINE, but cleaning

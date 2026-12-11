@@ -13,8 +13,9 @@ free credential-stuffing window precisely when infrastructure is already
 struggling, and refusing every request turns a cache outage into a total
 outage. A per-worker budget is a degraded limit, not an absent one.
 
-The reverse proxy applies its own independent limit in front
-(infra/nginx/nginx.conf), so this is never the only control.
+Deployed on Render, nothing in front applies a rate limit of its own, so this
+IS the control. The EC2 plan put an nginx limit in front as a second layer; if
+the app ever moves back behind a proxy you run, add one there too.
 """
 
 import contextlib

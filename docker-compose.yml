@@ -1,6 +1,6 @@
 # Local development stack. One command: `docker compose up --build`
 #
-# Production uses docker-compose.prod.yml (TLS, no exposed DB ports, no bind mounts).
+# Local only. Production is Vercel + Render + Supabase — see docs/DEPLOY.md.
 # Every value comes from .env — copy .env.example first.
 
 name: aushadhcheck

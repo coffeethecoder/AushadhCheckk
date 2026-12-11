@@ -16,13 +16,14 @@ ingest_cdsco.py to match exactly.
 """
 
 import json
+
 import requests
 
 BASE = "https://cdscoonline.gov.in/CDSCO"
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                  "(KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+    "(KHTML, like Gecko) Chrome/124.0 Safari/537.36",
     "Referer": f"{BASE}/NSQ",
     "X-Requested-With": "XMLHttpRequest",
 }
@@ -78,11 +79,13 @@ def main():
     )
     data = show(f"filteredNsqDrugTable ({MONTH_TO_PROBE})", resp)
     if data is None:
-        print("\nNo JSON came back -- the session/cookie trick above probably "
-              "isn't enough for this endpoint. Open the Network tab in your "
-              "browser's devtools, refresh the NSQ page, click on the request "
-              "to filteredNsqDrugTable, and check 'Request Headers' + "
-              "'Cookies' for anything else being sent (e.g. a CSRF token).")
+        print(
+            "\nNo JSON came back -- the session/cookie trick above probably "
+            "isn't enough for this endpoint. Open the Network tab in your "
+            "browser's devtools, refresh the NSQ page, click on the request "
+            "to filteredNsqDrugTable, and check 'Request Headers' + "
+            "'Cookies' for anything else being sent (e.g. a CSRF token)."
+        )
         return
 
     with open("sample_response.json", "w") as f:
@@ -105,8 +108,10 @@ def main():
             for i, cell in enumerate(rows[0]):
                 print(f"  [{i}] {cell!r}")
     else:
-        print("No rows for this month -- try a different MONTH_TO_PROBE "
-              "(e.g. a month you know had alerts, going by the CDSCO site).")
+        print(
+            "No rows for this month -- try a different MONTH_TO_PROBE "
+            "(e.g. a month you know had alerts, going by the CDSCO site)."
+        )
 
 
 if __name__ == "__main__":

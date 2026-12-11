@@ -39,9 +39,7 @@ ml-service/models/*
 ingestion/raw/*
 !ingestion/raw/.gitkeep
 
-# ---- infra / certs ----
-infra/certbot/conf/
-infra/certbot/www/
+# ---- certs ----
 *.pem
 *.key
 *.crt

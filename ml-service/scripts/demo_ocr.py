@@ -1,14 +1,14 @@
-import json
 import sys
 from pathlib import Path
 
 TEST_DIR = Path(__file__).resolve().parent
-ML_SERVICE_ROOT = TEST_DIR.parent.parent
+ML_SERVICE_ROOT = TEST_DIR.parent
 
 if str(ML_SERVICE_ROOT) not in sys.path:
     sys.path.insert(0, str(ML_SERVICE_ROOT))
 
-from app.ocr.field_extraction import extract_medicine_info
+from app.ocr.field_extraction import extract_medicine_info  # noqa: E402
+
 
 def run_test(target_image_path: Path):
     print(f"Testing OCR Extraction on: {target_image_path}")
@@ -21,7 +21,7 @@ def run_test(target_image_path: Path):
     print("\n" + "=" * 50)
     print("           EXTRACTED MEDICINE DATA           ")
     print("=" * 50)
-    
+
     # Structured Field Output
     fields = [
         ("Drug Name", result.get("drug_name")),
@@ -54,9 +54,6 @@ def run_test(target_image_path: Path):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1:
-        img_path = Path(sys.argv[1])
-    else:
-        img_path = ML_SERVICE_ROOT / "data" / "med3.jpeg"
+    img_path = Path(sys.argv[1]) if len(sys.argv) > 1 else ML_SERVICE_ROOT / "data" / "med3.jpeg"
 
     run_test(img_path)

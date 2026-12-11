@@ -9,7 +9,7 @@ import torch
 from rapidocr_onnxruntime import RapidOCR
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-logger = logging.getLogger("aushadhcheck.ml.vlm")
+logger = logging.getLogger("aushadhcheck.ml.llm")
 
 
 class MedicineOCREngine:
@@ -102,7 +102,10 @@ class MedicineOCREngine:
         batch = parsed.get("batch_number")
         if batch:
             batch = re.sub(
-                r"(?:MFG|EXP|EXPIRY|DATE|MRP|RS).*$", "", str(batch), flags=re.IGNORECASE
+                r"(?:MFG|EXP|EXPIRY|DATE|MRP|RS).*$",
+                "",
+                str(batch),
+                flags=re.IGNORECASE,
             ).strip()
             batch = re.sub(
                 r"^(?:B\.?\s*NO\.?|BATCH|LOT)[:\.\s]*", "", batch, flags=re.IGNORECASE
@@ -288,7 +291,7 @@ class MedicineOCREngine:
             generic_name = extracted.get("generic_name")
             if not generic_name and extracted.get("composition"):
                 parts = [
-                    f"{c['name']} {c['strength']}".strip() if c.get("strength") else c["name"]
+                    (f"{c['name']} {c['strength']}".strip() if c.get("strength") else c["name"])
                     for c in extracted["composition"]
                 ]
                 generic_name = " + ".join(parts)

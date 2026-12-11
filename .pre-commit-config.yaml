@@ -32,6 +32,11 @@ repos:
     rev: 26.5.1
     hooks:
       - id: black
+        # Must match line-length in each service's pyproject.toml and in CI.
+        # Without it this hook ran from the repo root, found no pyproject, and
+        # formatted at black's default 88 — so every commit reformatted files
+        # that CI's `black --check` (run per service, at 100) then rejected.
+        args: [--line-length=100]
 
   - repo: local
     hooks:

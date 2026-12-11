@@ -316,17 +316,42 @@ pip install pre-commit && pre-commit install
 
 ## Layout
 
+Four services, each a top-level folder with its own `requirements*.txt` or
+`package.json`. Production: **Vercel** (frontend) · **Render** (backend,
+ml-service) · **Supabase** (Postgres). See [docs/DEPLOY.md](docs/DEPLOY.md).
+
 ```
-frontend/     React + TypeScript + Tailwind v4 (Vite)
-backend/      FastAPI — routers/ -> services/ -> repositories/
-ml-service/   PaddleOCR, YOLOv8, embeddings. Assists extraction and matching only.
-ingestion/    CDSCO JSON API fetch -> normalise -> validate -> load
-              (exploration/ = discovery scripts, legacy_pdf_parser/ = unused, see docs)
-infra/         nginx reverse proxy, certbot, operational scripts
-docs/         specification and L7 evidence
+frontend/              React + TypeScript + Tailwind v4 (Vite) — deployed on Vercel
+  src/pages/           one folder per route (Scan, ScanResult, pharmacy/, admin/ …)
+  src/components/      capture/ (camera) · result/ (verdict zones) · layout/ · ui/
+  src/api/             typed client — every request goes through client.ts
+  src/styles/index.css design tokens, the only hand-written CSS
+
+backend/               FastAPI — deployed on Render
+  app/routers/         HTTP only
+  app/services/        business logic (the verdict lives in verification_service.py)
+  app/repositories/    every database query — owner filters live here
+  alembic/versions/    schema migrations — the only way the schema changes
+  scripts/             operator CLIs: seeding, demo triggers, diagnostics
+  data/cdsco/          the committed CDSCO feed the registry is seeded from
+
+ml-service/            reads medicine photos — deployed on Render
+  app/ocr/             engine_select.py picks one of:
+                         field_extraction.py  RapidOCR + rules     (ocr-rules)
+                         llm.py               RapidOCR + Qwen LLM  (ocr-llm)
+                         hybrid.py            rules + LLM for drug name (ocr-hybrid, default)
+  app/anomaly/         packaging observations (logo, text alignment) — never verdicts
+  data/                12 ground-truth photos + brand logos
+  scripts/             ocr_accuracy.py (the accuracy number) · demo_ocr.py · demo_llm.py
+
+ingestion/             fetches the CDSCO feed — run monthly by .github/workflows/ingest-cron.yml
+  app/scraper/         cdsco_client.py — one client against CDSCO's JSON endpoint
+  exploration/         the probe that discovered that endpoint (provenance only)
+
+docs/                  spec (Work Breakdown), API contract, deploy and Docker notes
 ```
 
-Layer map, page specifications (P1–P22), and build order are in the work breakdown.
+Running it all locally: `docker compose up --build`, or natively per **Quick start** above.
 
 ---
 
@@ -349,15 +374,15 @@ Recorded here so nobody has to rediscover them.
 | **Tailwind v4, tokens in `src/styles/index.css`**                       | v4 is CSS-first. `tailwind.config.js` is kept as a signpost only; the `verdict-*` colours required by I2 live in the `@theme` block.                                             |
 | **TypeScript pinned to 5.9.3, not the latest 7.x**                      | `typescript-eslint` peers `typescript >=4.8.4 <6.1.0`. TS 7 would break linting.                                                                                                |
 | **`requirements-dev.txt` per Python service**                           | Keeps pytest/ruff/black out of the runtime images.                                                                                                                              |
-| **Added `frontend/eslint.config.js`, `.prettierrc.json`, `nginx.conf`** | Needed for `npm run lint`/`format`, and the frontend build context cannot reach `infra/`. `infra/nginx/nginx.conf` remains the edge reverse proxy.                               |
+| **Added `frontend/eslint.config.js`, `.prettierrc.json`, `nginx.conf`** | Needed for `npm run lint`/`format`; `nginx.conf` serves the frontend when it runs as a container. |
 | **Added `.pre-commit-config.yaml`**                                     | §1 requires pre-commit hooks but does not name the file.                                                                                                                         |
 | **P22 and P4 split into one folder per route**                          | `pages/` now has 27 folders matching 27 routes, rather than 22 matching P-numbers.                                                                                               |
 | **`paddlepaddle` pinned to 3.2.2, `numpy` to 2.3.5**                    | 3.3.1 ships no arm64 wheel; `paddlex` caps numpy below 2.4. See [docs/DOCKER.md](docs/DOCKER.md).                                                                                |
 | **PostgreSQL, not MongoDB**                                             | Team decision, 2026-08-21. Gives real full-text search for P11 and proper joins for the P7 State B aggregations. `CLAUDE.md` is updated; the work breakdown's §3 "Collections" is not yet.  |
 | **CI builds no Docker images**                                           | Removed while the project runs natively. The Dockerfiles still work — see [docs/DOCKER.md](docs/DOCKER.md).                                                                       |
-| **Added `setup.sh`**                                                    | One-command onboarding, replacing the `docker compose up` path.
-
-| **Direct CDSCO JSON API, not PDF parsing**                              | `cdscoonline.gov.in/CDSCO/filteredNsqDrugTable` returns JSON for Jan-2019–present via a session + GET. PDF table extraction is unimplemented; see `ingestion/legacy_pdf_parser/README.md`. |                                                                                                                  |
+| **Added `setup.sh`**                                                    | One-command onboarding, replacing the `docker compose up` path. |
+| **Direct CDSCO JSON API, not PDF parsing**                              | `cdscoonline.gov.in/CDSCO/filteredNsqDrugTable` returns JSON for Jan-2019–present via a session + GET, so the PDF parser was never built. |
+| **Vercel + Render + Supabase, not EC2**                                 | The EC2/nginx/certbot path (`infra/`, `docker-compose.prod.yml`) was removed; it is in git history if ever needed. |
 
 ---
 

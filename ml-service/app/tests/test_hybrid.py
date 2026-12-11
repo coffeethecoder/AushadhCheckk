@@ -57,9 +57,9 @@ def stub_engines(monkeypatch):
     )
 
     engine = types.SimpleNamespace(_llm_parse_json=lambda _lines: dict(LLM_RESULT))
-    module = types.ModuleType("app.vlm.imgvlm")
+    module = types.ModuleType("app.ocr.llm")
     module._engine = engine  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "app.vlm.imgvlm", module)
+    monkeypatch.setitem(sys.modules, "app.ocr.llm", module)
     return module
 
 
@@ -116,9 +116,9 @@ def test_a_failing_llm_returns_the_regex_reading(monkeypatch):
     def _boom(_lines):
         raise RuntimeError("model exploded")
 
-    module = types.ModuleType("app.vlm.imgvlm")
+    module = types.ModuleType("app.ocr.llm")
     module._engine = types.SimpleNamespace(_llm_parse_json=_boom)  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "app.vlm.imgvlm", module)
+    monkeypatch.setitem(sys.modules, "app.ocr.llm", module)
 
     out = hybrid.extract_hybrid(b"x")
     assert out["batch_number"] == "516-013"
@@ -132,7 +132,7 @@ def test_missing_llm_dependency_returns_the_regex_reading(monkeypatch):
         lambda _b: dict(REGEX_RESULT),
         raising=False,
     )
-    monkeypatch.setitem(sys.modules, "app.vlm.imgvlm", None)
+    monkeypatch.setitem(sys.modules, "app.ocr.llm", None)
 
     out = hybrid.extract_hybrid(b"x")
     assert out["batch_number"] == "516-013"
@@ -154,9 +154,9 @@ def test_no_ocr_lines_skips_the_llm_entirely(monkeypatch):
         called = True
         return dict(LLM_RESULT)
 
-    module = types.ModuleType("app.vlm.imgvlm")
+    module = types.ModuleType("app.ocr.llm")
     module._engine = types.SimpleNamespace(_llm_parse_json=_tracked)  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "app.vlm.imgvlm", module)
+    monkeypatch.setitem(sys.modules, "app.ocr.llm", module)
 
     hybrid.extract_hybrid(b"x")
     assert not called, "the LLM should not be called with no text"
@@ -243,10 +243,10 @@ def test_normalisation_is_applied_to_the_llm_drug_name(stub_engines, monkeypatch
         lambda _b: dict(REGEX_RESULT),
         raising=False,
     )
-    module = types.ModuleType("app.vlm.imgvlm")
+    module = types.ModuleType("app.ocr.llm")
     module._engine = types.SimpleNamespace(  # type: ignore[attr-defined]
         _llm_parse_json=lambda _l: dict(LLM_RESULT, drug_name="Metformin HCI Tablets")
     )
-    monkeypatch.setitem(sys.modules, "app.vlm.imgvlm", module)
+    monkeypatch.setitem(sys.modules, "app.ocr.llm", module)
 
     assert hybrid.extract_hybrid(b"x")["drug_name"] == "Metformin HCl Tablets"

@@ -41,7 +41,8 @@ An unparsed alert is a missed recall, so nothing is silently discarded.
 
 ## Known gap
 
-`scraper/allowlist.py` is unimplemented. CLAUDE.md §3.5 asks for a host
+There is no host allowlist (an empty `allowlist.py` stub was removed rather
+than left pretending). CLAUDE.md §3.5 asks for a host
 allowlist and a resolved-IP check before any fetch. Every URL in
 `cdsco_client.py` is built from a hardcoded `BASE` constant with parameters
 passed separately, so no user input can redirect the host — but `requests`

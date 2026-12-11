@@ -62,12 +62,8 @@ async def test_ml_extract_endpoint_success():
     img_bytes = img_byte_arr.getvalue()
 
     transport = ASGITransport(app=app)
-    with patch(
-        "app.ocr.field_extraction.extract_medicine_info", return_value=mock_extracted
-    ):
-        async with AsyncClient(
-            transport=transport, base_url="http://testserver"
-        ) as client:
+    with patch("app.ocr.field_extraction.extract_medicine_info", return_value=mock_extracted):
+        async with AsyncClient(transport=transport, base_url="http://testserver") as client:
             response = await client.post(
                 "/extract",
                 files={"file": ("med_sample.jpg", img_bytes, "image/jpeg")},

@@ -1,16 +1,14 @@
-import json
 import sys
 import time
 from pathlib import Path
 
 TEST_DIR = Path(__file__).resolve().parent
-ML_SERVICE_ROOT = TEST_DIR.parent.parent
+ML_SERVICE_ROOT = TEST_DIR.parent
 
 if str(ML_SERVICE_ROOT) not in sys.path:
     sys.path.insert(0, str(ML_SERVICE_ROOT))
 
-# Adjust import path if vlm.py is located elsewhere (e.g., app.vlm)
-from app.vlm.imgvlm import extract_medicine_info_vlm
+from app.ocr.llm import extract_medicine_info_vlm  # noqa: E402
 
 
 def run_test(target_image_path: Path):
@@ -75,9 +73,6 @@ def run_test(target_image_path: Path):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1:
-        img_path = Path(sys.argv[1])
-    else:
-        img_path = ML_SERVICE_ROOT / "data" / "med6.jpeg"
+    img_path = Path(sys.argv[1]) if len(sys.argv) > 1 else ML_SERVICE_ROOT / "data" / "med6.jpeg"
 
     run_test(img_path)

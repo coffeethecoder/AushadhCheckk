@@ -63,9 +63,7 @@ def emphasise_low_contrast_text(image: Any) -> Any:
 
     try:
         grey = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image
-        kernel = cv2.getStructuringElement(
-            cv2.MORPH_ELLIPSE, (BLACKHAT_KERNEL, BLACKHAT_KERNEL)
-        )
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (BLACKHAT_KERNEL, BLACKHAT_KERNEL))
         lifted = cv2.morphologyEx(grey, cv2.MORPH_BLACKHAT, kernel)
         return cv2.cvtColor(lifted, cv2.COLOR_GRAY2BGR)
     except Exception:
@@ -83,8 +81,6 @@ def upscale(image: Any, factor: float = UPSCALE_FACTOR) -> Any:
         return image
 
     try:
-        return cv2.resize(
-            image, None, fx=factor, fy=factor, interpolation=cv2.INTER_CUBIC
-        )
+        return cv2.resize(image, None, fx=factor, fy=factor, interpolation=cv2.INTER_CUBIC)
     except Exception:
         return image

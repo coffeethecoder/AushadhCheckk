@@ -1,5 +1,6 @@
 """AushadhCheck — Scrape CDSCO NSQ data and produce structured Python dictionaries."""
 
+import contextlib
 import csv
 import datetime as dt
 import json
@@ -52,10 +53,10 @@ def get_session() -> requests.Session:
     """Create HTTP session with required browser headers and initial cookies."""
     s = requests.Session()
     s.headers.update(HEADERS)
-    try:
+    # Warm-up GET only to collect the portal's session cookie. If it fails, the
+    # real fetch that follows reports the error, so there is nothing to add here.
+    with contextlib.suppress(requests.RequestException):
         s.get(f"{BASE}/NSQ", timeout=15)
-    except Exception:
-        pass
     return s
 
 
@@ -190,63 +191,3 @@ def write_records(records: list[dict[str, Any]], output_dir: str) -> None:
         writer = csv.DictWriter(output, fieldnames=list(columns.keys()))
         writer.writeheader()
         writer.writerows(records)
-
-
-# ---------------------------------------------------------------- main
-
-
-def main() -> None:
-    session = get_session()
-    print("Fetching reporting years...")
-    years = fetch_reporting_years(session)
-    print("Years found:", years)
-
-    all_records = []
-
-    for year in years:
-        for month in MONTHS:
-            month_param = f"{month}-{year}"
-            try:
-                rows = fetch_month(session, month_param)
-            except Exception as e:
-                print(f"  {month_param}: fetch failed ({e})")
-                continue
-
-            if not rows:
-                continue
-
-            got = 0
-            for row in rows:
-                rec = row_to_record(row, month_param)
-                if rec:
-                    all_records.append(rec)
-                    got += 1
-            print(f"  {month_param}: {got} usable rows")
-            time.sleep(0.3)
-
-    columns = {
-        "drug_name": [r["drug_name"] for r in all_records],
-        "batch_number": [r["batch_number"] for r in all_records],
-        "manufacturer": [r["manufacturer"] for r in all_records],
-        "mfg_date": [r["mfg_date"] for r in all_records],
-        "exp_date": [r["exp_date"] for r in all_records],
-        "nsq_result": [r["nsq_result"] for r in all_records],
-        "reporting_lab": [r["reporting_lab"] for r in all_records],
-        "reported_by": [r["reported_by"] for r in all_records],
-        "source_month": [r["source_month"] for r in all_records],
-    }
-
-    with open("nsq_data.json", "w", encoding="utf-8") as f:
-        json.dump(columns, f, indent=2)
-
-    with open("nsq_data.csv", "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=list(columns.keys()))
-        writer.writeheader()
-        for r in all_records:
-            writer.writerow(r)
-
-    print(f"\nDone. {len(all_records)} total batch alerts collected.")
-
-
-if __name__ == "__main__":
-    main()

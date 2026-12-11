@@ -65,9 +65,9 @@ def _clear_session_cookies(response: Response) -> None:
 def _client_ip(request: Request) -> str:
     """Best-effort client address for per-IP throttling.
 
-    X-Forwarded-For is attacker-controlled unless a trusted proxy sets it. Our
-    nginx does (infra/nginx/nginx.conf), and it also applies its own limit, so
-    this is defence in depth rather than the only control.
+    X-Forwarded-For is attacker-controlled unless a trusted proxy sets it.
+    Render's edge sets it in production, so the first hop is the client.
+    Nothing in front rate-limits, so this address feeds the only per-IP limit.
     """
     forwarded = request.headers.get("x-forwarded-for", "")
     if forwarded:
@@ -119,7 +119,10 @@ async def login(
     account_key = payload.email.strip().lower()
     ip_key = _client_ip(request)
 
-    for limiter, key in ((login_account_limiter, account_key), (login_ip_limiter, ip_key)):
+    for limiter, key in (
+        (login_account_limiter, account_key),
+        (login_ip_limiter, ip_key),
+    ):
         if await limiter.is_limited(key):
             raise RateLimitedError(
                 "Too many attempts. Please wait a few minutes and try again.",

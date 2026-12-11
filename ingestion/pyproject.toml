@@ -34,6 +34,9 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 # Tests may use assert and hardcoded throwaway secrets.
 "**/tests/**" = ["S101", "S105", "S106", "ARG001"]
+# Discovery scripts whose output IS the terminal report — same rule as
+# ml-service/scripts. Nothing here runs in the pipeline.
+"exploration/**" = ["T201", "PTH123"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
@@ -41,4 +44,3 @@ convention = "google"
 [tool.pytest.ini_options]
 testpaths = ["app/tests"]
 pythonpath = ["."]
-

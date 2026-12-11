@@ -286,9 +286,9 @@ async def test_summary_has_no_reassuring_total(client: AsyncClient, db_session: 
     assert body["totalItems"] == 2
     assert body["flagged"] == 1
     assert body["lastFullCheckAt"] is not None
-    assert not any(key in body for key in ("safe", "clear", "ok", "noAlertOnRecord")), (
-        "no field on this screen may total up to a reassuring number (Invariant I2)"
-    )
+    assert not any(
+        key in body for key in ("safe", "clear", "ok", "noAlertOnRecord")
+    ), "no field on this screen may total up to a reassuring number (Invariant I2)"
 
 
 @pytest.mark.asyncio
@@ -490,9 +490,9 @@ async def test_status_filter_is_allowlisted(client: AsyncClient):
     await _pharmacist(client, "filter")
 
     assert (await client.get("/inventory", params={"status": "flagged"})).status_code == 200
-    assert (await client.get("/inventory", params={"status": "safe"})).status_code == 422, (
-        "there is no 'safe' status, and asking for one is an error"
-    )
+    assert (
+        await client.get("/inventory", params={"status": "safe"})
+    ).status_code == 422, "there is no 'safe' status, and asking for one is an error"
 
 
 # ---------------------------------------------------------------------------

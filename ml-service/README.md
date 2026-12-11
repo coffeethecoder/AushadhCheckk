@@ -54,7 +54,7 @@ that help?" has an answer.
 
 Recorded so nobody re-derives them.
 
-**Image quality gates** (`app/quality/` — still stubs). A blur/glare/exposure
+**Image quality gates** (never built; the empty `app/quality/` stubs were removed). A blur/glare/exposure
 gate would let the app say "this photo looks blurry, retake it". Measured across
 the twelve samples, the metrics are *anti*-correlated with actually reading the
 label:

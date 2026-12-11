@@ -3,7 +3,7 @@
 Two engines produce the same field dict from the same image bytes:
 
     ocr-rules   app/ocr/field_extraction.py  RapidOCR, then patterns/heuristics
-    ocr-llm     app/vlm/imgvlm.py            RapidOCR, then a local Qwen2.5-0.5B
+    ocr-llm     app/ocr/llm.py            RapidOCR, then a local Qwen2.5-0.5B
                                               structures the text lines
     ocr-hybrid  app/ocr/hybrid.py            RapidOCR, then rules for every
                                               field with the LLM allowed to
@@ -27,7 +27,7 @@ all built, measured, and dropped on the evidence.
 
 WHY THE IMPORT IS LAZY
 
-`imgvlm` imports torch and transformers. Neither is in requirements-deploy.txt,
+`app/ocr/llm.py` imports torch and transformers. Neither is in requirements-deploy.txt,
 because nothing on the request path imported them and together they add roughly
 4 GB to an image that has to build on a free container host. A module-level
 import here would make the deployed ml-service fail to start. Importing inside
@@ -121,7 +121,7 @@ def extract(image_bytes: bytes, engine: str | None = None) -> dict[str, Any]:
 
     if choice == LLM:
         try:
-            from app.vlm.imgvlm import extract_medicine_info_vlm
+            from app.ocr.llm import extract_medicine_info_vlm
 
             return extract_medicine_info_vlm(image_bytes)
         except ImportError as exc:

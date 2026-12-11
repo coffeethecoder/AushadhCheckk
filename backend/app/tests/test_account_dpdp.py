@@ -126,9 +126,9 @@ async def test_export_never_contains_credential_material(
     raw = (await client.get("/account/export")).text.lower()
 
     for forbidden in ("password", "token", "hash", "secret"):
-        assert forbidden not in raw.replace("passwords and session tokens", ""), (
-            f"{forbidden!r} appears in the export payload"
-        )
+        assert forbidden not in raw.replace(
+            "passwords and session tokens", ""
+        ), f"{forbidden!r} appears in the export payload"
 
 
 @pytest.mark.asyncio

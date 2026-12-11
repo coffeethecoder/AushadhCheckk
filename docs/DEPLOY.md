@@ -26,8 +26,6 @@ start per request. Realistic options:
 - **Railway** — same ease, no sleeping on the paid tier.
 - **Fly.io** — can sit in the same region as Supabase, which matters because
   every request makes several round trips to the database.
-- **EC2** — reuses `docker-compose.prod.yml`, `infra/nginx/`, and
-  `infra/deploy/deploy.yml.parked` largely unchanged.
 
 Pick the region closest to Supabase's. Cross-region adds latency to every query,
 and the scan path claims a two-second verdict.

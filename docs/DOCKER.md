@@ -1,76 +1,49 @@
-# Docker — parked
+# Docker
 
 **You do not need Docker to develop AushadhCheck.** Run `./setup.sh` and work natively.
 
-The container setup is written and mostly verified, but it is **not** part of the daily
-loop right now. It exists because §1 requires it for EC2 deployment. Nothing in
-`setup.sh` or CI touches it.
+Docker *is* used in production, though: **Render builds `backend/Dockerfile` and
+`ml-service/Dockerfile`** for the two deployed services (see [DEPLOY.md](DEPLOY.md)).
+The frontend is not containerised in production — Vercel builds it directly.
 
-Files involved: `docker-compose.yml`, `docker-compose.prod.yml`, the four `Dockerfile`s,
-`frontend/nginx.conf` (SPA serving), `infra/nginx/nginx.conf` (edge proxy, TLS, headers).
+## What each file is for
 
-## Verified state
+| File                     | Used by                                                       |
+| ------------------------ | ------------------------------------------------------------- |
+| `backend/Dockerfile`     | Render (production) and `docker compose`                      |
+| `ml-service/Dockerfile`  | Render (production) and `docker compose`                      |
+| `ingestion/Dockerfile`   | `docker compose run --rm ingestion` only — production runs it from GitHub Actions |
+| `frontend/Dockerfile`, `frontend/nginx.conf` | `docker compose` only                     |
+| `docker-compose.yml`     | the whole stack locally: `docker compose up --build`          |
 
-| Image      | Status                                                             |
-| ---------- | ------------------------------------------------------------------ |
-| backend    | builds clean                                                       |
-| ingestion  | builds clean                                                       |
-| frontend   | builds clean                                                       |
-| ml-service | dependencies resolve on amd64 + arm64; full build not yet completed |
-| postgres   | starts fine — the Mongo kernel problem is gone                      |
+Both production Dockerfiles bind `${PORT:-<default>}`: Render injects `$PORT` and
+fails the deploy with "no open ports detected" if nothing listens on it.
 
-## Three traps already hit — read before reviving this
-
-### 1. RESOLVED — the database container works again
-
-This section used to record that MongoDB refuses to start on Docker Desktop's kernel 7.x
-([SERVER-121912](https://jira.mongodb.org/browse/SERVER-121912)). The project moved to
-**PostgreSQL** on 2026-08-21 and that blocker is gone — `postgres:17-alpine` starts
-normally.
-
-This means containerised local development is viable again if you want it:
+A common middle ground is Postgres and Redis in containers, everything else native:
 
 ```bash
 docker compose up -d postgres redis
 ```
 
-Running just those two and keeping the app services native is a good middle ground.
+## The ml-service image is deliberately slim
 
-### 2. `paddlepaddle` has no arm64 wheel on recent versions
+It installs `requirements-deploy.txt`, not `requirements.txt`. The full file declares
+torch, ultralytics, paddlepaddle, paddleocr and sentence-transformers — roughly 4 GB —
+of which only torch is ever imported, and only by the optional LLM engine. A free
+container host runs out of disk or build time on the full set.
 
-3.3.1 ships x86_64 only, so `docker compose build ml-service` fails on every Apple
-Silicon Mac. Pinned to **3.2.2**, which covers manylinux x86_64, manylinux aarch64, and
-macOS arm64. Check both architectures before bumping.
+Consequence: **the deployed ml-service runs `ocr-rules`**, not the LLM hybrid. `/ready`
+reports both the engine requested and the one actually running, so this is visible
+rather than silent.
 
-### 3. `paddlex` caps `numpy < 2.4`
+## Traps if you install the *full* `requirements.txt`
 
-Pinning a newer numpy makes pip backtrack until it tries an ancient matplotlib sdist,
-which fails on Python 3.12 with a misleading `SafeConfigParser` error. numpy is pinned to
-2.3.5 and matplotlib is pinned explicitly to stop the backtracking.
+These apply to a local `pip install -r ml-service/requirements.txt`, not to the image:
 
-Related: pip's resolver **OOMs** on the ml-service graph inside an 8 GB Docker VM. All
-three Python images use [uv](https://github.com/astral-sh/uv) instead, which resolves the
-same 130-package graph in seconds.
-
-## Known inefficiency, not yet fixed
-
-`torch` on Linux pulls roughly 3 GB of NVIDIA CUDA libraries that are useless on a Mac and
-on a CPU-only EC2 instance. Whoever owns L3 should install torch from the CPU-only index:
-
-```
---extra-index-url https://download.pytorch.org/whl/cpu
-```
-
-That roughly halves the ml-service image.
-
-## Reviving it
-
-1. Switch torch to the CPU-only index.
-2. Re-add the `docker` and `docker-ml` build jobs to `.github/workflows/ci.yml` — the
-   note at the bottom of that file marks where they were.
-3. Fill in the real hostname in `infra/nginx/nginx.conf` and issue the certificate.
-   `getUserMedia` needs HTTPS, so this is required before any camera demo.
-
-```bash
-docker compose up --build
-```
+- **`paddlepaddle` is pinned to 3.2.2** — 3.3.1 ships no arm64 wheel, so newer versions
+  fail on every Apple Silicon Mac.
+- **`numpy` is pinned to 2.3.5** — `paddlex` caps it below 2.4, and a newer pin makes pip
+  backtrack into an ancient matplotlib sdist that fails with a misleading
+  `SafeConfigParser` error.
+- **pip's resolver runs out of memory** on that graph inside an 8 GB Docker VM. The
+  Dockerfiles use [uv](https://github.com/astral-sh/uv), which resolves it in seconds.

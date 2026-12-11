@@ -107,7 +107,7 @@ def extract_hybrid(image_bytes: bytes) -> dict[str, Any]:
         return result
 
     try:
-        from app.vlm.imgvlm import _engine
+        from app.ocr.llm import _engine
 
         llm_fields = _engine._llm_parse_json(list(lines))
     except ImportError as exc:

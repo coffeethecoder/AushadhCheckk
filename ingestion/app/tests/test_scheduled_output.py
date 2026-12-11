@@ -25,6 +25,9 @@ def test_write_records_creates_loader_compatible_exports(tmp_path):
     payload = json.loads((tmp_path / "nsq_data.json").read_text(encoding="utf-8"))
     assert payload["batch_number"] == ["B-123"]
     assert payload["source_month"] == ["Jan-2025"]
-    assert (tmp_path / "nsq_data.csv").read_text(encoding="utf-8").splitlines()[1].startswith(
-        "Example 500mg,B-123"
+    assert (
+        (tmp_path / "nsq_data.csv")
+        .read_text(encoding="utf-8")
+        .splitlines()[1]
+        .startswith("Example 500mg,B-123")
     )
