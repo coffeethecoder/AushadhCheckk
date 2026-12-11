@@ -742,6 +742,41 @@ def test_a_rotated_pass_never_overwrites_what_was_already_read(
     assert filled["exp_date"] == "03/2029"
 
 
+def test_retry_passes_stop_when_the_next_would_overrun_the_time_budget(
+    engine: MedicineOCREngine, monkeypatch: pytest.MonkeyPatch
+):
+    """On a slow host a hard photo used to time out with nothing; now it returns
+    what it read and the user types the gap on the confirm screen.
+    """
+    import time
+
+    import numpy as np
+
+    import app.ocr.field_extraction as fe
+
+    passes = []
+
+    def fake_pass(_img, _allow_rotation=True):
+        passes.append(1)
+        time.sleep(0.05)
+        return {"batch_number": None, "mfg_date": None, "exp_date": None}
+
+    monkeypatch.setattr(engine, "process_image", fake_pass)
+    blank = np.zeros((40, 40, 3), dtype=np.uint8)
+    empty = {"batch_number": None, "mfg_date": None, "exp_date": "03/2029", "confidence": {}}
+
+    # First pass took 0.3 s against a 0.5 s budget: a second would overrun.
+    monkeypatch.setattr(fe, "OCR_TIME_BUDGET_SECONDS", 0.5)
+    result = engine._fill_from_rotations(blank, dict(empty), time.monotonic() - 0.3)
+    assert passes == []
+    assert result["exp_date"] == "03/2029"  # what was read is kept
+
+    # Ample budget: every retry runs, as before.
+    monkeypatch.setattr(fe, "OCR_TIME_BUDGET_SECONDS", 60)
+    engine._fill_from_rotations(blank, dict(empty), time.monotonic())
+    assert len(passes) == len(engine._RETRY_PASSES)
+
+
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [

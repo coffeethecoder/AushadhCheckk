@@ -2,6 +2,7 @@ import logging
 import os
 import re
 import statistics
+import time
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -17,6 +18,12 @@ except ImportError:
     spacy = None
 
 logger = logging.getLogger("aushadhcheck.ml.ocr")
+
+# Wall-clock budget for one read, retry passes included. Must stay below the
+# endpoint's OCR_TIMEOUT_SECONDS (55) so a slow host returns what it has read
+# instead of timing out: the user fills any gap on the confirm screen (I4).
+# Locally the hardest sample takes ~9 s, so this only bites on slow hosts.
+OCR_TIME_BUDGET_SECONDS = float(os.environ.get("OCR_TIME_BUDGET_SECONDS", "50"))
 
 
 def make_rapidocr() -> RapidOCR:
@@ -424,6 +431,7 @@ class MedicineOCREngine:
         debug: bool = False,  # noqa: ARG002
         _allow_rotation: bool = True,
     ) -> dict[str, Any]:
+        started = time.monotonic()
         if isinstance(input_source, str):
             image = cv2.imread(input_source)
             if image is None:
@@ -579,7 +587,7 @@ class MedicineOCREngine:
         }
 
         if _allow_rotation:
-            result = self._fill_from_rotations(image, result)
+            result = self._fill_from_rotations(image, result, started)
         return result
 
     _ROTATION_FIELDS = ("batch_number", "mfg_date", "exp_date")
@@ -591,15 +599,29 @@ class MedicineOCREngine:
     ]
 
     def _fill_from_rotations(
-        self, image: np.ndarray | None, result: dict[str, Any]
+        self,
+        image: np.ndarray | None,
+        result: dict[str, Any],
+        started: float | None = None,
     ) -> dict[str, Any]:
         if image is None or not any(result.get(f) is None for f in self._ROTATION_FIELDS):
             return result
+
+        # The first pass is the best estimate of what a retry costs on this host.
+        longest_pass = time.monotonic() - started if started is not None else 0.0
 
         for build in self._RETRY_PASSES:
             missing = [f for f in self._ROTATION_FIELDS if result.get(f) is None]
             if not missing:
                 break
+            if started is not None and (
+                time.monotonic() - started + longest_pass > OCR_TIME_BUDGET_SECONDS
+            ):
+                # Another pass would not finish in time. Return what was read;
+                # the missing fields stay empty for the user to type in.
+                logger.info("ocr.retry_budget_exhausted", extra={"missing": missing})
+                break
+            pass_started = time.monotonic()
             try:
                 variant = build(image)
                 if variant is None:
@@ -608,6 +630,8 @@ class MedicineOCREngine:
             except Exception:
                 logger.exception("ocr.retry_pass_failed")
                 continue
+            finally:
+                longest_pass = max(longest_pass, time.monotonic() - pass_started)
             for field in missing:
                 value = second.get(field)
                 if value:
