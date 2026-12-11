@@ -1,4 +1,5 @@
 import logging
+import os
 import re
 import statistics
 from pathlib import Path
@@ -16,6 +17,19 @@ except ImportError:
     spacy = None
 
 logger = logging.getLogger("aushadhcheck.ml.ocr")
+
+
+def make_rapidocr() -> RapidOCR:
+    """Build RapidOCR, honouring OCR_THREADS (unset = library default, all cores).
+
+    Set to 1 in the Docker image: under a fractional-CPU quota, a thread per
+    visible core makes a 1 s read take minutes.
+    """
+    threads = int(os.environ.get("OCR_THREADS", "-1"))
+    if threads < 1:
+        return RapidOCR()
+    cv2.setNumThreads(threads)
+    return RapidOCR(intra_op_num_threads=threads, inter_op_num_threads=1)
 
 
 def preprocess_foil_strip(image: np.ndarray) -> np.ndarray:
@@ -92,7 +106,7 @@ class MedicineOCREngine:
     def __new__(cls):
         if cls._instance is None:
             cls._instance = super().__new__(cls)
-            cls._instance.ocr = RapidOCR()
+            cls._instance.ocr = make_rapidocr()
 
             if spacy is not None:
                 try:

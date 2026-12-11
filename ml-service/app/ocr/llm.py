@@ -6,8 +6,9 @@ from typing import Any
 import cv2
 import numpy as np
 import torch
-from rapidocr_onnxruntime import RapidOCR
 from transformers import AutoModelForCausalLM, AutoTokenizer
+
+from app.ocr.field_extraction import make_rapidocr
 
 logger = logging.getLogger("aushadhcheck.ml.llm")
 
@@ -18,7 +19,7 @@ class MedicineOCREngine:
         self.torch_dtype = torch.float32
 
         logger.info("Initializing RapidOCR engine...")
-        self.ocr_engine = RapidOCR()
+        self.ocr_engine = make_rapidocr()
 
         logger.info(f"Loading local Structured Text SLM '{llm_model_id}' on CPU...")
         self.llm_tokenizer = AutoTokenizer.from_pretrained(llm_model_id)

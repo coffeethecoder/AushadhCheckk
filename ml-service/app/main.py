@@ -10,14 +10,27 @@ weights are large, and a service that cannot answer /health until they load
 looks dead to every orchestrator and healthcheck.
 """
 
+import asyncio
 import logging
+import os
 from typing import Annotated, Any
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from starlette.concurrency import run_in_threadpool
 
 from app.routers import ocr
 
 logger = logging.getLogger("aushadhcheck.ml")
+
+# OCR is CPU-bound and synchronous. Called straight from an async handler it
+# blocked the event loop, so /health and /ready hung for as long as a read took
+# — on Render's free CPU that is over a minute, and the service looked dead.
+# It now runs on a worker thread, one read at a time (CLAUDE.md §3.4: a crafted
+# or slow image must not pin the service). Under the backend's 60 s default so
+# the caller gets this service's answer, not its own timeout.
+# ponytail: one read per process; scale with replicas, not threads.
+OCR_TIMEOUT_SECONDS = float(os.environ.get("OCR_TIMEOUT_SECONDS", "55"))
+_ocr_slot = asyncio.Semaphore(1)
 
 app = FastAPI(
     title="AushadhCheck ML",
@@ -110,17 +123,36 @@ async def ocr_endpoint(images: Annotated[list[UploadFile], File()]) -> dict[str,
     if not images:
         raise HTTPException(status_code=422, detail="No image supplied.")
 
+    # Busy → fail fast rather than queue. Queued reads kept running long after
+    # the backend had given up on them, so each retry made the next one slower.
+    if _ocr_slot.locked():
+        raise HTTPException(status_code=503, detail="The reader is busy. Try again in a moment.")
+    await _ocr_slot.acquire()
+
     try:
-        extract = _get_extractor()
+        # On a thread too: the first call imports the engine and its weights.
+        extract = await run_in_threadpool(_get_extractor)
     except RuntimeError as exc:
+        _ocr_slot.release()
         # 503 rather than 500: the request was well-formed, the reader is not
         # available. The backend turns this into "try manual entry".
         raise HTTPException(status_code=503, detail=f"OCR engine unavailable. {exc}") from exc
 
     payload = await images[0].read()
 
+    # A thread cannot be cancelled, so the slot is released when the read
+    # actually finishes — not when the caller stops waiting. Otherwise a timed
+    # out read and the next one would share the CPU and both run slower.
+    job = asyncio.ensure_future(run_in_threadpool(extract, payload))
+    job.add_done_callback(lambda _: _ocr_slot.release())
+
     try:
-        result = extract(payload)
+        result = await asyncio.wait_for(asyncio.shield(job), OCR_TIMEOUT_SECONDS)
+    except TimeoutError as exc:
+        logger.warning("ocr.timeout", extra={"timeout_s": OCR_TIMEOUT_SECONDS})
+        raise HTTPException(
+            status_code=504, detail="The reader took too long. Try another photo."
+        ) from exc
     except Exception as exc:
         # Never echo the exception text to the caller — it can carry file paths.
         logger.exception("ocr.extract_failed")

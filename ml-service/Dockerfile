@@ -20,6 +20,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     ML_MODEL_DIR=/models
 
+# One inference thread. A container sees every host core but may get a fraction
+# of one CPU; ONNX Runtime's default (a thread per core) then thrashes — a 1 s
+# local read took 181 s on Render's free tier. Override per host if it has cores.
+ENV OCR_THREADS=1 \
+    OMP_NUM_THREADS=1
+
 WORKDIR /srv
 
 # uv resolves and installs far faster than pip and, critically, does not exhaust
