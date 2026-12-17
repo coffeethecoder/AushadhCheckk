@@ -15,7 +15,8 @@ from datetime import datetime
 
 from pydantic import Field
 
-from app.schemas.inventory import BATCH_MAX, DRUG_MAX, MAX_QUANTITY, BulkCheckResult
+from app.schemas.inventory import DRUG_MAX, MAX_QUANTITY, BulkCheckResult
+from app.schemas.types import BatchNumberOrBlank
 from app.schemas.verification import CamelModel
 
 # A bill is not a stock import. A hundred lines is already an unusually large
@@ -28,7 +29,7 @@ class BillLine(CamelModel):
     """One line item on a bill, as the till would have it."""
 
     line_number: int = Field(ge=0)
-    batch_number: str = Field(max_length=BATCH_MAX)
+    batch_number: BatchNumberOrBlank
     drug_name: str | None = Field(default=None, max_length=DRUG_MAX)
     quantity: int | None = Field(default=None, ge=0, le=MAX_QUANTITY)
 

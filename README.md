@@ -88,9 +88,14 @@ rejects, so auth would fail:
 python3 -c "import secrets,pathlib,re; p=pathlib.Path('.env'); p.write_text(re.sub(r'^JWT_SECRET=.*$','JWT_SECRET='+secrets.token_urlsafe(48),p.read_text(),flags=re.M))"
 ```
 
-To give yourself the admin dashboard, add your address to `ADMIN_EMAILS` in `.env`. It is
-an exact-match allowlist checked server-side, never a domain rule — registration is open,
-so a domain match would let anyone self-promote (CLAUDE.md §3.2).
+To give yourself the admin dashboard, sign up normally, then promote that account:
+
+```bash
+cd backend && .venv/bin/python scripts/make_admin.py you@example.com
+```
+
+Sign-up never grants admin: nothing proves you own the address you register with, so an
+allowlist would hand admin to whoever registered the address first (CLAUDE.md §3.2).
 
 ### 3. Install dependencies
 

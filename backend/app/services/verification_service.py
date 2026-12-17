@@ -212,7 +212,10 @@ class VerificationService:
         )
 
     async def get_scan(
-        self, scan_id: uuid.UUID, user_id: uuid.UUID | None = None
+        self,
+        scan_id: uuid.UUID,
+        user_id: uuid.UUID | None = None,
+        guest_key_hash: str | None = None,
     ) -> VerificationResponse | None:
         """Rebuild a stored verification for `GET /scan/{id}`.
 
@@ -223,7 +226,7 @@ class VerificationService:
         Owner-filtered in the same query (§3.2): another user's scan returns None
         and the router answers 404, which does not confirm the row exists.
         """
-        log = await self.scan_repo.get_by_id(scan_id, user_id)
+        log = await self.scan_repo.get_by_id(scan_id, user_id, guest_key_hash)
         if log is None:
             return None
 
@@ -311,6 +314,12 @@ class VerificationService:
             page=page,
             limit=limit,
         )
+
+    async def bind_guest_scan(self, scan_id: uuid.UUID, guest_key_hash: str) -> None:
+        """Tie a guest's scan to their session cookie (§3.9). Runs after the
+        verdict is decided and stored — it never touches verification (I1)."""
+        await self.scan_repo.bind_guest(scan_id, guest_key_hash)
+        await self.session.commit()
 
     async def summary(self, user_id: uuid.UUID) -> ScanSummary:
         """Owner-scoped dashboard counts.

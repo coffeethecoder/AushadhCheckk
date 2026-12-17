@@ -58,8 +58,16 @@ export function parseCsv(text: string): ParsedCsv {
   };
 }
 
+// A text cell starting with one of these is run as a formula by Excel/Sheets —
+// `=HYPERLINK(...)` typed into an inventory name would execute on export.
+const FORMULA_START = /^[=+\-@\t\r]/;
+
 export function toCsv(headers: string[], rows: (string | number | null)[][]): string {
-  const escape = (value: string | number | null) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+  const escape = (value: string | number | null) => {
+    const text = String(value ?? '');
+    const safe = typeof value === 'string' && FORMULA_START.test(text) ? `'${text}` : text;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
   return [headers.map(escape).join(','), ...rows.map((row) => row.map(escape).join(','))].join(
     '\n',
   );

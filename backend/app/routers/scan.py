@@ -1,5 +1,7 @@
 """Scan and batch verification API router."""
 
+import hashlib
+import secrets
 import uuid
 from datetime import date
 from typing import Annotated
@@ -10,12 +12,15 @@ from fastapi import (
     File,
     Query,
     Request,
+    Response,
     UploadFile,
     status,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.ml_client import MLServiceUnavailableError, ml_client
+from app.config import settings
+from app.core.client_ip import client_ip
 from app.core.deps import CurrentUser, OptionalUser
 from app.core.exceptions import (
     InvalidInputError,
@@ -46,13 +51,32 @@ router = APIRouter(prefix="/scan", tags=["scan"])
 
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 
+# Guest scans are session-scoped (§3.9): the guest holds a random token in this
+# HttpOnly cookie, the scan stores only its SHA-256, and reading a guest scan
+# back needs the cookie. Before, any guest holding a scan id could read it.
+GUEST_COOKIE = "ac_guest"
+GUEST_COOKIE_MAX_AGE = 7 * 24 * 60 * 60
 
-def _client_ip(request: Request) -> str:
-    """Best-effort client address for per-IP upload throttling."""
-    forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
+
+def _guest_key_hash(token: str | None) -> str | None:
+    return hashlib.sha256(token.encode()).hexdigest() if token else None
+
+
+async def _bind_to_guest(
+    result: VerificationResponse, http: Request, response: Response, service: VerificationService
+) -> None:
+    """Tie a guest's scan to their cookie, issuing one on their first scan."""
+    token = http.cookies.get(GUEST_COOKIE) or secrets.token_urlsafe(32)
+    response.set_cookie(
+        GUEST_COOKIE,
+        token,
+        max_age=GUEST_COOKIE_MAX_AGE,
+        httponly=True,
+        secure=settings.cookies_secure,
+        samesite=settings.cookie_samesite,
+        path="/",
+    )
+    await service.bind_guest_scan(uuid.UUID(str(result.id)), _guest_key_hash(token))
 
 
 @router.post(
@@ -66,11 +90,16 @@ async def verify_manual(
     payload: ManualScanRequest,
     db: DbSession,
     user: OptionalUser,
+    http: Request,
+    response: Response,
 ) -> VerificationResponse:
     """Perform deterministic verification on a manual batch number."""
     service = VerificationService(db)
     request = VerificationRequest(batch_number=payload.batch_number)
-    return await service.verify(request, user_id=user.id if user else None)
+    result = await service.verify(request, user_id=user.id if user else None)
+    if user is None:
+        await _bind_to_guest(result, http, response, service)
+    return result
 
 
 @router.post(
@@ -84,6 +113,8 @@ async def verify_scan(
     payload: VerifyScanRequest,
     db: DbSession,
     user: OptionalUser,
+    http: Request,
+    response: Response,
 ) -> VerificationResponse:
     """Perform deterministic verification on user-confirmed packaging fields."""
     service = VerificationService(db)
@@ -98,7 +129,10 @@ async def verify_scan(
         raw_text=payload.raw_text,
         packaging_evidence=payload.packaging_evidence,
     )
-    return await service.verify(request, user_id=user.id if user else None)
+    result = await service.verify(request, user_id=user.id if user else None)
+    if user is None:
+        await _bind_to_guest(result, http, response, service)
+    return result
 
 
 @router.post(
@@ -135,7 +169,7 @@ async def scan_image(
 
     # Per-user when signed in, per-IP otherwise. The ML pipeline is expensive,
     # which makes this a trivial denial-of-service vector without a limit (§3.4).
-    bucket = f"user:{user.id}" if user else f"ip:{_client_ip(request)}"
+    bucket = f"user:{user.id}" if user else f"ip:{client_ip(request)}"
     if await upload_limiter.is_limited(bucket):
         raise RateLimitedError(
             "Too many photos uploaded. Please wait a few minutes.",
@@ -258,6 +292,7 @@ async def get_scan(
     scan_id: uuid.UUID,
     db: DbSession,
     user: OptionalUser,
+    http: Request,
 ) -> VerificationResponse:
     """Retrieve one previously recorded verification.
 
@@ -266,7 +301,11 @@ async def get_scan(
     owner predicate is part of the same query.
     """
     service = VerificationService(db)
-    result = await service.get_scan(scan_id, user_id=user.id if user else None)
+    result = await service.get_scan(
+        scan_id,
+        user_id=user.id if user else None,
+        guest_key_hash=None if user else _guest_key_hash(http.cookies.get(GUEST_COOKIE)),
+    )
     if result is None:
         raise NotFoundError("Scan not found")
     return result

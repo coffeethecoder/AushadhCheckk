@@ -2,7 +2,9 @@
 
 import hashlib
 import secrets
+import threading
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from typing import Any
@@ -10,6 +12,7 @@ from typing import Any
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerifyMismatchError
+from starlette.concurrency import run_in_threadpool
 
 from app.config import settings
 
@@ -21,26 +24,146 @@ _hasher = PasswordHasher(
     parallelism=settings.ARGON2_PARALLELISM,
 )
 
-# A short, high-signal list of the passwords that actually get tried first.
-# Not a substitute for a full corpus (§3.1 asks for a common-password check);
-# swap in a real list before production.
+# Passwords attackers try first. `password_problem` also checks each password
+# with trailing digits and symbols removed, so `password1234` and `qwerty@2024`
+# are caught by the bare word. Not a full breach corpus — a larger list (or a
+# k-anonymity breach check) is the upgrade path. No composition rules (§3.1).
+# ponytail: curated ~110-word list; load a 10k-entry file if attacks warrant it.
 COMMON_PASSWORDS = frozenset(
-    {
+    [
         "password",
-        "password1",
-        "password123",
         "passw0rd",
-        "123456789012",
+        "p@ssword",
+        "p@ssw0rd",
+        "qwerty",
         "qwertyuiop",
-        "qwerty123456",
-        "letmein12345",
+        "qwertyuiop123",
+        "asdfgh",
+        "asdfghjkl",
+        "zxcvbnm",
+        "qazwsx",
+        "1qaz2wsx",
+        "1q2w3e4r",
+        "1q2w3e4r5t",
+        "zaq12wsx",
+        "letmein",
+        "welcome",
+        "welcome1",
+        "admin",
         "administrator",
+        "root",
+        "login",
+        "master",
+        "secret",
+        "changeme",
+        "changemenow",
+        "iloveyou",
+        "loveyou",
+        "trustno1",
+        "football",
+        "baseball",
+        "cricket",
+        "dragon",
+        "monkey",
+        "shadow",
+        "sunshine",
+        "princess",
+        "superman",
+        "batman",
+        "starwars",
+        "pokemon",
+        "whatever",
+        "freedom",
+        "abc123",
+        "abcdef",
+        "abcdefgh",
+        "abcd1234",
+        "123456",
+        "1234567",
+        "12345678",
+        "123456789",
+        "1234567890",
+        "123456789012",
+        "0123456789",
+        "987654321",
+        "0987654321",
+        "111111",
+        "000000",
+        "123123",
+        "121212",
+        "112233",
+        "654321",
+        "147258369",
+        "159753",
+        "india",
+        "bharat",
+        "hindustan",
+        "jaihind",
+        "mumbai",
+        "delhi",
+        "bangalore",
+        "chennai",
+        "kolkata",
+        "hyderabad",
+        "pune",
+        "krishna",
+        "ganesh",
+        "shiva",
+        "hanuman",
+        "saibaba",
+        "omnamahshivay",
+        "jaishreeram",
+        "aushadhcheck",
+        "aushadh",
+        "medicine",
+        "pharmacy",
+        "pharmacist",
+        "doctor",
+        "hospital",
+        "health",
+        "googledotcom",
+        "facebook",
+        "instagram",
+        "whatsapp",
+        "gmail",
+        "yahoo",
+        "outlook",
+        "qwerty123",
+        "qwerty1234",
+        "qwerty123456",
+        "password1",
+        "password12",
+        "password123",
+        "password1234",
+        "letmein12345",
         "welcome12345",
         "iloveyou1234",
-        "aushadhcheck",
         "changemenow1",
-    }
+        "mypassword",
+        "newpassword",
+    ]
 )
+
+
+# Argon2 is CPU- and memory-bound (64 MiB per call by default). Run inline in an
+# async handler it froze every request on the worker: 100 sign-ups stalled
+# /health for 1.9 s locally, ~0.5 s per login on Render's free CPU. On threads,
+# two at a time — unbounded, 40 threadpool workers x 64 MiB would exhaust a
+# 512 MB instance. The semaphore is threading-level so it binds to no event loop.
+_HASH_SLOTS = threading.BoundedSemaphore(2)
+
+
+def _bounded[T](fn: Callable[..., T], *args: Any) -> T:
+    with _HASH_SLOTS:
+        return fn(*args)
+
+
+async def off_loop[T](fn: Callable[..., T], *args: Any) -> T:
+    """Run a hashing function on a worker thread, two at a time.
+
+    `await off_loop(hash_password, pw)` — every async caller goes through this.
+    """
+    return await run_in_threadpool(_bounded, fn, *args)
 
 
 def hash_password(password: str) -> str:
@@ -98,7 +221,10 @@ def password_problem(password: str, *, email: str = "", name: str = "") -> str |
     minimum = settings.MIN_PASSWORD_LENGTH
     if len(password) < minimum:
         return f"Password must be at least {minimum} characters."
-    if password.lower() in COMMON_PASSWORDS:
+    lowered = password.lower()
+    # `password1234`, `qwerty@2024!` — a common word with a suffix bolted on.
+    stem = lowered.rstrip("0123456789!@#$%^&*._- ")
+    if lowered in COMMON_PASSWORDS or stem in COMMON_PASSWORDS or len(set(lowered)) <= 3:
         return "That password is too common. Choose something less predictable."
     local_part = email.split("@")[0].strip().lower()
     if local_part and len(local_part) >= 4 and local_part in password.lower():

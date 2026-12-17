@@ -148,8 +148,12 @@ def sanitise_image(raw: bytes, *, max_edge: int = 1600) -> SanitisedImage:
                 raise UploadRejectedError("That image has too many pixels to process safely.")
     except UploadRejectedError:
         raise
+    except Image.DecompressionBombError as exc:
+        # Its own class, derived straight from Exception — not OSError or
+        # ValueError — so it used to escape as a 500. Raised by Image.open itself
+        # past 2 x MAX_IMAGE_PIXELS, before any pixel is decoded.
+        raise UploadRejectedError("That image has too many pixels to process safely.") from exc
     except (UnidentifiedImageError, OSError, ValueError) as exc:
-        # Includes Pillow's own DecompressionBombError.
         raise UploadRejectedError("That image could not be read. Try another photo.") from exc
 
     # 4 & 5. Re-encode from decoded pixels. Nothing from the original file

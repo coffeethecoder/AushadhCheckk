@@ -6,6 +6,7 @@ from datetime import datetime
 from pydantic import EmailStr, Field
 
 from app.models.report import ReportKind, ReportStatus
+from app.schemas.types import BatchNumber
 from app.schemas.verification import CamelModel
 
 # Long enough for a real account of a problem, short enough that the endpoint
@@ -19,7 +20,7 @@ class ReportRequest(CamelModel):
     kind: ReportKind
     description: str = Field(min_length=1, max_length=DESCRIPTION_MAX)
 
-    batch_number: str | None = Field(default=None, max_length=100)
+    batch_number: BatchNumber | None = None
     scan_id: uuid.UUID | None = None
     batch_id: uuid.UUID | None = None
     contact_email: EmailStr | None = Field(default=None, max_length=255)

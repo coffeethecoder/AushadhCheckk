@@ -8,6 +8,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
+from app.schemas.types import BatchNumberOrBlank
+
 
 class VerificationVerdict(StrEnum):
     """The three deterministic verdict states (Invariant I2).
@@ -214,18 +216,14 @@ NAME_MAX = 255
 class ManualScanRequest(CamelModel):
     """Request payload for manual batch number verification."""
 
-    batch_number: str = Field(
-        ..., max_length=BATCH_NUMBER_MAX, description="Batch number to verify"
-    )
+    batch_number: BatchNumberOrBlank = Field(..., description="Batch number to verify")
 
 
 class VerifyScanRequest(CamelModel):
     """Request payload for user-confirmed scan verification."""
 
     scan_id: str | None = Field(default=None, description="Optional scan UUID")
-    batch_number: str = Field(
-        ..., max_length=BATCH_NUMBER_MAX, description="Confirmed batch number"
-    )
+    batch_number: BatchNumberOrBlank = Field(..., description="Confirmed batch number")
     drug_name: str | None = Field(
         default=None, max_length=NAME_MAX, description="Confirmed drug or brand name"
     )
@@ -247,7 +245,7 @@ class VerifyScanRequest(CamelModel):
 class VerificationRequest(CamelModel):
     """Internal service request payload for deterministic batch verification."""
 
-    batch_number: str = Field(
+    batch_number: BatchNumberOrBlank = Field(
         ..., description="Batch number extracted from package or entered manually"
     )
     drug_name: str | None = Field(default=None, description="Optional brand or drug name")

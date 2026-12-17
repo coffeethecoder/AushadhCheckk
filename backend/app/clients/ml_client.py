@@ -64,6 +64,11 @@ class MLClient:
     def __init__(self, base_url: str | None = None, timeout: float | None = None) -> None:
         self.base_url = (base_url or settings.ML_SERVICE_URL).rstrip("/")
         self.timeout = timeout or getattr(settings, "ML_SERVICE_TIMEOUT_SECONDS", 30.0)
+        # Shared secret: the ml-service is publicly reachable on Render and
+        # refuses OCR calls without it (see ml-service/app/main.py).
+        self.headers = (
+            {"X-ML-Token": settings.ML_SERVICE_TOKEN} if settings.ML_SERVICE_TOKEN else {}
+        )
 
     async def is_available(self) -> bool:
         """Cheap liveness probe, used to give a useful message rather than a 500."""
@@ -87,7 +92,9 @@ class MLClient:
 
         try:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await client.post(f"{self.base_url}/ml/ocr", files=files)
+                response = await client.post(
+                    f"{self.base_url}/ml/ocr", files=files, headers=self.headers
+                )
                 response.raise_for_status()
                 payload: dict[str, Any] = response.json()
         except httpx.TimeoutException as exc:
@@ -124,12 +131,16 @@ class MLClient:
         try:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
                 files = {"file": (filename, image_bytes, content_type)}
-                response = await client.post(f"{self.base_url}/extract", files=files)
+                response = await client.post(
+                    f"{self.base_url}/extract", files=files, headers=self.headers
+                )
 
                 if response.status_code == 404:
                     # Fallback to /ml/ocr
                     files_ocr = [("images", (filename, image_bytes, content_type))]
-                    response = await client.post(f"{self.base_url}/ml/ocr", files=files_ocr)
+                    response = await client.post(
+                        f"{self.base_url}/ml/ocr", files=files_ocr, headers=self.headers
+                    )
 
                 if response.status_code != 200:
                     logger.error(

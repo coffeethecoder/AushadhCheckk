@@ -13,6 +13,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.client_ip import client_ip
 from app.core.deps import OptionalUser, require_admin
 from app.core.exceptions import RateLimitedError
 from app.core.rate_limit import report_limiter
@@ -28,14 +29,6 @@ router = APIRouter(prefix="/reports", tags=["reports"])
 
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 AdminUser = Annotated[User, Depends(require_admin)]
-
-
-def _client_ip(request: Request) -> str:
-    """Best-effort client address for per-IP throttling."""
-    forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
 
 
 @router.post(
@@ -58,7 +51,7 @@ async def submit_report(
     The description is untrusted free text. It is stored as data, shown to a
     human, and never interpreted, executed, or placed in a prompt (§3.6).
     """
-    ip = _client_ip(request)
+    ip = client_ip(request)
     if await report_limiter.is_limited(ip):
         raise RateLimitedError(
             "Several reports have been submitted from here recently. Please try again later.",

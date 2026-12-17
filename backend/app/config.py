@@ -58,7 +58,9 @@ class Settings(BaseSettings):
     # Server & Services
     BACKEND_HOST: str = "0.0.0.0"  # noqa: S104
     BACKEND_PORT: int = 8000
-    ENABLE_API_DOCS: bool = True
+    # None = on in development, off everywhere else (§3.11). Set true to show the
+    # API surface deliberately (the judging demo), then turn it back off.
+    ENABLE_API_DOCS: bool | None = None
     CORS_ALLOWED_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
     ML_SERVICE_URL: str = "http://localhost:8001"
 
@@ -83,12 +85,6 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
     MIN_PASSWORD_LENGTH: int = 12
 
-    # Exact addresses promoted to admin, server-side only. A *domain* rule would
-    # be self-assignable: registration is open, so anyone posting
-    # attacker@ourdomain.com would receive an admin dashboard. That is §3.2's
-    # "never accept a role from client input" with extra steps.
-    ADMIN_EMAILS: str = ""
-
     # Session cookies (§3.1, §3.7).
     COOKIE_SECURE: bool = False
     COOKIE_SAMESITE: str = "strict"
@@ -99,6 +95,10 @@ class Settings(BaseSettings):
     ARGON2_PARALLELISM: int = 4
 
     # Login throttling (§3.1): per-account and a separate per-IP budget.
+    # Header carrying the real client address for per-IP limits. Cloudflare
+    # (in front of Render) sets CF-Connecting-IP. Set "" when not behind
+    # Cloudflare, so the socket peer is used. Never X-Forwarded-For: spoofable.
+    CLIENT_IP_HEADER: str = "cf-connecting-ip"
     RATE_LIMIT_LOGIN_PER_ACCOUNT: int = 5
     RATE_LIMIT_LOGIN_PER_IP: int = 20
     RATE_LIMIT_LOGIN_WINDOW_MINUTES: int = 15
@@ -138,6 +138,8 @@ class Settings(BaseSettings):
     # local ML process warms its models. Keep a bounded timeout so a request
     # cannot hang indefinitely, but allow normal local inference to finish.
     ML_SERVICE_TIMEOUT_SECONDS: int = 60
+    # Shared secret for the ml-service (X-ML-Token). Same value on both services.
+    ML_SERVICE_TOKEN: str = ""
 
     # OpenRouter, for the plain-language explanation of an NSQ reason (P17).
     #
@@ -179,12 +181,6 @@ class Settings(BaseSettings):
 
     @computed_field
     @property
-    def admin_emails(self) -> frozenset[str]:
-        """Lowercased admin allowlist. Empty means nobody is auto-promoted."""
-        return frozenset(e.strip().lower() for e in self.ADMIN_EMAILS.split(",") if e.strip())
-
-    @computed_field
-    @property
     def cookies_secure(self) -> bool:
         """Whether to set the `Secure` cookie flag.
 
@@ -196,6 +192,14 @@ class Settings(BaseSettings):
         if self.APP_ENV.lower() in {"development", "dev", "test", "local"}:
             return self.COOKIE_SECURE
         return True
+
+    @computed_field
+    @property
+    def api_docs_enabled(self) -> bool:
+        """/docs, /redoc and /openapi.json: on in dev, off in production unless asked."""
+        if self.ENABLE_API_DOCS is not None:
+            return self.ENABLE_API_DOCS
+        return self.APP_ENV.lower() in {"development", "dev", "test", "local"}
 
     @computed_field
     @property

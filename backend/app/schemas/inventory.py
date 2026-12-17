@@ -6,6 +6,7 @@ from datetime import date, datetime
 from pydantic import Field
 
 from app.models.inventory import InventoryAction, InventoryStatus
+from app.schemas.types import BatchNumber, BatchNumberOrBlank
 from app.schemas.verification import CamelModel, VerificationVerdict
 
 DRUG_MAX = 255
@@ -47,7 +48,7 @@ class NewInventoryItem(CamelModel):
     """Add one item to stock."""
 
     drug_name: str = Field(min_length=1, max_length=DRUG_MAX)
-    batch_number: str = Field(min_length=1, max_length=BATCH_MAX)
+    batch_number: BatchNumber
     manufacturer: str = Field(min_length=1, max_length=NAME_MAX)
     quantity: int = Field(default=0, ge=0, le=MAX_QUANTITY)
     expiry_date: date | None = None
@@ -62,7 +63,7 @@ class InventoryPatch(CamelModel):
     """
 
     drug_name: str | None = Field(default=None, min_length=1, max_length=DRUG_MAX)
-    batch_number: str | None = Field(default=None, min_length=1, max_length=BATCH_MAX)
+    batch_number: BatchNumber | None = None
     manufacturer: str | None = Field(default=None, min_length=1, max_length=NAME_MAX)
     quantity: int | None = Field(default=None, ge=0, le=MAX_QUANTITY)
     expiry_date: date | None = None
@@ -84,7 +85,7 @@ class BulkRow(CamelModel):
     """
 
     row_number: int = Field(ge=0)
-    batch_number: str = Field(max_length=BATCH_MAX)
+    batch_number: BatchNumberOrBlank
     drug_name: str | None = Field(default=None, max_length=DRUG_MAX)
     manufacturer: str | None = Field(default=None, max_length=NAME_MAX)
     quantity: int | None = Field(default=None, ge=0, le=MAX_QUANTITY)

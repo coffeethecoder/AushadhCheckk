@@ -69,6 +69,9 @@ class VerificationLog(Base):
         nullable=True,
         index=True,
     )
+    # SHA-256 of the guest's `ac_guest` cookie token. A guest scan is readable
+    # only with that cookie (§3.9, session-scoped); NULL for signed-in scans.
+    guest_key_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # Zone 4 observations, stored as served (Invariant I5: observations only).
     #
     # Persisted rather than recomputed because the result screen reads through

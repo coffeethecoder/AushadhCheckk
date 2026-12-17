@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import verify_password
+from app.core.security import off_loop, verify_password
 from app.models.user import User
 from app.repositories.monitoring_repo import MonitoringRepository
 from app.repositories.scan_repo import ScanRepository
@@ -150,7 +150,7 @@ class AccountService:
         the worst outcome is a signed-out user rather than a live session on a
         half-erased account.
         """
-        if not verify_password(password, user.password_hash):
+        if not await off_loop(verify_password, password, user.password_hash):
             raise AuthError("That password is not correct.", status_code=401)
 
         user_id: uuid.UUID = user.id

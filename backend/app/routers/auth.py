@@ -6,6 +6,7 @@ from typing import Any
 from fastapi import APIRouter, Request, Response, status
 
 from app.config import settings
+from app.core.client_ip import client_ip
 from app.core.deps import ACCESS_COOKIE, REFRESH_COOKIE, CurrentUser, DbSession
 from app.core.exceptions import RateLimitedError, UnauthorizedError
 from app.core.rate_limit import (
@@ -62,19 +63,6 @@ def _clear_session_cookies(response: Response) -> None:
         response.delete_cookie(name, path="/", samesite=settings.cookie_samesite)
 
 
-def _client_ip(request: Request) -> str:
-    """Best-effort client address for per-IP throttling.
-
-    X-Forwarded-For is attacker-controlled unless a trusted proxy sets it.
-    Render's edge sets it in production, so the first hop is the client.
-    Nothing in front rate-limits, so this address feeds the only per-IP limit.
-    """
-    forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
-
-
 @router.get("/me", response_model=UserOut, summary="Current session")
 async def me(user: CurrentUser) -> UserOut:
     """The signed-in user.
@@ -96,7 +84,7 @@ async def register(payload: RegisterRequest, response: Response, db: DbSession) 
 
     `role` accepts only `patient` or `pharmacist`; the schema rejects `admin`
     outright rather than downgrading it, so a client cannot believe it succeeded
-    (§3.2). Admin comes from the server-side ADMIN_EMAILS allowlist.
+    (§3.2). Sign-up never grants admin — an operator does, via scripts/make_admin.py.
     """
     user, tokens = await AuthService(db).register(payload)
     _set_session_cookies(response, tokens)
@@ -117,7 +105,7 @@ async def login(
     account being ground down, the second stops one host spraying many.
     """
     account_key = payload.email.strip().lower()
-    ip_key = _client_ip(request)
+    ip_key = client_ip(request)
 
     for limiter, key in (
         (login_account_limiter, account_key),
@@ -201,7 +189,7 @@ async def forgot_password(
         await reset_request_limiter.record(key)
         await AuthService(db).request_password_reset(payload.email)
     else:
-        logger.info("password_reset.throttled", extra={"ip": _client_ip(request)})
+        logger.info("password_reset.throttled", extra={"ip": client_ip(request)})
 
 
 @router.post(

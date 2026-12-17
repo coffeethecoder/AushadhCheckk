@@ -102,18 +102,22 @@ async def test_register_refuses_a_client_supplied_admin_role(client: AsyncClient
 
 
 @pytest.mark.asyncio
-async def test_admin_comes_from_the_server_side_allowlist(client: AsyncClient, monkeypatch):
-    """Admin is granted by ADMIN_EMAILS, never by the request body."""
-    from app.config import settings
+async def test_signup_never_grants_admin_only_an_operator_does(client: AsyncClient, db_session):
+    """Regression: an ADMIN_EMAILS address used to become admin at sign-up, with
+    nothing proving the registrant owned it — whoever signed up first got admin.
+    """
+    from app.services.auth_service import grant_admin
 
     email = f"boss-{uuid.uuid4().hex[:8]}@aushadhcheck.com"
-    monkeypatch.setattr(type(settings), "admin_emails", property(lambda _: frozenset({email})))
-
     payload = _account("promoted") | {"email": email, "role": "patient"}
     response = await client.post("/auth/register", json=payload)
     assert response.status_code == 201
-    # Asked for patient, got admin — decided server-side.
-    assert response.json()["role"] == "admin"
+    assert response.json()["role"] == "patient"
+    assert (await client.get("/admin/stats")).status_code == 403
+
+    assert await grant_admin(db_session, email)
+    assert (await client.get("/admin/stats")).status_code == 200
+    assert not await grant_admin(db_session, "nobody@example.com")
 
 
 @pytest.mark.asyncio
@@ -286,21 +290,13 @@ async def test_change_password_requires_the_current_one(client: AsyncClient):
 # --------------------------------------------------------------------------
 
 
-def test_resolve_role_never_trusts_the_request(monkeypatch):
-    """A domain rule would be self-assignable; the allowlist is exact."""
-    from app.config import settings
+def test_resolve_role_never_trusts_the_request():
+    """Only patient or pharmacist can come out of a sign-up, whatever the address."""
     from app.models.user import UserRole
 
-    monkeypatch.setattr(
-        type(settings),
-        "admin_emails",
-        property(lambda _: frozenset({"real.admin@aushadhcheck.com"})),
-    )
-
-    assert AuthService.resolve_role("real.admin@aushadhcheck.com", "patient") is UserRole.ADMIN
-    # Same domain, not on the list — the exact-match rule is what closes the hole.
-    assert AuthService.resolve_role("attacker@aushadhcheck.com", "patient") is UserRole.PATIENT
-    assert AuthService.resolve_role("someone@example.com", "pharmacist") is UserRole.PHARMACIST
+    assert AuthService.resolve_role("patient") is UserRole.PATIENT
+    assert AuthService.resolve_role("pharmacist") is UserRole.PHARMACIST
+    assert AuthService.resolve_role("admin") is UserRole.PATIENT
 
 
 # --------------------------------------------------------------------------

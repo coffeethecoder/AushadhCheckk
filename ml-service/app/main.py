@@ -13,9 +13,10 @@ looks dead to every orchestrator and healthcheck.
 import asyncio
 import logging
 import os
+import secrets
 from typing import Annotated, Any
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from starlette.concurrency import run_in_threadpool
 
 from app.routers import ocr
@@ -32,6 +33,21 @@ logger = logging.getLogger("aushadhcheck.ml")
 OCR_TIMEOUT_SECONDS = float(os.environ.get("OCR_TIMEOUT_SECONDS", "55"))
 _ocr_slot = asyncio.Semaphore(1)
 
+# The service is publicly reachable on Render. Without this, anyone could post
+# straight to /ml/ocr — skipping the backend's magic-byte check, re-encoding,
+# EXIF stripping and rate limits — and, since reads run one at a time, keep the
+# slot busy so every real scan got "busy". Unset = open, for local development.
+ML_SERVICE_TOKEN = os.environ.get("ML_SERVICE_TOKEN", "")
+if not ML_SERVICE_TOKEN:
+    logger.warning("ML_SERVICE_TOKEN unset: OCR endpoints accept unauthenticated calls")
+
+
+def require_token(x_ml_token: Annotated[str, Header()] = "") -> None:
+    """Refuse OCR calls that do not carry the backend's shared secret."""
+    if ML_SERVICE_TOKEN and not secrets.compare_digest(x_ml_token, ML_SERVICE_TOKEN):
+        raise HTTPException(status_code=401, detail="Unauthorized.")
+
+
 app = FastAPI(
     title="AushadhCheck ML",
     docs_url=None,
@@ -40,7 +56,7 @@ app = FastAPI(
 )
 
 # Mount OCR Router (exposes POST /extract)
-app.include_router(ocr.router)
+app.include_router(ocr.router, dependencies=[Depends(require_token)])
 
 # Populated on first OCR call. None until then.
 _engine: Any = None
@@ -108,7 +124,7 @@ async def ready() -> dict[str, Any]:
         return {"status": "degraded", "ocr": False, "reason": str(exc), **engines}
 
 
-@app.post("/ml/ocr")
+@app.post("/ml/ocr", dependencies=[Depends(require_token)])
 async def ocr_endpoint(images: Annotated[list[UploadFile], File()]) -> dict[str, Any]:
     """Read medicine packaging and return the fields found.
 

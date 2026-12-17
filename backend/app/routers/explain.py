@@ -15,6 +15,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.client_ip import client_ip
 from app.core.deps import OptionalUser
 from app.core.exceptions import RateLimitedError
 from app.core.rate_limit import explain_limiter
@@ -27,13 +28,6 @@ logger = logging.getLogger("aushadhcheck.explain")
 router = APIRouter(prefix="/explain", tags=["explain"])
 
 DbSession = Annotated[AsyncSession, Depends(get_db)]
-
-
-def _client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
 
 
 @router.post("", response_model=ExplainResponse, summary="Explain an NSQ finding")
@@ -52,7 +46,7 @@ async def explain(
     A finding we do not recognise returns `null` rather than an error — the
     caller shows the original text, which is the honest fallback.
     """
-    bucket = f"user:{user.id}" if user else f"ip:{_client_ip(request)}"
+    bucket = f"user:{user.id}" if user else f"ip:{client_ip(request)}"
     if await explain_limiter.is_limited(bucket):
         raise RateLimitedError(
             "Too many explanation requests. Please wait a moment.",

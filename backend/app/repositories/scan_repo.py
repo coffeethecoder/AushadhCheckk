@@ -3,7 +3,7 @@
 import uuid
 from datetime import date
 
-from sqlalchemy import Select, delete, func, or_, select
+from sqlalchemy import Select, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.verification_log import VerificationLog
@@ -27,18 +27,34 @@ class ScanRepository:
         self,
         scan_id: uuid.UUID,
         user_id: uuid.UUID | None,
+        guest_key_hash: str | None = None,
     ) -> VerificationLog | None:
         """Fetch one past verification belonging to `user_id`.
 
-        A guest (`user_id=None`) may read only guest scans — rows with no owner.
-        That keeps a signed-out visitor from reading a signed-in user's history
-        by holding an id, while still letting the guest scan flow work.
+        A guest (`user_id=None`) may read only a guest scan bound to their own
+        session — same owner filter, in the same query (§3.2, §3.9). A guest
+        with no session cookie (`guest_key_hash=None`) reads nothing.
         """
-        stmt = select(VerificationLog).where(
-            VerificationLog.id == scan_id,
-            VerificationLog.user_id == user_id,
-        )
+        if user_id is None:
+            if guest_key_hash is None:
+                return None
+            owner = (
+                VerificationLog.user_id.is_(None),
+                VerificationLog.guest_key_hash == guest_key_hash,
+            )
+        else:
+            owner = (VerificationLog.user_id == user_id,)
+        stmt = select(VerificationLog).where(VerificationLog.id == scan_id, *owner)
         return (await self.session.execute(stmt)).scalar_one_or_none()
+
+    async def bind_guest(self, scan_id: uuid.UUID, guest_key_hash: str) -> None:
+        """Tie a just-created guest scan to the guest's session cookie."""
+        stmt = (
+            update(VerificationLog)
+            .where(VerificationLog.id == scan_id, VerificationLog.user_id.is_(None))
+            .values(guest_key_hash=guest_key_hash)
+        )
+        await self.session.execute(stmt)
 
     def _history_filter(
         self,

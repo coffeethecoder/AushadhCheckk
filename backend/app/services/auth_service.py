@@ -18,6 +18,7 @@ from app.core.security import (
     hash_refresh_token,
     hash_reset_token,
     needs_rehash,
+    off_loop,
     password_problem,
     refresh_expiry,
     reset_expiry,
@@ -25,6 +26,7 @@ from app.core.security import (
     verify_password_constant_time,
 )
 from app.models.user import User, UserRole
+from app.repositories.review_repo import AuditRepository
 from app.repositories.user_repo import (
     PasswordResetRepository,
     RefreshTokenRepository,
@@ -97,19 +99,16 @@ class AuthService:
         self.resets = PasswordResetRepository(session)
 
     @staticmethod
-    def resolve_role(email: str, requested: str) -> UserRole:
+    def resolve_role(requested: str) -> UserRole:
         """Decide the account role. **Server-side only.**
 
         The request may ask for `patient` or `pharmacist` (the schema rejects
-        anything else). Admin is never taken from the request: it is granted
-        only when the address appears in the ADMIN_EMAILS allowlist.
-
-        A domain-suffix rule was considered and rejected — registration is open,
-        so `attacker@ourdomain.com` would self-promote. An exact allowlist cannot
-        be satisfied by choosing your own address.
+        anything else). Sign-up never grants admin. It used to, for addresses on
+        an ADMIN_EMAILS allowlist — but nothing proves the person signing up owns
+        that address, so whoever registered it first became admin. Admin is now
+        granted only by an operator, via `grant_admin` (scripts/make_admin.py),
+        with an audit record (§3.2).
         """
-        if email.strip().lower() in settings.admin_emails:
-            return UserRole.ADMIN
         return UserRole.PHARMACIST if requested == "pharmacist" else UserRole.PATIENT
 
     async def register(self, payload: RegisterRequest) -> tuple[UserOut, SessionTokens]:
@@ -119,13 +118,13 @@ class AuthService:
             raise AuthError(problem, status_code=422)
 
         email = self.users.normalise_email(payload.email)
-        role = self.resolve_role(email, payload.role)
+        role = self.resolve_role(payload.role)
 
         try:
             user = await self.users.create(
                 name=payload.name,
                 email=email,
-                password_hash=hash_password(payload.password),
+                password_hash=await off_loop(hash_password, payload.password),
                 role=role,
                 language=payload.language,
                 pharmacy_name=payload.pharmacy_name,
@@ -154,13 +153,15 @@ class AuthService:
         # Argon2 work keeps a missing account and a wrong password the same
         # cost. Short-circuiting makes response time an enumeration oracle,
         # which would defeat the generic message below.
-        verified = verify_password_constant_time(password, user.password_hash if user else None)
+        verified = await off_loop(
+            verify_password_constant_time, password, user.password_hash if user else None
+        )
         if user is None or not verified:
             raise AuthError(INVALID_CREDENTIALS, status_code=401)
 
         # Transparently upgrade a digest made with older Argon2 parameters.
         if needs_rehash(user.password_hash):
-            user.password_hash = hash_password(password)
+            user.password_hash = await off_loop(hash_password, password)
 
         tokens = await self._issue_session(user, family_id=uuid.uuid4())
         await self.session.commit()
@@ -230,14 +231,14 @@ class AuthService:
 
     async def change_password(self, user: User, current: str, new: str) -> None:
         """Change a password and end every other session."""
-        if not verify_password(current, user.password_hash):
+        if not await off_loop(verify_password, current, user.password_hash):
             raise AuthError("Current password is incorrect.", status_code=401)
 
         problem = password_problem(new, email=user.email, name=user.name)
         if problem:
             raise AuthError(problem, status_code=422)
 
-        user.password_hash = hash_password(new)
+        user.password_hash = await off_loop(hash_password, new)
         # A password change is the standard response to a suspected compromise,
         # so every existing session must die with it (§3.1) — and so must any
         # outstanding reset link, which would otherwise still work.
@@ -310,7 +311,7 @@ class AuthService:
         if problem:
             raise AuthError(problem, status_code=422)
 
-        user.password_hash = hash_password(new_password)
+        user.password_hash = await off_loop(hash_password, new_password)
         await self.resets.mark_used(stored)
         # Any OTHER outstanding link dies too — whoever triggered an earlier
         # request must not keep a way back in after the owner recovers.
@@ -333,3 +334,32 @@ class AuthService:
             access_token=create_access_token(user.id, user.role.value),
             refresh_token=raw_refresh,
         )
+
+
+async def grant_admin(session: AsyncSession, email: str) -> bool:
+    """Promote an existing account to admin, with an audit record (§3.2, §3.11).
+
+    The only way an account becomes admin. Run by an operator with database
+    access (scripts/make_admin.py) — that access is the proof of authority a
+    sign-up form cannot provide. Does not commit. False if no such account.
+    """
+    users = UserRepository(session)
+    user = await users.get_by_email(users.normalise_email(email))
+    if user is None:
+        return False
+    if user.role is UserRole.ADMIN:
+        return True
+    before = user.role.value
+    user.role = UserRole.ADMIN
+    await AuditRepository(session).record(
+        actor_id=None,
+        actor_role="operator",
+        action="user.role_change",
+        entity_type="user",
+        entity_id=user.id,
+        before={"role": before},
+        after={"role": UserRole.ADMIN.value},
+        note="granted by an operator via scripts/make_admin.py",
+    )
+    await session.flush()
+    return True

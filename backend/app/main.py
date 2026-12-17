@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DBAPIError
 
 from app.config import settings
 from app.core.cache import cache
@@ -69,9 +70,9 @@ app = FastAPI(
     description="Deterministic drug recall verification and batch lookup layer.",
     version="1.0.0",
     lifespan=lifespan,
-    docs_url="/docs" if settings.ENABLE_API_DOCS else None,
-    redoc_url="/redoc" if settings.ENABLE_API_DOCS else None,
-    openapi_url="/openapi.json" if settings.ENABLE_API_DOCS else None,
+    docs_url="/docs" if settings.api_docs_enabled else None,
+    redoc_url="/redoc" if settings.api_docs_enabled else None,
+    openapi_url="/openapi.json" if settings.api_docs_enabled else None,
 )
 
 # CORS middleware for secure frontend communication
@@ -82,6 +83,23 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# §3.7 headers on every API response. Production sent none: the frontend's
+# nginx.conf set them, but Vercel and Render never read that file.
+_SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+}
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.update(_SECURITY_HEADERS)
+    if settings.cookies_secure:  # HTTPS deployments only; HSTS over plain HTTP is ignored
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
 
 
 def _with_cors(request: Request, response: JSONResponse) -> JSONResponse:
@@ -147,6 +165,24 @@ async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
         response.headers[header] = value
     for cookie in exc.clear_cookies:
         response.delete_cookie(cookie, path="/", samesite=settings.cookie_samesite)
+    return _with_cors(request, response)
+
+
+@app.exception_handler(DBAPIError)
+async def database_input_error_handler(request: Request, exc: DBAPIError) -> JSONResponse:
+    """A character Postgres cannot store (a NUL byte, SQLSTATE 22021) is bad input.
+
+    It reached the database from any free-text field — a search term, a drug
+    name — and surfaced as a 500. That is the client's input, so answer 422.
+    Every other database error is a genuine fault and stays a 500.
+    """
+    if getattr(exc.orig, "sqlstate", None) != "22021":
+        return await unhandled_exception_handler(request, exc)
+    logger.warning("invalid_character path=%s method=%s", request.url.path, request.method)
+    response = JSONResponse(
+        status_code=422,
+        content={"detail": "That contains a character we can't accept.", "code": "invalid_input"},
+    )
     return _with_cors(request, response)
 
 
